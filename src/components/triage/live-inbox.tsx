@@ -12,10 +12,9 @@ import {
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
-import { Children, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useSecurity } from "@/client/api";
-import { URGENCY } from "@/lib/garden";
 
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
@@ -35,7 +34,6 @@ import {
 import { AppLink } from "@/client/url";
 import { cn } from "@/lib/utils";
 
-import { Garden, toggleList, useGardenExtras, useListOpen, useMinute } from "./garden";
 import { useLive, useLiveConnection } from "./live";
 import { MoreOnGitHub, Panel } from "./panel";
 import { FxNumber } from "./refresh-fx";
@@ -92,154 +90,110 @@ export function LiveInbox({
     // null, not an element that renders nothing: the Panel draws its footer strip for any truthy value.
     repo || v.total <= v.fetched ? null : <MoreOnGitHub shown={v.fetched} total={v.total} href={searchUrl(kind, s)} />;
   const where = repo ? ` in ${repo}` : "";
-  const { status: gardenStatus, ...extras } = useGardenExtras();
-  const minute = useMinute();
-  const listOpen = useListOpen();
-  // The lists are rebuilt each render; the garden redraws when anything in them changes (a live
-  // patch can change checks or review state without moving updatedAt), and once a minute, for
-  // what's gone stale and which visitors have left.
-  const listsKey = JSON.stringify([review.items, mine.items, incoming.items, assigned.items, untriaged.items]);
-  const garden = useMemo(
-    () => ({
-      review: review.items,
-      mine: mine.items,
-      incoming: incoming.items,
-      assigned: assigned.items,
-      untriaged: untriaged.items,
-      ...extras,
-      repo,
-      now: minute,
-    }),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [listsKey, extras.alerts, extras.branches, extras.activity, extras.runs, repo, minute],
-  );
 
   // What's waiting on you first, in the order you'd act on it; then lists that are just for your information.
   return (
     <div className="space-y-3">
       {contextLine}
 
-      {/* With the list closed, the garden's "tend first" line says this. */}
-      {listOpen && (
-        <WaitingOnYou
-          repo={repo}
-          pr={{
-            failing: steps.filter((s) => s === "fix-checks").length,
-            conflicts: steps.filter((s) => s === "resolve-conflicts").length,
-            changes: steps.filter((s) => s === "address-review").length,
-            mergeable: steps.filter((s) => s === "merge").length,
-          }}
-          reviews={review.items.length}
-          assigned={assigned.items.length}
-        />
-      )}
+      <WaitingOnYou
+        repo={repo}
+        pr={{
+          failing: steps.filter((s) => s === "fix-checks").length,
+          conflicts: steps.filter((s) => s === "resolve-conflicts").length,
+          changes: steps.filter((s) => s === "address-review").length,
+          mergeable: steps.filter((s) => s === "merge").length,
+        }}
+        reviews={review.items.length}
+        assigned={assigned.items.length}
+      />
 
       <RepoChips lists={[review.all, mine.all, incoming.all, assigned.all, untriaged.all]} active={repo} />
 
-      <Garden input={garden} status={gardenStatus} />
-
-      <div className="flex items-center gap-3 border-t border-dashed pt-3">
-        <button
-          type="button"
-          aria-expanded={listOpen}
-          aria-controls="panels"
-          onClick={toggleList}
-          className="min-h-9 font-label text-sm underline-offset-4 hover:text-c1 hover:underline"
-        >
-          {listOpen ? "hide the list" : "show the list"}
-          <kbd className="ml-2 inline-flex h-4 min-w-4 items-center justify-center rounded border bg-muted px-1 font-mono text-[10px] text-foreground">
-            l
-          </kbd>
-        </button>
-        <span className="text-xs text-muted-foreground">every pull request, issue and alert, as rows</span>
-      </div>
-
       {/* What's waiting on you on the left, FYI on the right, unless that leaves a hole: then the
           split moves along the same order. Each column stacks on its own. */}
-      {listOpen && (
-        <Stacks split={4}>
-          <Panel
-            id="review"
-            icon={Eye}
-            title="Needs your review"
-            count={review.items.length}
-            empty={`No reviews waiting on you${where}.`}
-            footer={more("pulls", "review", review)}
-          >
-            {review.items.map((pr) => (
-              <PrRow
-                key={rowKey(pr.url, review.live, returned)}
-                live={review.live.has(pr.url) || returned.has(pr.url)}
-                pr={pr}
-                perspective="reviewer"
-              />
-            ))}
-          </Panel>
-          <Panel
-            id="mine"
-            icon={GitPullRequest}
-            title="Your pull requests"
-            count={mine.items.length}
-            empty={`No open pull requests${where}.`}
-            footer={more("pulls", "mine", mine)}
-          >
-            {mineSorted.map((pr) => (
-              <PrRow
-                key={rowKey(pr.url, mine.live, returned)}
-                live={mine.live.has(pr.url) || returned.has(pr.url)}
-                pr={pr}
-                perspective="author"
-              />
-            ))}
-          </Panel>
-          {securityPanel}
-          <Panel
-            id="assigned"
-            icon={CircleDot}
-            title="Assigned to you"
-            count={assigned.items.length}
-            empty={`No issues assigned to you${where}.`}
-            footer={more("issues", "assigned", assigned)}
-          >
-            {assigned.items.map((i) => (
-              <IssueRow key={rowKey(i.url, assigned.live, returned)} live={assigned.live.has(i.url) || returned.has(i.url)} issue={i} />
-            ))}
-          </Panel>
-          <Panel
-            quiet
-            id="incoming"
-            icon={GitPullRequestArrow}
-            title="Incoming pull requests"
-            count={incoming.items.length}
-            empty={repo ? `No one else has PRs open on ${repo}.` : "No one else has PRs open on your repos."}
-            footer={more("pulls", "incoming", incoming)}
-          >
-            {incoming.items.map((pr) => (
-              <PrRow
-                key={rowKey(pr.url, incoming.live, returned)}
-                live={incoming.live.has(pr.url) || returned.has(pr.url)}
-                pr={pr}
-                perspective="reviewer"
-              />
-            ))}
-          </Panel>
-          <Panel
-            quiet
-            id="untriaged"
-            icon={InboxIcon}
-            title="Unassigned issues"
-            count={untriaged.items.length}
-            empty={repo ? `Every issue on ${repo} has an owner.` : "Every issue on your repos has an owner."}
-            footer={more("issues", "untriaged", untriaged)}
-          >
-            {untriaged.items.map((i) => (
-              <IssueRow key={rowKey(i.url, untriaged.live, returned)} live={untriaged.live.has(i.url) || returned.has(i.url)} issue={i} />
-            ))}
-          </Panel>
-          {branchesPanel}
-          {activityPanel}
-        </Stacks>
-      )}
+      <Stacks split={4}>
+        <Panel
+          id="review"
+          icon={Eye}
+          title="Needs your review"
+          count={review.items.length}
+          empty={`No reviews waiting on you${where}.`}
+          footer={more("pulls", "review", review)}
+        >
+          {review.items.map((pr) => (
+            <PrRow
+              key={rowKey(pr.url, review.live, returned)}
+              live={review.live.has(pr.url) || returned.has(pr.url)}
+              pr={pr}
+              perspective="reviewer"
+            />
+          ))}
+        </Panel>
+        <Panel
+          id="mine"
+          icon={GitPullRequest}
+          title="Your pull requests"
+          count={mine.items.length}
+          empty={`No open pull requests${where}.`}
+          footer={more("pulls", "mine", mine)}
+        >
+          {mineSorted.map((pr) => (
+            <PrRow
+              key={rowKey(pr.url, mine.live, returned)}
+              live={mine.live.has(pr.url) || returned.has(pr.url)}
+              pr={pr}
+              perspective="author"
+            />
+          ))}
+        </Panel>
+        {securityPanel}
+        <Panel
+          id="assigned"
+          icon={CircleDot}
+          title="Assigned to you"
+          count={assigned.items.length}
+          empty={`No issues assigned to you${where}.`}
+          footer={more("issues", "assigned", assigned)}
+        >
+          {assigned.items.map((i) => (
+            <IssueRow key={rowKey(i.url, assigned.live, returned)} live={assigned.live.has(i.url) || returned.has(i.url)} issue={i} />
+          ))}
+        </Panel>
+        <Panel
+          quiet
+          id="incoming"
+          icon={GitPullRequestArrow}
+          title="Incoming pull requests"
+          count={incoming.items.length}
+          empty={repo ? `No one else has PRs open on ${repo}.` : "No one else has PRs open on your repos."}
+          footer={more("pulls", "incoming", incoming)}
+        >
+          {incoming.items.map((pr) => (
+            <PrRow
+              key={rowKey(pr.url, incoming.live, returned)}
+              live={incoming.live.has(pr.url) || returned.has(pr.url)}
+              pr={pr}
+              perspective="reviewer"
+            />
+          ))}
+        </Panel>
+        <Panel
+          quiet
+          id="untriaged"
+          icon={InboxIcon}
+          title="Unassigned issues"
+          count={untriaged.items.length}
+          empty={repo ? `Every issue on ${repo} has an owner.` : "Every issue on your repos has an owner."}
+          footer={more("issues", "untriaged", untriaged)}
+        >
+          {untriaged.items.map((i) => (
+            <IssueRow key={rowKey(i.url, untriaged.live, returned)} live={untriaged.live.has(i.url) || returned.has(i.url)} issue={i} />
+          ))}
+        </Panel>
+        {branchesPanel}
+        {activityPanel}
+      </Stacks>
     </div>
   );
 }
@@ -363,8 +317,7 @@ function WaitingOnYou({
       tone: "success",
     },
   ];
-  // The garden's ranking: one order for both.
-  const waiting = all.filter((w) => w.count > 0).toSorted((a, b) => URGENCY.indexOf(a.key as never) - URGENCY.indexOf(b.key as never));
+  const waiting = all.filter((w) => w.count > 0);
   // Ranked in two tiers: what's blocking (red, orange) fills the strip; the rest steps down below it.
   // With nothing blocking, the quieter tier moves up into the strip.
   const blocking = waiting.filter((w) => w.tone === "danger" || w.tone === "orange");
@@ -379,7 +332,7 @@ function WaitingOnYou({
         // Cells draw their dividers as 1px shadows on the right and bottom, and the strip clips the outer
         // ones. From sm up the strip hugs its cells while they fit on one line; once they wrap it takes the
         // full width and the cells grow to fill each row, so no row ends in an empty gap.
-        <div className="sketch-box grid grid-cols-2 overflow-hidden bg-card/80 sm:flex sm:w-fit sm:max-w-full sm:flex-wrap">
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card sm:flex sm:w-fit sm:max-w-full sm:flex-wrap">
           {allClear ? (
             <p className="col-span-full flex min-h-12 items-center gap-2.5 px-3 pr-5 text-sm font-semibold">
               <CircleCheck aria-hidden className="size-4 shrink-0 text-success" />
@@ -438,7 +391,7 @@ function RepoChips({ lists, active }: { lists: { repo: string }[][]; active?: st
   if (repos.length < 2) return null;
   // 32px tall on phones, where they're tapped; the fade says the strip scrolls sideways.
   const chip =
-    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-input px-3 text-xs transition-colors hover:bg-muted hover:text-c1 sm:h-6 sm:px-2.5";
+    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors hover:bg-muted sm:h-6 sm:px-2.5";
   return (
     <nav
       aria-label="Filter by repository"

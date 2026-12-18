@@ -9,8 +9,6 @@ import { z } from "zod";
 import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, splitList, type EdgeEnv } from "@/edge/env";
-import { safeTimeZone } from "@/edge/gardener";
-import { demoEnv, isDemo } from "@/demo/github";
 import { pushSubscription } from "@/edge/push";
 
 export { Hub } from "@/edge/hub";
@@ -39,7 +37,7 @@ const api = new Hono<AppEnv>()
   // Only /api/claude writes to GitHub. SameSite=Lax covers signed-in mode; local mode has no
   // session, so without this any page open in your browser could post a form here.
   .use(csrf())
-  .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID), demo: isDemo(c.env) }))
+  .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
   .get("/inbox", async (c) => c.json(await hub(c).getInbox()))
   .get("/security", async (c) => c.json(await hub(c).getSecurity()))
@@ -57,28 +55,6 @@ const api = new Hono<AppEnv>()
     const { repo, number, body } = c.req.valid("json");
     return c.json(await hub(c).requestClaude(repo, number, body));
   })
-  // Claude in the garden: what it has said, and the setting that turns it on or off.
-  .get("/garden", async (c) => c.json(await hub(c).getGarden()))
-  .put(
-    "/garden/claude",
-    validator(
-      "json",
-      parse(
-        z.object({
-          on: z.boolean(),
-          timeZone: z
-            .string()
-            .max(64)
-            .refine((tz) => safeTimeZone(tz) === tz)
-            .optional(),
-        }),
-      ),
-    ),
-    async (c) => {
-      const { on, timeZone } = c.req.valid("json");
-      return c.json(await hub(c).setGardenClaude(on, timeZone));
-    },
-  )
   // Desktop notifications: the key to subscribe with, then this browser's subscription.
   .get("/push", async (c) => c.json({ key: await hub(c).pushKey() }))
   .post("/push", validator("json", parse(z.object({ subscription: pushSubscription, test: z.boolean() }))), async (c) => {
@@ -124,10 +100,6 @@ app.all("/auth/*", async (c) => {
 // Everything else, including the app's own files, needs a session.
 app.use("*", async (c, next) => {
   if (!c.env.GITHUB_CLIENT_ID) {
-    if (isDemo(c.env)) {
-      c.set("login", "demo");
-      return next();
-    }
     if (!isLocalhost(c.req.url)) return c.text("GitHub sign-in isn't configured (GITHUB_CLIENT_ID).", 500);
     c.set("login", "local");
     return next();
@@ -138,15 +110,9 @@ app.use("*", async (c, next) => {
   return next();
 });
 
-// The demo has no notifications: a test push would be the one request that leaves it.
-app.use("/api/push", async (c, next) => (isDemo(c.env) ? c.text("Notifications are off in the demo.", 403) : next()));
-
 app.route("/api", api);
 
 // The SPA: static files, with index.html for any other path (wrangler.jsonc `not_found_handling`).
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-// A preview deploy (DEMO=1) gets the demo's environment: see src/demo/github.ts.
-export default {
-  fetch: (req: Request, env: EdgeEnv, ctx: ExecutionContext) => app.fetch(req, demoEnv(env), ctx),
-} satisfies ExportedHandler<EdgeEnv>;
+export default app;

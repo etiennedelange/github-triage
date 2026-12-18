@@ -1,11 +1,5 @@
-// Fictional data for the demo (preview deploys) and README screenshots: made-up users, orgs and
-// repos, shaped like GitHub's GraphQL and REST responses. Times are relative to now so ages read
-// naturally. Workers code: no DOM, no Node.
-
-/** Every avatar: a drawn circle with a "D", inline so it loads anywhere. */
-const AVATAR_URL = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="8" fill="#6366f1"/><text x="8" y="11.5" font-family="system-ui" font-size="9" font-weight="600" fill="#fff" text-anchor="middle">D</text></svg>`,
-)}`;
+// Fictional data for README screenshots: made-up users, orgs and repos, shaped like
+// GitHub's GraphQL and REST responses. Times are relative to now so ages read naturally.
 
 export const VIEWER = "demo";
 export const OWNERS = [VIEWER, "acme"];
@@ -93,7 +87,7 @@ const search = (nodes: unknown[]) => ({ issueCount: nodes.length, nodes });
 
 export function inbox() {
   return {
-    viewer: { login: VIEWER, avatarUrl: AVATAR_URL },
+    viewer: { login: VIEWER, avatarUrl: "http://127.0.0.1:4010/avatar.svg" },
     review: search([
       pr({
         repo: "oss-lab/parser",
@@ -297,8 +291,7 @@ const dependabot = (repo: string, number: number, summary: string, severity: str
 });
 
 /** Per repo and scanner: alerts, or null when the scanner is off (GitHub answers 404). */
-/** A function, so the dates are taken when asked: a Worker's clock reads 0 while its modules load. */
-export const alerts = (): Record<string, Record<"dependabot" | "code-scanning" | "secret-scanning", unknown[] | null>> => ({
+export const ALERTS: Record<string, Record<"dependabot" | "code-scanning" | "secret-scanning", unknown[] | null>> = {
   "acme/storefront": {
     dependabot: [
       dependabot("acme/storefront", 14, "Prototype pollution in deep-merge utility", "critical", "merge-deep", 30),
@@ -336,7 +329,7 @@ export const alerts = (): Record<string, Record<"dependabot" | "code-scanning" |
     "secret-scanning": [],
   },
   "demo/dotfiles": { dependabot: [], "code-scanning": null, "secret-scanning": [] },
-});
+};
 
 /** Stale branches: `hours` since the last commit; a PR closed an hour after it, if any. */
 export function branches() {
@@ -370,7 +363,7 @@ export function branches() {
 
 /** Stars & followers: a few stars and watchers on your own repos, and two followers. */
 export function activity() {
-  const person = (login: string) => ({ login, avatarUrl: AVATAR_URL, url: `https://github.com/${login}` });
+  const person = (login: string) => ({ login, avatarUrl: "http://127.0.0.1:4010/avatar.svg", url: `https://github.com/${login}` });
   return {
     viewer: {
       login: VIEWER,

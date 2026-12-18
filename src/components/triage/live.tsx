@@ -171,8 +171,6 @@ function receive(msg: ServerMessage) {
     void queryClient.invalidateQueries({ queryKey: ["branches"] });
   } else if (msg.type === "claude") {
     void queryClient.invalidateQueries({ queryKey: ["claude"] });
-  } else if (msg.type === "garden") {
-    void queryClient.invalidateQueries({ queryKey: ["garden"] });
   }
   if (gap) resync();
 }
