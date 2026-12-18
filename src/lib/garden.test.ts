@@ -153,6 +153,10 @@ describe("what grows", () => {
     });
     const order = beds[0].plants.map((p) => p.kind);
     expect(order.indexOf("gardener")).toBe(order.indexOf("weedmine") + 1);
+    // Only an issue counts as Claude's: not an alert that shares its number.
+    const a = { ...alert("low"), number: i.number };
+    const withAlert = plantsFor({ ...empty, alerts: [a], runs: { k: run } });
+    expect(withAlert.find((p) => p.kind === "gardener")?.title).toBe(`Claude, on #${i.number}`);
     // Finished or old runs don't draw a gardener.
     expect(plantsFor({ ...empty, assigned: [i], runs: { k: { ...run, state: "pr" } } }).map((p) => p.kind)).toEqual(["weedmine"]);
   });
@@ -220,9 +224,19 @@ describe("beds", () => {
     const g = gardenFor({
       ...empty,
       untriaged: [...Array.from({ length: 20 }, () => issue()), issue({ repo: "me/other" })],
-      repo: "me/app",
+      repo: "Me/App",
     });
     expect(g.beds.map((b) => [b.repo, b.plants.length, b.more])).toEqual([["me/app", 20, 0]]);
+  });
+
+  it("keeps the dry stalks first in their bed, whichever branches come and go", () => {
+    const branch = (name: string, committedAt: string) => ({ repo: "me/app", name, committedAt }) as unknown as StaleBranch;
+    const g = gardenFor({
+      ...empty,
+      untriaged: [issue({ createdAt: "2020-01-01T00:00:00Z" })],
+      branches: [branch("b", "2026-01-01T00:00:00Z")],
+    });
+    expect(g.beds[0].plants.map((p) => p.kind)).toEqual(["stalks", "weed"]);
   });
 
   it("is empty, with nothing to tend, when nothing grows", () => {

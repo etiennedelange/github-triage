@@ -35,7 +35,7 @@ import {
 import { AppLink } from "@/client/url";
 import { cn } from "@/lib/utils";
 
-import { Garden, toggleList, useGardenExtras, useListOpen } from "./garden";
+import { Garden, toggleList, useGardenExtras, useListOpen, useMinute } from "./garden";
 import { useLive, useLiveConnection } from "./live";
 import { MoreOnGitHub, Panel } from "./panel";
 import { FxNumber } from "./refresh-fx";
@@ -92,11 +92,13 @@ export function LiveInbox({
     // null, not an element that renders nothing: the Panel draws its footer strip for any truthy value.
     repo || v.total <= v.fetched ? null : <MoreOnGitHub shown={v.fetched} total={v.total} href={searchUrl(kind, s)} />;
   const where = repo ? ` in ${repo}` : "";
-  const extras = useGardenExtras();
+  const { status: gardenStatus, ...extras } = useGardenExtras();
+  const minute = useMinute();
   const listOpen = useListOpen();
-  // The lists are rebuilt each render; the garden redraws when what's in them changes.
-  const lists = [review.items, mine.items, incoming.items, assigned.items, untriaged.items];
-  const listsKey = lists.map((l) => l.map((i) => i.url + i.updatedAt).join()).join("|");
+  // The lists are rebuilt each render; the garden redraws when anything in them changes (a live
+  // patch can change checks or review state without moving updatedAt), and once a minute, for
+  // what's gone stale and which visitors have left.
+  const listsKey = JSON.stringify([review.items, mine.items, incoming.items, assigned.items, untriaged.items]);
   const garden = useMemo(
     () => ({
       review: review.items,
@@ -106,9 +108,10 @@ export function LiveInbox({
       untriaged: untriaged.items,
       ...extras,
       repo,
+      now: minute,
     }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [listsKey, extras.alerts, extras.branches, extras.activity, extras.runs, repo],
+    [listsKey, extras.alerts, extras.branches, extras.activity, extras.runs, repo, minute],
   );
 
   // What's waiting on you first, in the order you'd act on it; then lists that are just for your information.
@@ -116,21 +119,24 @@ export function LiveInbox({
     <div className="space-y-3">
       {contextLine}
 
-      <WaitingOnYou
-        repo={repo}
-        pr={{
-          failing: steps.filter((s) => s === "fix-checks").length,
-          conflicts: steps.filter((s) => s === "resolve-conflicts").length,
-          changes: steps.filter((s) => s === "address-review").length,
-          mergeable: steps.filter((s) => s === "merge").length,
-        }}
-        reviews={review.items.length}
-        assigned={assigned.items.length}
-      />
+      {/* With the list closed, the garden's "tend first" line says this. */}
+      {listOpen && (
+        <WaitingOnYou
+          repo={repo}
+          pr={{
+            failing: steps.filter((s) => s === "fix-checks").length,
+            conflicts: steps.filter((s) => s === "resolve-conflicts").length,
+            changes: steps.filter((s) => s === "address-review").length,
+            mergeable: steps.filter((s) => s === "merge").length,
+          }}
+          reviews={review.items.length}
+          assigned={assigned.items.length}
+        />
+      )}
 
       <RepoChips lists={[review.all, mine.all, incoming.all, assigned.all, untriaged.all]} active={repo} />
 
-      <Garden input={garden} />
+      <Garden input={garden} status={gardenStatus} />
 
       <div className="flex items-center gap-3 border-t border-dashed pt-3">
         <button

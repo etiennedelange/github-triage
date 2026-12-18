@@ -205,7 +205,8 @@ export function plantsFor(input: GardenInput): Plant[] {
       size: 0.5,
       seed: seedOf(`branches:${repo}`),
       stale: false,
-      plantedAt: list.map((b) => b.committedAt).toSorted()[0]!,
+      // First in its bed, whichever branches come and go, so the stalks never move.
+      plantedAt: "",
     });
   }
 
@@ -232,7 +233,7 @@ export function plantsFor(input: GardenInput): Plant[] {
   // The gardener: Claude, at work on an issue you asked it to fix.
   for (const run of Object.values(input.runs ?? {})) {
     if (!isActiveRun(run, now)) continue;
-    const issue = [...byUrl.values()].find((p) => p.repo.toLowerCase() === run.repo.toLowerCase() && p.number === run.number);
+    const issue = [...byUrl.values()].find((p) => p.issue && p.repo.toLowerCase() === run.repo.toLowerCase() && p.number === run.number);
     const state = run.state === "branch" ? "pushed a branch" : run.state === "working" ? "working on it" : "asked, not started yet";
     add({
       id: `claude:${run.repo}#${run.number}`,
@@ -265,7 +266,8 @@ const byPlanting = (a: Plant, b: Plant) => a.plantedAt.localeCompare(b.plantedAt
  * change redraws a plant in place instead of reshuffling the bed.
  */
 export function gardenFor(input: GardenInput): Garden {
-  const all = plantsFor(input).filter((p) => !input.repo || p.repo === input.repo);
+  const only = input.repo?.toLowerCase();
+  const all = plantsFor(input).filter((p) => !only || p.repo.toLowerCase() === only);
   const cap = input.repo ? BED_CAP_ALONE : BED_CAP;
   const beds: Bed[] = [];
   for (const [repo, plants] of Map.groupBy(all, (p) => p.repo)) {

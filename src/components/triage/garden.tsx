@@ -1,5 +1,15 @@
 import { ExternalLink } from "lucide-react";
-import { memo, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 
 import { useActivity, useBranches, useClaudeRuns, useSecurity } from "@/client/api";
 import { AppLink } from "@/client/url";
@@ -52,12 +62,15 @@ export const PANEL_IDS = ["review", "mine", "security", "assigned", "incoming", 
 /** Opens the list and then shows a panel, once it has rendered. */
 export function showPanel(id: string, then?: (panel: HTMLElement) => void) {
   setListOpen(true);
-  requestAnimationFrame(() => {
+  // The panels mount once the list opens and the inbox has loaded: look for a second or so.
+  let tries = 60;
+  const look = () => {
     const panel = document.getElementById(id);
-    if (!panel) return;
+    if (!panel) return void (--tries > 0 && requestAnimationFrame(look));
     panel.scrollIntoView({ block: "start" });
     then?.(panel);
-  });
+  };
+  requestAnimationFrame(look);
 }
 
 /** Links to a panel (`#review`), and arriving with one in the URL, open the list there. */
@@ -81,14 +94,22 @@ function usePanelLinks() {
 // ---------- Data ----------
 
 /** The garden's inputs beyond the inbox: alerts (live), stale branches, visitors and Claude's runs. */
-export function useGardenExtras(): Pick<GardenInput, "alerts" | "branches" | "activity" | "runs"> {
-  const security = useSecurity().data;
-  const branches = useBranches().data;
-  const activity = useActivity().data;
-  const runs = useClaudeRuns().data;
+export function useGardenExtras(): Pick<GardenInput, "alerts" | "branches" | "activity" | "runs"> & { status: GardenStatus } {
+  const securityQ = useSecurity();
+  const branchesQ = useBranches();
+  const activityQ = useActivity();
+  const runsQ = useClaudeRuns();
+  const [security, branches, activity, runs] = [securityQ.data, branchesQ.data, activityQ.data, runsQ.data];
   const { alerts: patches } = useLive();
-  const alerts = security?.ok ? overlayAlerts(security.data.alerts, patches, Date.parse(security.data.scannedAt)).items : undefined;
+  const alerts = useMemo(
+    () => (security?.ok ? overlayAlerts(security.data.alerts, patches, Date.parse(security.data.scannedAt)).items : undefined),
+    [security, patches],
+  );
   return {
+    status: {
+      checking: [securityQ, branchesQ, activityQ, runsQ].some((q) => q.isPending),
+      alertsMissing: !securityQ.isPending && !security?.ok,
+    },
     alerts,
     branches: branches?.ok ? branches.data.branches : undefined,
     activity: activity?.ok ? activity.data.events : undefined,
@@ -96,11 +117,39 @@ export function useGardenExtras(): Pick<GardenInput, "alerts" | "branches" | "ac
   };
 }
 
+/** Whether the garden's extras are still on their way, and whether the alerts couldn't be read. */
+export type GardenStatus = { checking: boolean; alertsMissing: boolean };
+
+const minuteListeners = new Set<() => void>();
+let minute = Date.now();
+let minuteTimer: ReturnType<typeof setInterval> | undefined;
+/** The time, to the minute: for what goes stale and which visitors have left. */
+export function useMinute(): number {
+  return useSyncExternalStore(
+    (l) => {
+      minuteListeners.add(l);
+      minuteTimer ??= setInterval(() => {
+        minute = Date.now();
+        minuteListeners.forEach((f) => f());
+      }, 60_000);
+      return () => {
+        minuteListeners.delete(l);
+        if (minuteListeners.size) return;
+        clearInterval(minuteTimer);
+        minuteTimer = undefined;
+      };
+    },
+    () => minute,
+    () => minute,
+  );
+}
+
 // ---------- Layout ----------
 
 /** Sketch units: a bed's drawing is this wide, and scales to its column. */
 const WIDE = { width: 600, perRow: 9 };
-const NARROW = { width: 360, perRow: 5 };
+/** On a phone, four to a row, so each plant is a comfortable tap. */
+const NARROW = { width: 300, perRow: 4 };
 const ROW_H = 118;
 const SLOT = 62;
 const LEFT = 36;
@@ -191,15 +240,32 @@ const headTone = (p: Plant) =>
 
 // ---------- The garden ----------
 
+/** Which plant's card is showing, and why: the latest pointer or focus event wins. */
+type Active = { id: string; via: "hover" | "focus" | "tap" } | null;
+type SetActive = (next: Active | ((a: Active) => Active)) => void;
+
 /**
  * Everything waiting on you, drawn as a garden: a bed per repo, a plant per pull request, issue
- * and alert. Plants are links in the tab order (and `j`/`k`), labelled for screen readers.
+ * and alert. Plants are links in the tab order (and `j`/`k`), labelled for screen readers. One
+ * card shows at a time, for the plant last hovered, focused or tapped.
  */
-export function Garden({ input }: { input: GardenInput }) {
+export function Garden({ input, status }: { input: GardenInput; status?: GardenStatus }) {
   usePanelLinks();
   const garden = useMemo(() => gardenFor(input), [input]);
   const narrow = useNarrow();
   const tend = garden.tend.slice(0, 6);
+  const [active, setActiveNow] = useState<Active>(null);
+  // A hover lingers a moment, so the pointer can cross to the card.
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const setActive = useCallback<SetActive>((next) => {
+    clearTimeout(leaving.current);
+    setActiveNow(next);
+  }, []);
+  const leave = useCallback(() => {
+    clearTimeout(leaving.current);
+    leaving.current = setTimeout(() => setActiveNow((a) => (a?.via === "hover" ? null : a)), 250);
+  }, []);
+  useEffect(() => () => clearTimeout(leaving.current), []);
 
   return (
     <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
@@ -217,6 +283,7 @@ export function Garden({ input }: { input: GardenInput }) {
               className="min-h-8 text-left text-sm hover:text-c1"
             >
               {HEAD[p.kind]} <span className="text-muted-foreground">· {p.repo.split("/")[1]}</span>
+              <span className="sr-only">: {p.title}</span>
             </button>
           ))}
         </nav>
@@ -224,36 +291,121 @@ export function Garden({ input }: { input: GardenInput }) {
 
       {garden.plants === 0 ? (
         <p className="sketch-box px-4 py-6 font-hand text-2xl text-c3">
-          Nothing growing{input.repo ? ` in ${input.repo}` : ""}: a tidy garden.
+          {status?.checking
+            ? "Walking the garden…"
+            : status?.alertsMissing
+              ? "Nothing growing that I can see, but I couldn't check the security alerts."
+              : `Nothing growing${input.repo ? ` in ${input.repo}` : ""}: a tidy garden.`}
         </p>
       ) : (
-        <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
-          {garden.beds.map((bed) => (
-            <BedView key={bed.repo} bed={bed} narrow={narrow} alone={!!input.repo} />
-          ))}
-        </div>
+        <>
+          {status?.alertsMissing && (
+            <p className="font-hand text-xl text-danger-text">I couldn't check the security alerts: pests may be missing.</p>
+          )}
+          <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
+            {garden.beds.map((bed) => (
+              <BedView
+                key={bed.repo}
+                bed={bed}
+                narrow={narrow}
+                alone={!!input.repo}
+                active={active && bed.plants.some((p) => p.id === active.id) ? active.id : null}
+                setActive={setActive}
+                leave={leave}
+              />
+            ))}
+          </div>
+        </>
       )}
     </section>
   );
 }
 
-const BedView = memo(function BedView({ bed, narrow, alone }: { bed: Bed; narrow: boolean; alone: boolean }) {
+/** Whether an element is on screen: a bed off screen doesn't boil. */
+function useOnScreen<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setOn(!!e?.isIntersecting), {
+      rootMargin: "100px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return [ref, on] as const;
+}
+
+/** The next or previous plant in the garden, from a plant or a card. */
+const plantBeside = (from: Element, step: 1 | -1) => {
+  const all = [...document.querySelectorAll<HTMLElement>("[data-plant]")];
+  const id = from.closest("[data-card]")?.getAttribute("data-card") ?? from.getAttribute("data-plant");
+  const i = all.findIndex((el) => el.dataset.plant === id);
+  return i < 0 ? undefined : all[i + step];
+};
+
+const BedView = memo(function BedView({
+  bed,
+  narrow,
+  alone,
+  active,
+  setActive,
+  leave,
+}: {
+  bed: Bed;
+  narrow: boolean;
+  alone: boolean;
+  active: string | null;
+  setActive: SetActive;
+  leave: () => void;
+}) {
   const { width, perRow } = narrow ? NARROW : alone ? { width: 1200, perRow: 19 } : WIDE;
   const spots = place(bed.plants.length, perRow);
   const rows = Math.max(1, Math.ceil(bed.plants.length / perRow));
   const height = rows * ROW_H;
-  const tick = useBoil();
+  const [ref, onScreen] = useOnScreen<HTMLElement>();
+  const tick = useBoil(onScreen);
   const ground = useMemo(() => soil(rows, width, bed.repo.length * 131), [rows, width, bed.repo]);
-  const [hover, setHover] = useState<string | null>(null);
-  const [focus, setFocus] = useState<string | null>(null);
-  const active = bed.plants.findIndex((p) => p.id === (hover ?? focus));
-  const shown = active >= 0 ? bed.plants[active] : undefined;
+  const at = bed.plants.findIndex((p) => p.id === active);
+  const shown = at >= 0 ? bed.plants[at] : undefined;
   const titleId = `bed-${bed.repo}`;
 
+  // Focus leaving the bed (not just moving from a plant to its card) puts the card away.
+  const onBlur = (e: React.FocusEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setActive((a) => (a && a.via !== "hover" && bed.plants.some((p) => p.id === a.id) ? null : a));
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && active) {
+      // Back to the plant first (its focus would show the card), then put the card away.
+      document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(active)}"]`)?.focus();
+      setActive(null);
+      return;
+    }
+    if (e.key !== "Tab") return;
+    // Tab from a plant whose card has controls goes into the card; out of the card, on to the plants.
+    const target = e.target as HTMLElement;
+    const card = e.currentTarget.querySelector<HTMLElement>("[data-card]");
+    const controls = card ? [...card.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]:not([tabindex='-1'])")] : [];
+    if (!card || !controls.length) return;
+    if (!e.shiftKey && target.dataset.plant === active) {
+      e.preventDefault();
+      controls[0]!.focus();
+    } else if (card.contains(target)) {
+      const edge = e.shiftKey ? controls[0] : controls.at(-1);
+      if (target !== edge) return;
+      const next = e.shiftKey ? document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(active!)}"]`) : plantBeside(target, 1);
+      if (!next) return;
+      e.preventDefault();
+      next.focus();
+    }
+  };
+
   return (
-    // Leaving the bed puts its card away: a mouse extra, since focus shows the card too.
+    // The handlers here manage the card for the plants inside: they're links, so the bed needn't be.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-    <section aria-labelledby={titleId} className="relative min-w-0" onMouseLeave={() => setHover(null)}>
+    <section ref={ref} aria-labelledby={titleId} className="relative min-w-0" onMouseLeave={leave} onBlur={onBlur} onKeyDown={onKeyDown}>
       <header className="flex items-baseline gap-3">
         <h3 id={titleId} className="text-[15px]">
           <AppLink href={`/?repo=${encodeURIComponent(bed.repo)}`} className="hover:text-c1" title={`Only ${bed.repo}`}>
@@ -286,14 +438,21 @@ const BedView = memo(function BedView({ bed, narrow, alone }: { bed: Bed; narrow
               x={spots[i]!.x}
               y={spots[i]!.y}
               frame={(tick + p.seed) % FRAMES}
-              lit={p.id === (hover ?? focus)}
-              onHover={setHover}
-              onFocus={setFocus}
+              lit={p.id === active}
+              setActive={setActive}
+              leave={leave}
             />
           ))}
         </Strokes>
       </svg>
-      {shown && <Card plant={shown} left={(spots[active]!.x / width) * 100} top={(spots[active]!.y / (height + 8)) * 100} />}
+      {shown && (
+        <Card
+          plant={shown}
+          left={(spots[at]!.x / width) * 100}
+          top={(spots[at]!.y / (height + 8)) * 100}
+          onEnter={() => setActive((a) => a ?? { id: shown.id, via: "hover" })}
+        />
+      )}
     </section>
   );
 });
@@ -304,19 +463,20 @@ const PlantLink = memo(function PlantLink({
   y,
   frame,
   lit,
-  onHover,
-  onFocus,
+  setActive,
+  leave,
 }: {
   plant: Plant;
   x: number;
   y: number;
   frame: number;
   lit: boolean;
-  onHover: (id: string | null) => void;
-  onFocus: (id: string | null) => void;
+  setActive: SetActive;
+  leave: () => void;
 }) {
   const d = plantFrames(p.kind, p.seed, p.size)[frame]!;
   const style = { "--plant-col": COLOUR[p.tone] } as CSSProperties;
+  const pointer = useRef("");
   return (
     <a
       href={p.url}
@@ -326,9 +486,16 @@ const PlantLink = memo(function PlantLink({
       data-row-link
       data-plant={p.id}
       className="garden-plant"
-      onMouseEnter={() => onHover(p.id)}
-      onFocus={() => onFocus(p.id)}
-      onBlur={() => onFocus(null)}
+      onMouseEnter={() => setActive({ id: p.id, via: "hover" })}
+      onMouseLeave={leave}
+      onFocus={() => setActive((a) => (a?.id === p.id ? a : { id: p.id, via: "focus" }))}
+      onPointerDown={(e) => (pointer.current = e.pointerType)}
+      onClick={(e) => {
+        // On a touch screen the first tap shows the card; a second opens the plant.
+        if (pointer.current !== "touch" || lit) return;
+        e.preventDefault();
+        setActive({ id: p.id, via: "tap" });
+      }}
     >
       <g transform={`translate(${x} ${y}) scale(${lit ? 1.12 : 1})`} opacity={p.stale ? 0.45 : 1} style={style}>
         {/* The plant's hit area, and its focus ring. */}
@@ -348,16 +515,19 @@ const PlantLink = memo(function PlantLink({
     </a>
   );
 });
-
-function Card({ plant: p, left, top }: { plant: Plant; left: number; top: number }) {
+function Card({ plant: p, left, top, onEnter }: { plant: Plant; left: number; top: number; onEnter: () => void }) {
   return (
-    // Beside its plant: to the right in the bed's left half, to the left in its right half.
+    // Beside its plant: to the right in the bed's left half, to the left in its right half, and
+    // never above its own bed's header. Pointing at it keeps it open.
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      data-card={p.id}
+      onMouseEnter={onEnter}
       className="sketch-card absolute z-20 flex w-72 flex-col gap-1.5 px-4 pt-3.5 pb-2 text-sm"
       style={{
         left: left < 55 ? `calc(${left}% + 2.5rem)` : undefined,
         right: left >= 55 ? `calc(${100 - left}% + 2.5rem)` : undefined,
-        top: `calc(${top}% - 5.5rem)`,
+        top: `max(1.75rem, calc(${top}% - 5.5rem))`,
       }}
     >
       <span className={cn("font-hand text-xl leading-none", headTone(p))}>{HEAD[p.kind]}</span>

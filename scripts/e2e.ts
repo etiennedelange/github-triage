@@ -100,10 +100,24 @@ try {
     await page.waitForFunction(() => document.activeElement?.closest("#mine"));
   });
 
-  await check("a Waiting on you link opens the list at its panel", async (page) => {
-    await page.getByRole("navigation", { name: "Waiting on you" }).getByRole("link").first().click();
-    await page.locator("#panels").waitFor();
-    assert.match(page.url(), /#\w+$/);
+  await check(
+    "arriving with a panel link opens the list there",
+    async (page) => {
+      await page.locator("#review").waitFor({ timeout: 60_000 });
+      assert.equal(await page.getByRole("button", { name: "hide the list" }).count(), 1);
+    },
+    { path: "/#review" },
+  );
+
+  await check("Tab from a plant goes into its card, and Escape puts the card away", async (page) => {
+    const plant = page.locator("[data-plant*='/issues/']").first();
+    await plant.focus();
+    await page.locator("[data-card]").waitFor();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest("[data-card]")), true);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("[data-card]").count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-plant")), true);
   });
 
   await check(
