@@ -37,8 +37,8 @@ export function Panel({
       id={id}
       aria-labelledby={`${id}-title`}
       className={cn(
-        "sketch-box flex min-w-0 scroll-mt-4 flex-col text-card-foreground",
-        quiet ? "bg-transparent" : "bg-card/80",
+        "flex min-w-0 scroll-mt-4 flex-col rounded-xl border text-card-foreground",
+        quiet ? "bg-transparent" : "bg-card",
         className,
       )}
     >
@@ -46,7 +46,7 @@ export function Panel({
       <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-2">
         <span className="flex shrink-0 items-center gap-2">
           <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <h2 id={`${id}-title`} className={cn("text-[15px]", quiet ? "font-normal text-muted-foreground" : "font-bold")}>
+          <h2 id={`${id}-title`} className={cn("text-sm", quiet ? "font-medium text-muted-foreground" : "font-semibold")}>
             <FxText text={title} />
           </h2>
           {count !== undefined && (
@@ -79,7 +79,7 @@ export function MoreOnGitHub({ shown, total, href }: { shown: number; total: num
 
 export function PanelSkeleton({ className, rows = 4 }: { className?: string; rows?: number }) {
   return (
-    <div className={cn("sketch-box bg-card/80", className)} aria-hidden>
+    <div className={cn("rounded-xl border bg-card", className)} aria-hidden>
       <div className="flex h-11 items-center gap-2 border-b px-3">
         <Skeleton className="size-4" />
         <Skeleton className="h-4 w-32" />

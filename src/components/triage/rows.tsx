@@ -43,7 +43,7 @@ export const TONE = {
   warning: "border border-warning/55 text-warning-text",
   success: "border border-success/55 text-success-text",
   info: "border border-info/45 text-info",
-  muted: "border border-input text-muted-foreground",
+  muted: "border text-muted-foreground",
 } as const;
 export type Tone = keyof typeof TONE;
 
@@ -199,7 +199,7 @@ function Comments({ item }: { item: PullRequest | Issue }) {
 }
 
 const CHECKS: Record<ChecksState, { icon: typeof CircleCheck; className: string; label: string } | null> = {
-  passing: { icon: CircleCheck, className: "text-muted-foreground", label: "Checks passing" },
+  passing: { icon: CircleCheck, className: "text-success", label: "Checks passing" },
   failing: { icon: CircleX, className: "text-destructive", label: "Checks failing" },
   pending: { icon: CircleDashed, className: "text-warning", label: "Checks running" },
   none: null,
@@ -245,7 +245,12 @@ export function PrRow({ pr, perspective, live }: LiveProp & { pr: PullRequest; p
   const review = pr.review && REVIEW[pr.review];
   return (
     <Row
-      icon={<Icon aria-label={pr.isDraft ? "Draft pull request" : "Pull request"} className="size-4 text-muted-foreground" />}
+      icon={
+        <Icon
+          aria-label={pr.isDraft ? "Draft pull request" : "Pull request"}
+          className={cn("size-4", pr.isDraft ? "text-muted-foreground" : "text-success")}
+        />
+      }
       title={pr.title}
       url={pr.url}
       number={pr.number}
@@ -254,7 +259,7 @@ export function PrRow({ pr, perspective, live }: LiveProp & { pr: PullRequest; p
         <>
           <CommonMeta item={pr} />
           <span className="font-mono">
-            <span>+{pr.additions}</span> <span>−{pr.deletions}</span>
+            <span className="text-success-text">+{pr.additions}</span> <span className="text-destructive">−{pr.deletions}</span>
           </span>
         </>
       }
@@ -280,7 +285,7 @@ export function PrRow({ pr, perspective, live }: LiveProp & { pr: PullRequest; p
 export function IssueRow({ issue, live }: LiveProp & { issue: Issue }) {
   return (
     <Row
-      icon={<CircleDot aria-label="Issue" className="size-4 text-muted-foreground" />}
+      icon={<CircleDot aria-label="Issue" className="size-4 text-success" />}
       title={issue.title}
       url={issue.url}
       number={issue.number}
