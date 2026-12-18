@@ -53,8 +53,9 @@ describe("plants", () => {
   });
 
   it("morphs a plant from one look into the next, ending exactly on the new drawing", () => {
-    const end = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.4 }, 7, 1, 2);
-    expect(end).toEqual(plantFrames("fruit", 7, 0.4)[2]);
+    const end = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.43 }, 7, 1, 2);
+    // Sizes snap as plantFrames' do, so the morph ends on the plant's own drawing, with no pop.
+    expect(end).toEqual(plantFrames("fruit", 7, 0.43)[2]);
     const start = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.4 }, 7, 0, 2);
     expect(start).toEqual(plantFrames("bud", 7, 0.4)[2]);
     const mid = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.4 }, 7, 0.5, 2);

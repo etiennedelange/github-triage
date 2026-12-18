@@ -61,6 +61,8 @@ export type Garden = {
   /** Every plant waiting on you, most urgent first. */
   tend: Plant[];
   plants: number;
+  /** Every plant in the garden, shown or not: what counts as having left it. */
+  ids: Set<string>;
 };
 
 export type GardenInput = {
@@ -281,5 +283,5 @@ export function gardenFor(input: GardenInput): Garden {
   }
   const best = (b: Bed) => Math.min(...b.plants.map(rankOf));
   beds.sort((a, b) => best(a) - best(b) || b.waiting - a.waiting || a.repo.localeCompare(b.repo));
-  return { beds, tend: all.filter((p) => p.urgency).toSorted(byUrgency), plants: all.length };
+  return { beds, tend: all.filter((p) => p.urgency).toSorted(byUrgency), plants: all.length, ids: new Set(all.map((p) => p.id)) };
 }

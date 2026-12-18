@@ -609,8 +609,11 @@ const CACHE_SIZE = 400;
  * A plant's four boil frames as SVG path strings, computed once per kind, seed and size: a boil
  * tick only swaps which frame is shown (the plan's "Performance").
  */
+/** Sizes in steps of 0.05: enough for the eye, and few enough to cache. */
+export const snapSize = (size: number) => Math.round(size * 20) / 20;
+
 export function plantFrames(kind: PlantKind, seed: number, size = 0.5): Layers[] {
-  const s = Math.round(size * 20) / 20;
+  const s = snapSize(size);
   const key = `${kind}:${seed}:${s}`;
   let frames = cache.get(key);
   if (frames) {
@@ -637,9 +640,18 @@ const SPROUT: PlantShape = { kind: "seedling", size: 0 };
  * drawn only for the few plants that change, for the moment they change.
  */
 export function plantMorph(from: PlantShape | null, to: PlantShape, seed: number, t: number, frame: number): Layers {
+  return plantMorphPlan(from, to, seed)(t, frame);
+}
+
+/**
+ * plantMorph for an animation: both drawings are made once, then each frame only blends and
+ * inks them. Sizes snap as plantFrames' do, so the last frame is the plant's own drawing.
+ */
+export function plantMorphPlan(from: PlantShape | null, to: PlantShape, seed: number): (t: number, frame: number) => Layers {
   const a = from ?? SPROUT;
-  const strokes = morph(plantStrokes(a.kind, seed, a.size), plantStrokes(to.kind, seed, to.size), ease(t));
-  return draw(strokes, seed * 31 + frame * 7919 + 1, WOBBLE, 1);
+  const A = plantStrokes(a.kind, seed, snapSize(a.size));
+  const B = plantStrokes(to.kind, seed, snapSize(to.size));
+  return (t, frame) => draw(morph(A, B, ease(t)), seed * 31 + frame * 7919 + 1, WOBBLE, 1);
 }
 
 /** A stable number for a string (a plant's URL), so a plant keeps its look between visits. */

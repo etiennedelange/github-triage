@@ -1,7 +1,9 @@
 import { ExternalLink } from "lucide-react";
 import {
+  createContext,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -18,7 +20,7 @@ import { gardenFor, type Bed, type GardenInput, type Plant, type Tone } from "@/
 import { overlayAlerts } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import { draw, type Layers, type Stroke } from "@/sketch/engine";
-import { FRAMES, plantFrames, plantMorph, type PlantKind, type PlantShape } from "@/sketch/plants";
+import { FRAMES, plantFrames, plantMorphPlan, snapSize, type PlantKind, type PlantShape } from "@/sketch/plants";
 
 import { ClaudeAction } from "./claude";
 import { useLive } from "./live";
@@ -247,67 +249,104 @@ const MORPH_MS = 900;
 const LEAVE_MS = 700;
 
 /**
- * Plants the garden has drawn, once it first finished loading. A plant that turns up after that
- * came in live, and sprouts; one that leaves was dealt with, and fades. Before it, nothing moves.
+ * What a garden remembers: the plants it has drawn since it first finished loading. A plant that
+ * turns up after that came in live, and sprouts; one that leaves the garden was dealt with, and
+ * fades. Before it, nothing moves. One per garden, so a new sign-in starts afresh.
  */
-const seen = new Set<string>();
-let settled = false;
+class Memory {
+  private seen = new Set<string>();
+  /** Whether the garden has finished loading once. */
+  settled = false;
+  /** The garden finished loading: these plants (shown or capped) were already there. */
+  settle(ids: Iterable<string>) {
+    for (const id of ids) this.seen.add(id);
+    this.settled = true;
+  }
+  /** Loading again (a new sign-in): hold still until it's done. */
+  unsettle() {
+    this.settled = false;
+  }
+  /** Whether a plant came in live, after the garden loaded. */
+  isNew(id: string) {
+    return this.settled && !this.seen.has(id);
+  }
+}
+const MemoryContext = createContext(new Memory());
 
-/** A plant turning into its new look: from what it was, starting when. */
-type Change = { from: PlantShape | null; start: number };
+/** A plant turning into its new look: from what it was, when it started, how far along. */
+type Change = { start: number; t: number; plan: (t: number, frame: number) => Layers };
 
-/** Whether this plant is changing (and how far along), redrawing every frame until it's done. */
-function usePlantChange(p: Plant): { from: PlantShape | null; t: number } | null {
-  const [change, setChange] = useState<Change | null>(() =>
-    settled && !seen.has(p.id) && !still() ? { from: null, start: performance.now() } : null,
-  );
+const begin = (from: PlantShape | null, p: Plant): Change => ({
+  start: performance.now(),
+  t: 0,
+  plan: plantMorphPlan(from, { kind: p.kind, size: p.size }, p.seed),
+});
+
+/** Whether this plant is changing, and how far along, redrawing every frame until it's done. */
+function usePlantChange(p: Plant): Change | null {
+  const memory = useContext(MemoryContext);
+  const [change, setChange] = useState<Change | null>(() => (memory.isNew(p.id) && !still() ? begin(null, p) : null));
   const last = useRef<PlantShape>({ kind: p.kind, size: p.size });
-  const [t, setT] = useState(0);
+  const size = snapSize(p.size);
   useEffect(() => {
     const was = last.current;
     last.current = { kind: p.kind, size: p.size };
-    if (was.kind !== p.kind && !still()) setChange({ from: was, start: performance.now() });
-  }, [p.kind, p.size]);
+    // A new kind or a new size morphs; a new tone only eases its colour (CSS).
+    if ((was.kind !== p.kind || snapSize(was.size) !== size) && !still()) setChange(begin(was, { ...p, size }));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.kind, size]);
+  const start = change?.start;
   useEffect(() => {
-    if (!change) return;
+    if (start === undefined) return;
     let raf = 0;
     const step = () => {
-      const at = (performance.now() - change.start) / MORPH_MS;
-      if (at >= 1) {
-        setChange(null);
-        setT(0);
-        return;
-      }
-      setT(at);
+      const at = (performance.now() - start) / MORPH_MS;
+      // Reduced motion asked for mid-morph: straight to the end.
+      if (at >= 1 || still()) return setChange(null);
+      setChange((c) => c && { ...c, t: at });
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [change]);
-  return change && { from: change.from, t };
+  }, [start]);
+  return change;
 }
 
-/** Plants that just left a bed, drawn where they stood while they fade. */
-type Ghost = { plant: Plant; x: number; y: number };
+/** A plant that just left the garden, drawn where it stood while it fades. */
+type Ghost = { plant: Plant; x: number; y: number; key: number };
+let ghostKeys = 0;
 
-function useGhosts(plants: Plant[], spots: { x: number; y: number }[]): Ghost[] {
-  const before = useRef<{ plants: Plant[]; spots: { x: number; y: number }[] }>(null);
+/**
+ * Plants that left the whole garden (dealt with), not just this bed's cap. `layout` changing (the
+ * repo filter, a phone turned) moves every plant, so nothing fades then. `onGone` hears which left.
+ */
+function useGhosts(
+  plants: Plant[],
+  spots: { x: number; y: number }[],
+  layout: string,
+  ids: Set<string>,
+  onGone: (ids: string[]) => void,
+): Ghost[] {
+  const memory = useContext(MemoryContext);
+  const before = useRef<{ plants: Plant[]; spots: { x: number; y: number }[]; layout: string }>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
     const was = before.current;
-    before.current = { plants, spots };
-    if (!was || !settled || still()) return;
-    const here = new Set(plants.map((p) => p.id));
-    const gone = was.plants.flatMap((p, i) => (here.has(p.id) ? [] : [{ plant: p, ...was.spots[i]! }]));
+    before.current = { plants, spots, layout };
+    if (!was || was.layout !== layout || !memory.settled) return;
+    const gone = was.plants.flatMap((p, i) => (ids.has(p.id) ? [] : [{ plant: p, ...was.spots[i]!, key: ++ghostKeys }]));
     if (!gone.length) return;
+    onGone(gone.map((g) => g.plant.id));
+    if (still()) return;
     setGhosts((g) => [...g, ...gone]);
     const timer = setTimeout(() => {
       timers.current.delete(timer);
       setGhosts((g) => g.filter((x) => !gone.includes(x)));
     }, LEAVE_MS);
     timers.current.add(timer);
-  }, [plants, spots]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [plants, spots, layout]);
   useEffect(() => {
     const all = timers.current;
     return () => all.forEach(clearTimeout);
@@ -341,64 +380,67 @@ export function Garden({ input, status }: { input: GardenInput; status?: GardenS
     leaving.current = setTimeout(() => setActiveNow((a) => (a?.via === "hover" ? null : a)), 250);
   }, []);
   useEffect(() => () => clearTimeout(leaving.current), []);
-  // Once the garden has loaded, every plant in it counts as already there.
+  // Once the garden has loaded, every plant in it (shown or capped) counts as already there.
+  const [memory] = useState(() => new Memory());
   useEffect(() => {
-    if (status?.checking) return;
-    for (const bed of garden.beds) for (const p of bed.plants) seen.add(p.id);
-    settled = true;
-  }, [garden, status?.checking]);
+    if (status?.checking) memory.unsettle();
+    else memory.settle(garden.ids);
+  }, [garden, status?.checking, memory]);
 
   return (
-    <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
-      <h2 id="garden-title" className="sr-only">
-        The garden
-      </h2>
-      {tend.length > 0 && (
-        <nav aria-label="Tend first" className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <span className="font-hand text-2xl leading-none text-orange-text">tend first</span>
-          {tend.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(p.id)}"]`)?.focus()}
-              className="min-h-8 text-left text-sm hover:text-c1"
-            >
-              {HEAD[p.kind]} <span className="text-muted-foreground">· {p.repo.split("/")[1]}</span>
-              <span className="sr-only">: {p.title}</span>
-            </button>
-          ))}
-        </nav>
-      )}
-
-      {garden.plants === 0 ? (
-        <p className="sketch-box px-4 py-6 font-hand text-2xl text-c3">
-          {status?.checking
-            ? "Walking the garden…"
-            : status?.alertsMissing
-              ? "Nothing growing that I can see, but I couldn't check the security alerts."
-              : `Nothing growing${input.repo ? ` in ${input.repo}` : ""}: a tidy garden.`}
-        </p>
-      ) : (
-        <>
-          {status?.alertsMissing && (
-            <p className="font-hand text-xl text-danger-text">I couldn't check the security alerts: pests may be missing.</p>
-          )}
-          <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
-            {garden.beds.map((bed) => (
-              <BedView
-                key={bed.repo}
-                bed={bed}
-                narrow={narrow}
-                alone={!!input.repo}
-                active={active && bed.plants.some((p) => p.id === active.id) ? active.id : null}
-                setActive={setActive}
-                leave={leave}
-              />
+    <MemoryContext value={memory}>
+      <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
+        <h2 id="garden-title" className="sr-only">
+          The garden
+        </h2>
+        {tend.length > 0 && (
+          <nav aria-label="Tend first" className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="font-hand text-2xl leading-none text-orange-text">tend first</span>
+            {tend.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(p.id)}"]`)?.focus()}
+                className="min-h-8 text-left text-sm hover:text-c1"
+              >
+                {HEAD[p.kind]} <span className="text-muted-foreground">· {p.repo.split("/")[1]}</span>
+                <span className="sr-only">: {p.title}</span>
+              </button>
             ))}
-          </div>
-        </>
-      )}
-    </section>
+          </nav>
+        )}
+
+        {garden.plants === 0 ? (
+          <p className="sketch-box px-4 py-6 font-hand text-2xl text-c3">
+            {status?.checking
+              ? "Walking the garden…"
+              : status?.alertsMissing
+                ? "Nothing growing that I can see, but I couldn't check the security alerts."
+                : `Nothing growing${input.repo ? ` in ${input.repo}` : ""}: a tidy garden.`}
+          </p>
+        ) : (
+          <>
+            {status?.alertsMissing && (
+              <p className="font-hand text-xl text-danger-text">I couldn't check the security alerts: pests may be missing.</p>
+            )}
+            <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
+              {garden.beds.map((bed) => (
+                <BedView
+                  key={bed.repo}
+                  bed={bed}
+                  narrow={narrow}
+                  alone={!!input.repo}
+                  active={active && bed.plants.some((p) => p.id === active.id) ? active.id : null}
+                  setActive={setActive}
+                  leave={leave}
+                  ids={garden.ids}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+    </MemoryContext>
   );
 }
 
@@ -433,6 +475,7 @@ const BedView = memo(function BedView({
   active,
   setActive,
   leave,
+  ids,
 }: {
   bed: Bed;
   narrow: boolean;
@@ -440,13 +483,21 @@ const BedView = memo(function BedView({
   active: string | null;
   setActive: SetActive;
   leave: () => void;
+  ids: Set<string>;
 }) {
   const { width, perRow } = narrow ? NARROW : alone ? { width: 1200, perRow: 19 } : WIDE;
   const spots = useMemo(() => place(bed.plants.length, perRow), [bed.plants.length, perRow]);
-  const ghosts = useGhosts(bed.plants, spots);
+  // The focused plant was dealt with: keep focus in the bed, on its next plant or its name.
+  const [ref, onScreen] = useOnScreen<HTMLElement>();
+  const onGone = (gone: string[]) => {
+    if (!active || !gone.includes(active) || document.activeElement !== document.body) return;
+    const next = ref.current?.querySelector<HTMLElement>("[data-plant]") ?? ref.current?.querySelector<HTMLElement>("h3 a");
+    setActive(null);
+    next?.focus();
+  };
+  const ghosts = useGhosts(bed.plants, spots, `${width}:${perRow}`, ids, onGone);
   const rows = Math.max(1, Math.ceil(bed.plants.length / perRow));
   const height = rows * ROW_H;
-  const [ref, onScreen] = useOnScreen<HTMLElement>();
   const tick = useBoil(onScreen);
   const ground = useMemo(() => soil(rows, width, bed.repo.length * 131), [rows, width, bed.repo]);
   const at = bed.plants.findIndex((p) => p.id === active);
@@ -527,10 +578,10 @@ const BedView = memo(function BedView({
           ))}
           {ghosts.map((g) => (
             <g
-              key={`ghost:${g.plant.id}`}
+              key={`ghost:${g.key}`}
               aria-hidden
               className="garden-leaving"
-              style={{ transformOrigin: `${g.x}px ${g.y}px`, "--plant-col": COLOUR[g.plant.tone] } as CSSProperties}
+              style={{ "--plant-col": COLOUR[g.plant.tone] } as CSSProperties}
             >
               <PlantDrawing d={plantFrames(g.plant.kind, g.plant.seed, g.plant.size)[0]!} x={g.x} y={g.y} />
             </g>
@@ -567,9 +618,7 @@ const PlantLink = memo(function PlantLink({
   leave: () => void;
 }) {
   const change = usePlantChange(p);
-  const d = change
-    ? plantMorph(change.from, { kind: p.kind, size: p.size }, p.seed, change.t, frame)
-    : plantFrames(p.kind, p.seed, p.size)[frame]!;
+  const d = change ? change.plan(change.t, frame) : plantFrames(p.kind, p.seed, p.size)[frame]!;
   const style = { "--plant-col": COLOUR[p.tone] } as CSSProperties;
   const pointer = useRef("");
   return (
@@ -605,7 +654,8 @@ const PlantLink = memo(function PlantLink({
 /** A plant's pencil lines, standing at x, y. */
 function PlantDrawing({ d, x, y, scale = 1, children }: { d: Layers; x: number; y: number; scale?: number; children?: React.ReactNode }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+    // A CSS transform, so a plant that moves over (a neighbour left) slides there.
+    <g className="garden-at" style={{ transform: `translate(${x}px, ${y}px) scale(${scale})` }}>
       {children}
       {(["hat", "c4", "ink", "c3", "col"] as const).map((k) =>
         d[k] ? (

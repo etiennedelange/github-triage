@@ -240,6 +240,6 @@ describe("beds", () => {
   });
 
   it("is empty, with nothing to tend, when nothing grows", () => {
-    expect(gardenFor(empty)).toEqual({ beds: [], tend: [], plants: 0 });
+    expect(gardenFor(empty)).toEqual({ beds: [], tend: [], plants: 0, ids: new Set() });
   });
 });

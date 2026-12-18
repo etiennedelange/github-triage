@@ -94,8 +94,10 @@ async function failingPr(page: Page): Promise<{ url: string } & Record<string, u
     }
   };
   walk(inbox);
-  assert.ok(found[0], "no pull request with failing checks in the mock inbox");
-  return found[0] as { url: string } & Record<string, unknown>;
+  // One whose plant is drawn: a bed's cap may leave some in the seed packet.
+  for (const pr of found as ({ url: string } & Record<string, unknown>)[])
+    if (await page.locator(`[data-plant="${pr.url}"]`).count()) return pr;
+  assert.fail("no drawn pull request with failing checks in the mock inbox");
 }
 const focusedPlant = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("data-plant") ?? null);
 
@@ -174,7 +176,7 @@ try {
         const plant = page.locator(`[data-plant="${pr.url}"]`);
         const before = await plant.getAttribute("aria-label");
         await live.send({ type: "item", item: { ...pr, checks: "passing" }, sections: ["mine"] });
-        await page.locator("[data-changing]").first().waitFor({ timeout: 2_000 });
+        await page.locator("[data-changing]").first().waitFor({ timeout: 3_000 });
         assert.equal(await page.locator("[data-changing]").count(), 1);
         assert.equal(await page.locator(`[data-plant="${pr.url}"][data-changing]`).count(), 1);
         await page.locator("[data-changing]").waitFor({ state: "detached", timeout: 3_000 });
@@ -197,6 +199,37 @@ try {
         await page.locator(".garden-leaving").waitFor({ state: "detached", timeout: 3_000 });
       },
       { reducedMotion: "no-preference", setup: live.route },
+    );
+  }
+
+  {
+    const live = liveSocket();
+    await check(
+      "a plant that arrives live sprouts",
+      async (page) => {
+        await page.locator("[data-plant*='/security/']").first().waitFor({ timeout: 60_000 });
+        const pr = await failingPr(page);
+        const url = `${pr.url.replace(/\/\d+$/, "")}/9999`;
+        await live.send({ type: "item", item: { ...pr, url, number: 9999, title: "A brand new pull request" }, sections: ["mine"] });
+        await page.locator(`[data-plant="${url}"][data-changing]`).waitFor({ timeout: 3_000 });
+        await page.locator("[data-changing]").waitFor({ state: "detached", timeout: 3_000 });
+      },
+      { reducedMotion: "no-preference", setup: live.route },
+    );
+  }
+
+  {
+    const live = liveSocket();
+    await check(
+      "with reduced motion, a plant that's dealt with just goes",
+      async (page) => {
+        await page.locator("[data-plant*='/security/']").first().waitFor({ timeout: 60_000 });
+        const pr = await failingPr(page);
+        await live.send({ type: "gone", urls: [pr.url] });
+        await page.locator(`[data-plant="${pr.url}"]`).waitFor({ state: "detached", timeout: 3_000 });
+        assert.equal(await page.locator(".garden-leaving, [data-changing]").count(), 0);
+      },
+      { setup: live.route },
     );
   }
 

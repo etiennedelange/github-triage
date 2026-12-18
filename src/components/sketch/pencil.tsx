@@ -28,8 +28,16 @@ const listeners = new Set<() => void>();
 let tick = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let motion: MediaQueryList | undefined;
+/** The reduced-motion query, made (and listened to) the first time anything asks. */
+function media(): MediaQueryList | undefined {
+  if (!motion && typeof matchMedia !== "undefined") {
+    motion = matchMedia("(prefers-reduced-motion: reduce)");
+    motion.addEventListener("change", onChange);
+  }
+  return motion;
+}
 /** Whether the reader asked for reduced motion: then drawings hold still. */
-export const still = () => !!motion?.matches;
+export const still = () => !!media()?.matches;
 const notify = () => listeners.forEach((l) => l());
 
 function schedule() {
@@ -55,11 +63,9 @@ function onChange() {
 }
 
 function subscribe(listener: () => void) {
-  if (!motion && typeof matchMedia !== "undefined") {
-    motion = matchMedia("(prefers-reduced-motion: reduce)");
-    motion.addEventListener("change", onChange);
-    document.addEventListener("visibilitychange", onChange);
-  }
+  media();
+  // The same function each time, so the browser keeps just one.
+  document.addEventListener("visibilitychange", onChange);
   listeners.add(listener);
   if (!timer) schedule();
   return () => {
