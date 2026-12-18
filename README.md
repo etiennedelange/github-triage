@@ -45,6 +45,10 @@ pnpm dev                           # http://localhost:5173
 
 `pnpm dev` runs the real Worker and Durable Object locally (workerd, via `@cloudflare/vite-plugin`), so what you test is what deploys. Without a GitHub App configured, the app runs in **local mode**: it uses your token, skips sign-in, and refuses any host other than localhost. The token stays server-side. To host it, deploy to Cloudflare (below), which adds GitHub sign-in.
 
+### Preview deploys run a demo
+
+Preview deploys (`previews.vars` in `wrangler.jsonc`) set `DEMO=1`: the app runs without sign-in on made-up repos and people (`src/demo/fixtures.ts`), with a fake GitHub and a fake Claude answering in-process. Any secrets on the Worker are ignored there, every other outbound request is refused, notifications are off, and a note at the top of the page says it's a demo. Production never sets `DEMO`.
+
 ### Security alert coverage
 
 Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the panel footer says whether it's turned off or whether the token lacks permission (HTTP 403), so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.

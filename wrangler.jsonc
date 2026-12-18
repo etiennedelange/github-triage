@@ -20,11 +20,13 @@
     "ALLOWED_LOGINS": "etiennedelange",
     "TRIAGE_OWNERS": "",
   },
-  // `wrangler preview`: same (non-secret) vars as production, since ALLOWED_LOGINS is just a login list.
+  // Preview deploys run the demo: made-up data from src/demo, no sign-in, and nothing reaches
+  // GitHub or Anthropic (any secrets set on the Worker are ignored there).
   "previews": {
     "vars": {
-      "ALLOWED_LOGINS": "etiennedelange",
-      "TRIAGE_OWNERS": "",
+      "ALLOWED_LOGINS": "",
+      "TRIAGE_OWNERS": "acme",
+      "DEMO": "1",
     },
   },
   // Secrets (wrangler secret put): GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, SESSION_SECRET

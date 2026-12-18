@@ -29,6 +29,8 @@ import {
   type GardenSettings,
   type GardenView,
 } from "./gardener";
+import { demoEnv, isDemo } from "@/demo/github";
+
 import { TokenKeeper, type StoredTokens } from "./tokens";
 
 /** Coalesce bursts (a check-suite storm, a PR opened with labels and reviewers) into one fetch. */
@@ -95,6 +97,8 @@ export class Hub extends DurableObject<EdgeEnv> {
   private seq = 0;
 
   constructor(ctx: DurableObjectState, env: EdgeEnv) {
+    // A preview deploy runs the demo: fake GitHub and Claude, never the real secrets.
+    env = demoEnv(env);
     super(ctx, env);
     const storage = ctx.storage;
     void ctx.blockConcurrencyWhile(async () => {
@@ -558,7 +562,7 @@ export class Hub extends DurableObject<EdgeEnv> {
     // A scan runs to completion (across ticks) even after the last tab closes.
     const nextScanAt = (await this.ctx.storage.get<SecurityJob>("securityJob")) ? Date.now() + SECURITY_SCAN_TICK_MS : Infinity;
     // Claude tends the garden while a tab is open, when switched on and given a key.
-    const garden = await this.ctx.storage.get<GardenSettings>("gardenSettings");
+    const garden = await this.gardenSettings();
     const nextTendAt =
       watching && canTend(garden, this.env.ANTHROPIC_API_KEY)
         ? ((await this.ctx.storage.get<number>("gardenNextAt")) ?? Date.now())
@@ -607,9 +611,14 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   // ---------- Claude in the garden (see gardener.ts) ----------
 
+  /** The setting; the demo starts with Claude on, so a preview shows its notes. */
+  private async gardenSettings(): Promise<GardenSettings | undefined> {
+    return (await this.ctx.storage.get<GardenSettings>("gardenSettings")) ?? (isDemo(this.env) ? { on: true } : undefined);
+  }
+
   async getGarden(): Promise<Result<GardenView>> {
     return asResult(async () => {
-      const settings = await this.ctx.storage.get<GardenSettings>("gardenSettings");
+      const settings = await this.gardenSettings();
       const notes = (await this.ctx.storage.get<GardenNotes>("gardenNotes")) ?? EMPTY_NOTES;
       const today = localDay(Date.now(), settings?.timeZone ?? "UTC").day;
       return gardenView(notes, !!settings?.on, !!this.env.ANTHROPIC_API_KEY?.trim(), today);
@@ -633,7 +642,7 @@ export class Hub extends DurableObject<EdgeEnv> {
    */
   private async tend(now: number): Promise<void> {
     const { storage } = this.ctx;
-    const settings = await storage.get<GardenSettings>("gardenSettings");
+    const settings = await this.gardenSettings();
     const key = this.env.ANTHROPIC_API_KEY;
     if (!canTend(settings, key) || ((await storage.get<number>("gardenNextAt")) ?? 0) > now) return;
     await storage.put("gardenNextAt", now + TEND_MS);
@@ -655,7 +664,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       now,
       timeZone: settings?.timeZone ?? "UTC",
       budget,
-      stillOn: async () => canTend(await storage.get<GardenSettings>("gardenSettings"), key),
+      stillOn: async () => canTend(await this.gardenSettings(), key),
     });
     // Jobs that failed are put off inside `notes`; what was answered is kept either way.
     await storage.put("gardenNotes", notes);

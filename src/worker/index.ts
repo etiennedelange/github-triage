@@ -10,6 +10,7 @@ import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, splitList, type EdgeEnv } from "@/edge/env";
 import { safeTimeZone } from "@/edge/gardener";
+import { demoEnv, isDemo } from "@/demo/github";
 import { pushSubscription } from "@/edge/push";
 
 export { Hub } from "@/edge/hub";
@@ -38,7 +39,7 @@ const api = new Hono<AppEnv>()
   // Only /api/claude writes to GitHub. SameSite=Lax covers signed-in mode; local mode has no
   // session, so without this any page open in your browser could post a form here.
   .use(csrf())
-  .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
+  .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID), demo: isDemo(c.env) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
   .get("/inbox", async (c) => c.json(await hub(c).getInbox()))
   .get("/security", async (c) => c.json(await hub(c).getSecurity()))
@@ -123,6 +124,10 @@ app.all("/auth/*", async (c) => {
 // Everything else, including the app's own files, needs a session.
 app.use("*", async (c, next) => {
   if (!c.env.GITHUB_CLIENT_ID) {
+    if (isDemo(c.env)) {
+      c.set("login", "demo");
+      return next();
+    }
     if (!isLocalhost(c.req.url)) return c.text("GitHub sign-in isn't configured (GITHUB_CLIENT_ID).", 500);
     c.set("login", "local");
     return next();
@@ -133,9 +138,15 @@ app.use("*", async (c, next) => {
   return next();
 });
 
+// The demo has no notifications: a test push would be the one request that leaves it.
+app.use("/api/push", async (c, next) => (isDemo(c.env) ? c.text("Notifications are off in the demo.", 403) : next()));
+
 app.route("/api", api);
 
 // The SPA: static files, with index.html for any other path (wrangler.jsonc `not_found_handling`).
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app;
+// A preview deploy (DEMO=1) gets the demo's environment: see src/demo/github.ts.
+export default {
+  fetch: (req: Request, env: EdgeEnv, ctx: ExecutionContext) => app.fetch(req, demoEnv(env), ctx),
+} satisfies ExportedHandler<EdgeEnv>;

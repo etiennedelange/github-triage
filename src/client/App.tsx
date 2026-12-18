@@ -1,3 +1,4 @@
+import { useSession } from "@/client/api";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Account, ApiBudgets, Dashboard } from "@/components/triage/dashboard";
 import { LiveAnnouncer, LiveStatus, NewVersion } from "@/components/triage/live";
@@ -30,6 +31,7 @@ export function App() {
             <Account />
           </div>
         </header>
+        <DemoNote />
         <main className="flex-1">
           <Dashboard />
         </main>
@@ -54,5 +56,17 @@ export function App() {
       <Shortcuts />
       <LiveAnnouncer />
     </RefreshFx>
+  );
+}
+
+/** On a preview deploy: say plainly that everything here is made up. */
+function DemoNote() {
+  const session = useSession();
+  if (!session.data?.demo) return null;
+  return (
+    <p className="sketch-card mt-3 px-4 py-2 font-label text-sm text-muted-foreground">
+      <strong className="text-foreground">Demo.</strong> The repos, people and Claude's notes here are made up; nothing here reads or writes
+      GitHub, and no real Claude is asked.
+    </p>
   );
 }
