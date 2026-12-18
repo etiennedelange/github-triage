@@ -313,7 +313,10 @@ export function morph(A0: StrokeInput[], B0: StrokeInput[], t: number, map?: [nu
     const nb = box(b.map((s) => cen(s.p)));
     // Who pairs with whom is worked out once per pair of drawings (same pencils, same pins), not on
     // every frame of the scroll: the drawings only sway a little between frames.
-    const key = a.map((s) => s.k).join() + "|" + b.map((s) => s.k).join() + "|" + (map ?? []).join();
+    // Keyed on the layers and where each stroke sits, so two different drawings with the same
+    // pencils don't share a pairing (the garden morphs many). Rounded: a little sway still hits.
+    const where = (n: Pt[]) => n.map((q) => `${Math.round(q[0] * 8)},${Math.round(q[1] * 8)}`).join(";");
+    const key = a.map((s) => s.k).join() + "|" + b.map((s) => s.k).join() + "|" + where(na) + "|" + where(nb) + "|" + (map ?? []).join();
     let pairing = PAIRINGS.get(key);
     if (!pairing) {
       const ua: boolean[] = [];
@@ -343,6 +346,7 @@ export function morph(A0: StrokeInput[], B0: StrokeInput[], t: number, map?: [nu
         ua[ia] = ub[ib] = true;
         idx.push([ia, ib]);
       }
+      if (PAIRINGS.size > 500) PAIRINGS.delete(PAIRINGS.keys().next().value!);
       PAIRINGS.set(key, (pairing = { idx, ua, ub }));
     }
     const { ua, ub } = pairing;

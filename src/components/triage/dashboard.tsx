@@ -319,7 +319,7 @@ function ActivityPanel({ repo, oauth }: { repo?: string; oauth: boolean }) {
  */
 function ErrorCard({ error, compact, oauth, onRetry }: { error: Failure; compact?: boolean; oauth: boolean; onRetry?: () => void }) {
   const noToken = error.kind === "no-token";
-  const box = compact ? "text-sm" : "mx-auto max-w-xl rounded-xl border bg-card p-6";
+  const box = compact ? "text-sm" : "sketch-card mx-auto max-w-xl p-6";
   if (noToken && oauth) {
     return (
       <div role="alert" className={box}>

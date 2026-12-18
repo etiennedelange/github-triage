@@ -27,41 +27,53 @@ export function PencilFilter() {
 const listeners = new Set<() => void>();
 let tick = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+let motion: MediaQueryList | undefined;
+const still = () => !!motion?.matches;
+const notify = () => listeners.forEach((l) => l());
 
 function schedule() {
-  // 80–150 ms between frames, as on the portfolio; nothing boils under reduced motion or in a hidden tab.
+  clearTimeout(timer);
+  timer = undefined;
+  // Nothing boils with no drawing on the page, under reduced motion, or in a hidden tab.
+  if (!listeners.size || still() || document.visibilityState !== "visible") return;
+  // 80–150 ms between frames, as on the portfolio.
   timer = setTimeout(
     () => {
-      if (!reduced() && document.visibilityState === "visible") {
-        tick = (tick + 1) % FRAMES;
-        listeners.forEach((l) => l());
-      }
+      tick = (tick + 1) % FRAMES;
+      notify();
       schedule();
     },
     80 + Math.random() * 70,
   );
 }
 
+function onChange() {
+  if (still()) tick = 0;
+  notify();
+  schedule();
+}
+
 function subscribe(listener: () => void) {
+  if (!motion && typeof matchMedia !== "undefined") {
+    motion = matchMedia("(prefers-reduced-motion: reduce)");
+    motion.addEventListener("change", onChange);
+    document.addEventListener("visibilitychange", onChange);
+  }
   listeners.add(listener);
   if (!timer) schedule();
   return () => {
     listeners.delete(listener);
-    if (!listeners.size && timer) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
+    if (!listeners.size) schedule();
   };
 }
 
-/** Which of the four boil frames to show now. Always 0 under reduced motion. */
+const noSubscribe = () => () => {};
+const zero = () => 0;
+const now = () => (still() ? 0 : tick);
+
+/** The page's boil tick (0–3). Always 0 under reduced motion. Add a seed so plants don't all flip together. */
 export function useBoil(on = true): number {
-  return useSyncExternalStore(
-    on ? subscribe : () => () => {},
-    () => (on ? tick : 0),
-    () => 0,
-  );
+  return useSyncExternalStore(on ? subscribe : noSubscribe, on ? now : zero, zero);
 }
 
 // ---------- Drawing layers ----------

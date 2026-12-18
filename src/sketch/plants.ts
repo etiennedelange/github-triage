@@ -602,6 +602,8 @@ export const FRAMES = 4;
 const WOBBLE = 1.3;
 
 const cache = new Map<string, Layers[]>();
+/** About 6 beds of 12 plants in a few states each; the oldest unused frames go first. */
+const CACHE_SIZE = 400;
 
 /**
  * A plant's four boil frames as SVG path strings, computed once per kind, seed and size: a boil
@@ -611,12 +613,15 @@ export function plantFrames(kind: PlantKind, seed: number, size = 0.5): Layers[]
   const s = Math.round(size * 20) / 20;
   const key = `${kind}:${seed}:${s}`;
   let frames = cache.get(key);
-  if (!frames) {
+  if (frames) {
+    // Most recently used last, so eviction takes the stalest.
+    cache.delete(key);
+  } else {
     const strokes = plantStrokes(kind, seed, s);
     frames = Array.from({ length: FRAMES }, (_, t) => draw(strokes, seed * 31 + t * 7919 + 1, WOBBLE, 1));
-    if (cache.size > 2000) cache.clear();
-    cache.set(key, frames);
+    if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
   }
+  cache.set(key, frames);
   return frames;
 }
 
@@ -624,5 +629,5 @@ export function plantFrames(kind: PlantKind, seed: number, size = 0.5): Layers[]
 export function seedOf(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return (h >>> 0) % 100000;
+  return h >>> 0;
 }

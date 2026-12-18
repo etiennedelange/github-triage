@@ -144,10 +144,10 @@ const KEYS: [keys: string[], what: string][] = [
 ];
 
 const LEGEND: [tone: Tone, label: string, meaning: string][] = [
-  ["danger", "Red", "Failing checks, critical alerts"],
+  ["danger", "Red", "Danger only: failing checks, critical alerts"],
   ["orange", "Orange", "Someone is waiting on you: review requests, changes requested, conflicts, high alerts, 14+ days stale"],
-  ["warning", "Amber", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
-  ["success", "Green", "Clear to go: checks passing, approved, ready to merge"],
+  ["warning", "Bark", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
+  ["success", "Teal", "Clear to go: checks passing, approved, ready to merge"],
   ["muted", "Grey", "For information: low alerts, drafts, awaiting review"],
 ];
 
@@ -169,7 +169,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
       aria-labelledby="shortcuts-title"
       // Click on the backdrop (the dialog element itself, outside its content) closes it.
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border bg-popover p-0 text-sm text-popover-foreground shadow-[0_12px_40px_-12px_rgb(0_0_0/0.35)] backdrop:bg-black/40"
+      className="sketch-card m-auto w-[min(34rem,calc(100vw-2rem))] p-0 text-sm text-popover-foreground backdrop:bg-black/50"
     >
       <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto p-4">
         <header className="flex items-center gap-2">
@@ -223,9 +223,9 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
             ))}
             <li className="flex items-start gap-2">
               <span className="inline-flex h-5 w-14 shrink-0 items-center justify-center rounded-md border border-info/45 text-[11px] font-medium text-info">
-                Glow
+                Lilac
               </span>
-              <span className="text-muted-foreground">A row that just changed on GitHub. Blue is only ever news.</span>
+              <span className="text-muted-foreground">A row that just changed on GitHub glows lilac. Lilac is only ever news.</span>
             </li>
           </ul>
         </section>

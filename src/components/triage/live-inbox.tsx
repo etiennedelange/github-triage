@@ -332,7 +332,7 @@ function WaitingOnYou({
         // Cells draw their dividers as 1px shadows on the right and bottom, and the strip clips the outer
         // ones. From sm up the strip hugs its cells while they fit on one line; once they wrap it takes the
         // full width and the cells grow to fill each row, so no row ends in an empty gap.
-        <div className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card sm:flex sm:w-fit sm:max-w-full sm:flex-wrap">
+        <div className="sketch-box grid grid-cols-2 overflow-hidden bg-card/80 sm:flex sm:w-fit sm:max-w-full sm:flex-wrap">
           {allClear ? (
             <p className="col-span-full flex min-h-12 items-center gap-2.5 px-3 pr-5 text-sm font-semibold">
               <CircleCheck aria-hidden className="size-4 shrink-0 text-success" />
@@ -391,7 +391,7 @@ function RepoChips({ lists, active }: { lists: { repo: string }[][]; active?: st
   if (repos.length < 2) return null;
   // 32px tall on phones, where they're tapped; the fade says the strip scrolls sideways.
   const chip =
-    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors hover:bg-muted sm:h-6 sm:px-2.5";
+    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors hover:bg-muted hover:text-c1 sm:h-6 sm:px-2.5";
   return (
     <nav
       aria-label="Filter by repository"
