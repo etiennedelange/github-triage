@@ -1,0 +1,390 @@
+import { ExternalLink } from "lucide-react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+
+import { useActivity, useBranches, useClaudeRuns, useSecurity } from "@/client/api";
+import { AppLink } from "@/client/url";
+import { Strokes, useBoil } from "@/components/sketch/pencil";
+import { gardenFor, type Bed, type GardenInput, type Plant, type Tone } from "@/lib/garden";
+import { overlayAlerts } from "@/lib/live";
+import { cn } from "@/lib/utils";
+import { draw, type Layers, type Stroke } from "@/sketch/engine";
+import { FRAMES, plantFrames, type PlantKind } from "@/sketch/plants";
+
+import { ClaudeAction } from "./claude";
+import { useLive } from "./live";
+
+// ---------- The list on demand ----------
+
+const LIST_KEY = "triage-list";
+const listListeners = new Set<() => void>();
+const readList = () => {
+  try {
+    return localStorage.getItem(LIST_KEY) === "open";
+  } catch {
+    return false;
+  }
+};
+let listOpen: boolean | undefined;
+
+export function setListOpen(open: boolean) {
+  listOpen = open;
+  try {
+    localStorage.setItem(LIST_KEY, open ? "open" : "closed");
+  } catch {
+    // private mode: the choice just won't persist
+  }
+  listListeners.forEach((l) => l());
+}
+export const toggleList = () => setListOpen(!(listOpen ?? readList()));
+
+/** Whether the panels are showing under the garden. Remembered between visits. */
+export function useListOpen(): boolean {
+  return useSyncExternalStore(
+    (l) => (listListeners.add(l), () => listListeners.delete(l)),
+    () => (listOpen ??= readList()),
+    () => false,
+  );
+}
+
+/** The panels' ids, in order: a link or deep link to one opens the list there. */
+export const PANEL_IDS = ["review", "mine", "security", "assigned", "incoming", "untriaged", "branches", "activity"];
+
+/** Opens the list and then shows a panel, once it has rendered. */
+export function showPanel(id: string, then?: (panel: HTMLElement) => void) {
+  setListOpen(true);
+  requestAnimationFrame(() => {
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    panel.scrollIntoView({ block: "start" });
+    then?.(panel);
+  });
+}
+
+/** Links to a panel (`#review`), and arriving with one in the URL, open the list there. */
+function usePanelLinks() {
+  useEffect(() => {
+    const initial = location.hash.slice(1);
+    if (PANEL_IDS.includes(initial)) showPanel(initial);
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href^='#']");
+      const id = a?.getAttribute("href")?.slice(1);
+      if (!id || !PANEL_IDS.includes(id) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      history.replaceState(null, "", `#${id}`);
+      showPanel(id);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+}
+
+// ---------- Data ----------
+
+/** The garden's inputs beyond the inbox: alerts (live), stale branches, visitors and Claude's runs. */
+export function useGardenExtras(): Pick<GardenInput, "alerts" | "branches" | "activity" | "runs"> {
+  const security = useSecurity().data;
+  const branches = useBranches().data;
+  const activity = useActivity().data;
+  const runs = useClaudeRuns().data;
+  const { alerts: patches } = useLive();
+  const alerts = security?.ok ? overlayAlerts(security.data.alerts, patches, Date.parse(security.data.scannedAt)).items : undefined;
+  return {
+    alerts,
+    branches: branches?.ok ? branches.data.branches : undefined,
+    activity: activity?.ok ? activity.data.events : undefined,
+    runs: runs?.ok ? runs.data : undefined,
+  };
+}
+
+// ---------- Layout ----------
+
+/** Sketch units: a bed's drawing is this wide, and scales to its column. */
+const WIDE = { width: 600, perRow: 9 };
+const NARROW = { width: 360, perRow: 5 };
+const ROW_H = 118;
+const SLOT = 62;
+const LEFT = 36;
+
+function useNarrow() {
+  return useSyncExternalStore(
+    (l) => {
+      const q = matchMedia("(max-width: 40rem)");
+      q.addEventListener("change", l);
+      return () => q.removeEventListener("change", l);
+    },
+    () => matchMedia("(max-width: 40rem)").matches,
+    () => false,
+  );
+}
+
+/** Where each plant stands: in planting order, left to right, row by row. */
+function place(count: number, perRow: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    x: LEFT + (i % perRow) * SLOT + (Math.floor(i / perRow) % 2 ? SLOT / 2 : 0),
+    y: (Math.floor(i / perRow) + 1) * ROW_H - 14,
+  }));
+}
+
+/** The soil under each row, and a few calm tufts: drawn once per bed, four boil frames. */
+function soil(rows: number, width: number, seed: number): Layers[] {
+  const strokes: Stroke[] = [];
+  for (let r = 0; r < rows; r++) {
+    const y = (r + 1) * ROW_H - 12;
+    const p: Stroke["p"] = [];
+    for (let x = 8; x <= width - 8; x += 24) p.push([x, y + Math.sin(x * 0.07 + r) * 1.5]);
+    strokes.push({ p, k: "ink" });
+    for (let x = 20; x < width - 20; x += 46 + ((x * 13 + r * 7) % 30)) {
+      strokes.push({
+        p: [
+          [x, y + 4],
+          [x + 6, y + 4],
+        ],
+        k: "hat",
+      });
+      strokes.push({
+        p: [
+          [x + 14, y + 6],
+          [x + 22, y + 6],
+        ],
+        k: "hat",
+      });
+    }
+  }
+  return Array.from({ length: FRAMES }, (_, t) => draw(strokes, seed + t * 7919, 1.2, 1));
+}
+
+const COLOUR: Record<Tone, string> = {
+  danger: "var(--danger)",
+  needs: "var(--c1)",
+  calm: "var(--c1)",
+};
+
+const HEAD: Record<PlantKind, string> = {
+  beetle: "a critical alert",
+  beetlehigh: "a high alert",
+  aphids: "a pest or two",
+  wilt: "wilting: checks failing",
+  bud: "waiting for your review",
+  stake: "changes requested",
+  vines: "tangled: merge conflict",
+  fruit: "ripe: ready to merge",
+  weedmine: "yours to pull",
+  weed: "a weed: nobody's assigned",
+  tagged: "someone else planted this",
+  bee: "a Dependabot update",
+  stem: "growing: awaiting review",
+  seedling: "a seedling: draft",
+  stalks: "dry stalks to rake up",
+  bird: "a visitor",
+  gardener: "the gardener",
+  calm: "",
+};
+
+const headTone = (p: Plant) =>
+  p.tone === "danger"
+    ? "text-danger-text"
+    : p.tone === "needs"
+      ? "text-orange-text"
+      : p.kind === "gardener"
+        ? "text-c3"
+        : "text-accent-text";
+
+// ---------- The garden ----------
+
+/**
+ * Everything waiting on you, drawn as a garden: a bed per repo, a plant per pull request, issue
+ * and alert. Plants are links in the tab order (and `j`/`k`), labelled for screen readers.
+ */
+export function Garden({ input }: { input: GardenInput }) {
+  usePanelLinks();
+  const garden = useMemo(() => gardenFor(input), [input]);
+  const narrow = useNarrow();
+  const tend = garden.tend.slice(0, 6);
+
+  return (
+    <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
+      <h2 id="garden-title" className="sr-only">
+        The garden
+      </h2>
+      {tend.length > 0 && (
+        <nav aria-label="Tend first" className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="font-hand text-2xl leading-none text-orange-text">tend first</span>
+          {tend.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(p.id)}"]`)?.focus()}
+              className="min-h-8 text-left text-sm hover:text-c1"
+            >
+              {HEAD[p.kind]} <span className="text-muted-foreground">· {p.repo.split("/")[1]}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {garden.plants === 0 ? (
+        <p className="sketch-box px-4 py-6 font-hand text-2xl text-c3">
+          Nothing growing{input.repo ? ` in ${input.repo}` : ""}: a tidy garden.
+        </p>
+      ) : (
+        <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
+          {garden.beds.map((bed) => (
+            <BedView key={bed.repo} bed={bed} narrow={narrow} alone={!!input.repo} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const BedView = memo(function BedView({ bed, narrow, alone }: { bed: Bed; narrow: boolean; alone: boolean }) {
+  const { width, perRow } = narrow ? NARROW : alone ? { width: 1200, perRow: 19 } : WIDE;
+  const spots = place(bed.plants.length, perRow);
+  const rows = Math.max(1, Math.ceil(bed.plants.length / perRow));
+  const height = rows * ROW_H;
+  const tick = useBoil();
+  const ground = useMemo(() => soil(rows, width, bed.repo.length * 131), [rows, width, bed.repo]);
+  const [hover, setHover] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(null);
+  const active = bed.plants.findIndex((p) => p.id === (hover ?? focus));
+  const shown = active >= 0 ? bed.plants[active] : undefined;
+  const titleId = `bed-${bed.repo}`;
+
+  return (
+    // Leaving the bed puts its card away: a mouse extra, since focus shows the card too.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <section aria-labelledby={titleId} className="relative min-w-0" onMouseLeave={() => setHover(null)}>
+      <header className="flex items-baseline gap-3">
+        <h3 id={titleId} className="text-[15px]">
+          <AppLink href={`/?repo=${encodeURIComponent(bed.repo)}`} className="hover:text-c1" title={`Only ${bed.repo}`}>
+            {bed.repo.split("/")[1]}
+          </AppLink>
+        </h3>
+        <span className={cn("font-hand text-xl leading-none", bed.waiting ? "text-orange-text" : "text-muted-foreground")}>
+          {bed.waiting ? `${bed.waiting} need${bed.waiting === 1 ? "s" : ""} you` : "all calm"}
+        </span>
+        {bed.more > 0 && (
+          <AppLink
+            href={`/?repo=${encodeURIComponent(bed.repo)}`}
+            className="ml-auto font-label text-sm text-muted-foreground underline-offset-4 hover:text-c1 hover:underline"
+          >
+            +{bed.more} more in the seed packet
+          </AppLink>
+        )}
+      </header>
+      <svg
+        viewBox={`0 -8 ${width} ${height + 8}`}
+        className="block h-auto w-full overflow-visible"
+        role="group"
+        aria-label={`${bed.repo}: ${bed.plants.length} plants`}
+      >
+        <Strokes d={ground[tick]!}>
+          {bed.plants.map((p, i) => (
+            <PlantLink
+              key={p.id}
+              plant={p}
+              x={spots[i]!.x}
+              y={spots[i]!.y}
+              frame={(tick + p.seed) % FRAMES}
+              lit={p.id === (hover ?? focus)}
+              onHover={setHover}
+              onFocus={setFocus}
+            />
+          ))}
+        </Strokes>
+      </svg>
+      {shown && <Card plant={shown} left={(spots[active]!.x / width) * 100} top={(spots[active]!.y / (height + 8)) * 100} />}
+    </section>
+  );
+});
+
+const PlantLink = memo(function PlantLink({
+  plant: p,
+  x,
+  y,
+  frame,
+  lit,
+  onHover,
+  onFocus,
+}: {
+  plant: Plant;
+  x: number;
+  y: number;
+  frame: number;
+  lit: boolean;
+  onHover: (id: string | null) => void;
+  onFocus: (id: string | null) => void;
+}) {
+  const d = plantFrames(p.kind, p.seed, p.size)[frame]!;
+  const style = { "--plant-col": COLOUR[p.tone] } as CSSProperties;
+  return (
+    <a
+      href={p.url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={p.label}
+      data-row-link
+      data-plant={p.id}
+      className="garden-plant"
+      onMouseEnter={() => onHover(p.id)}
+      onFocus={() => onFocus(p.id)}
+      onBlur={() => onFocus(null)}
+    >
+      <g transform={`translate(${x} ${y}) scale(${lit ? 1.12 : 1})`} opacity={p.stale ? 0.45 : 1} style={style}>
+        {/* The plant's hit area, and its focus ring. */}
+        <rect x={-29} y={-100} width={58} height={110} rx={14} className="garden-hit" />
+        {(["hat", "c4", "ink", "c3", "col"] as const).map((k) =>
+          d[k] ? (
+            <path
+              key={k}
+              d={d[k]}
+              stroke={k === "col" ? "var(--plant-col)" : k === "c3" ? "var(--c3)" : k === "c4" ? "var(--c4)" : "var(--pen)"}
+              strokeWidth={k === "hat" ? 0.9 : k === "col" ? 1.9 : 1.7}
+              opacity={k === "hat" ? 0.55 : undefined}
+            />
+          ) : null,
+        )}
+      </g>
+    </a>
+  );
+});
+
+function Card({ plant: p, left, top }: { plant: Plant; left: number; top: number }) {
+  return (
+    // Beside its plant: to the right in the bed's left half, to the left in its right half.
+    <div
+      className="sketch-card absolute z-20 flex w-72 flex-col gap-1.5 px-4 pt-3.5 pb-2 text-sm"
+      style={{
+        left: left < 55 ? `calc(${left}% + 2.5rem)` : undefined,
+        right: left >= 55 ? `calc(${100 - left}% + 2.5rem)` : undefined,
+        top: `calc(${top}% - 5.5rem)`,
+      }}
+    >
+      <span className={cn("font-hand text-xl leading-none", headTone(p))}>{HEAD[p.kind]}</span>
+      <span className="font-label text-[15px] leading-snug font-bold">{p.title}</span>
+      <span className="text-xs text-muted-foreground">
+        {p.number !== undefined && `#${p.number} · `}
+        {p.repo.split("/")[1]} · {p.detail}
+      </span>
+      {p.comment && (
+        <p className="line-clamp-3 text-xs text-fg-muted">
+          <span className="text-muted-foreground">{p.comment.author}:</span> “{p.comment.excerpt}”
+        </p>
+      )}
+      <div className="flex min-h-9 flex-wrap items-center gap-2">
+        <a
+          href={p.url}
+          target="_blank"
+          rel="noreferrer"
+          tabIndex={-1}
+          className="inline-flex items-center gap-1 font-label text-sm underline-offset-4 hover:text-c1 hover:underline"
+        >
+          open on GitHub <ExternalLink aria-hidden className="size-3" />
+        </a>
+        {p.issue && <ClaudeAction issue={p.issue} />}
+      </div>
+    </div>
+  );
+}
+
+export type { Plant };

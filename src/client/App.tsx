@@ -12,10 +12,10 @@ export function App() {
       {/* At least a screen tall, so the status bar sits at the bottom even when the board is short. */}
       <div className="mx-auto flex min-h-dvh max-w-[1440px] flex-col gap-3 px-4 pt-4">
         <a
-          href="#panels"
+          href="#garden"
           className="sr-only rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50"
         >
-          Skip to panels
+          Skip to the garden
         </a>
         <header className="flex items-center gap-2">
           <h1 aria-label="GitHub Triage" className="wordmark text-[28px] leading-none whitespace-nowrap">

@@ -275,3 +275,18 @@
     box-shadow: 0 0 0 0 transparent;
   }
 }
+
+/* ── The garden (components/triage/garden.tsx): each plant's hit area is its focus ring. ── */
+.garden-hit {
+  fill: transparent;
+  stroke: none;
+}
+.garden-plant {
+  cursor: pointer;
+  outline: none;
+}
+.garden-plant:focus-visible .garden-hit {
+  stroke: var(--signal);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
