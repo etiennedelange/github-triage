@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useId,
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
@@ -360,12 +361,9 @@ function useGhosts(
 /** What Claude has said about the garden, when it's switched on: none of it is markup. */
 const NotesContext = createContext<GardenView | undefined>(undefined);
 
-/** Today, in this browser's time zone, as the Hub writes the walk's day. */
-const today = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
-
-/** The morning walk's note, on the garden's gate: today's only. */
+/** The morning walk's note, on the garden's gate: the Hub sends today's only. */
 function WalkNote({ walk }: { walk: GardenView["walk"] }) {
-  if (!walk || walk.day !== today()) return null;
+  if (!walk) return null;
   return (
     <aside aria-label="The morning walk" className="sketch-card max-w-2xl px-5 py-3">
       <p className="font-label text-xs text-muted-foreground">the morning walk · from Claude</p>
@@ -377,7 +375,8 @@ function WalkNote({ walk }: { walk: GardenView["walk"] }) {
 /** A bed's species, by its name: a small drawing and a few words from Claude on why. */
 function SpeciesMark({ repo, species }: { repo: string; species: GardenView["species"][string] }) {
   const tick = useBoil();
-  const d = speciesFrames(species.species, seedOf(repo))[tick]!;
+  const d = useMemo(() => speciesFrames(species.species, seedOf(repo)), [species.species, repo])[tick]!;
+  const article = /^[aeiou]/.test(species.species) ? "an" : "a";
   return (
     <span className="inline-flex items-baseline gap-1 font-hand text-lg leading-none text-muted-foreground" title={species.detail}>
       <svg
@@ -388,7 +387,8 @@ function SpeciesMark({ repo, species }: { repo: string; species: GardenView["spe
       >
         <Strokes d={d} />
       </svg>
-      a {species.species} bed
+      {article} {species.species} bed
+      <span className="sr-only">: {species.detail}</span>
     </span>
   );
 }
@@ -397,6 +397,8 @@ function SpeciesMark({ repo, species }: { repo: string; species: GardenView["spe
 export function GardenClaudeToggle() {
   const q = useGardenNotes();
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hintId = useId();
   const view = q.data?.ok ? q.data.data : undefined;
   if (!view) return null;
   const hint = !view.available
@@ -404,22 +406,36 @@ export function GardenClaudeToggle() {
     : view.enabled
       ? "Claude reads READMEs, failing check logs and unassigned issues to suggest things. It never writes to GitHub. Click to switch off"
       : "Let Claude read READMEs, failing check logs and unassigned issues (sent to Anthropic's API) to give each bed a species, say why a PR wilts, write a morning note and suggest weeding. It never writes to GitHub";
-  const label = !view.available ? "No key" : busy ? "…" : view.enabled ? "On" : "Off";
+  const label = !view.available ? "No key" : view.enabled ? "On" : "Off";
+  const toggle = () => {
+    if (!view.available || busy) return;
+    setBusy(true);
+    setFailed(false);
+    setGardenClaude(!view.enabled)
+      .then((ok) => setFailed(!ok))
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
   return (
-    <button
-      type="button"
-      disabled={!view.available || busy}
-      onClick={() => {
-        setBusy(true);
-        void setGardenClaude(!view.enabled).finally(() => setBusy(false));
-      }}
-      title={hint}
-      aria-label={`Claude: ${label}, in the garden. ${hint}`}
-      className="-my-1 inline-flex items-center gap-1 py-1 hover:text-foreground disabled:hover:text-muted-foreground"
-    >
-      <Sprout aria-hidden className="size-3" />
-      Claude: {label}
-    </button>
+    <>
+      <button
+        type="button"
+        aria-pressed={view.available ? view.enabled : undefined}
+        aria-disabled={!view.available || busy}
+        aria-busy={busy}
+        aria-describedby={hintId}
+        onClick={toggle}
+        title={hint}
+        className="-my-1 inline-flex items-center gap-1 py-1 hover:text-foreground aria-disabled:hover:text-muted-foreground"
+      >
+        <Sprout aria-hidden className="size-3" />
+        Claude: {label}
+        {failed && <span className="text-destructive">(failed)</span>}
+      </button>
+      <span id={hintId} className="sr-only">
+        {hint}
+      </span>
+    </>
   );
 }
 

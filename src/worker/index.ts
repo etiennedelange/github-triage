@@ -9,6 +9,7 @@ import { z } from "zod";
 import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, splitList, type EdgeEnv } from "@/edge/env";
+import { safeTimeZone } from "@/edge/gardener";
 import { pushSubscription } from "@/edge/push";
 
 export { Hub } from "@/edge/hub";
@@ -57,10 +58,26 @@ const api = new Hono<AppEnv>()
   })
   // Claude in the garden: what it has said, and the setting that turns it on or off.
   .get("/garden", async (c) => c.json(await hub(c).getGarden()))
-  .put("/garden/claude", validator("json", parse(z.object({ on: z.boolean(), timeZone: z.string().max(64).optional() }))), async (c) => {
-    const { on, timeZone } = c.req.valid("json");
-    return c.json(await hub(c).setGardenClaude(on, timeZone));
-  })
+  .put(
+    "/garden/claude",
+    validator(
+      "json",
+      parse(
+        z.object({
+          on: z.boolean(),
+          timeZone: z
+            .string()
+            .max(64)
+            .refine((tz) => safeTimeZone(tz) === tz)
+            .optional(),
+        }),
+      ),
+    ),
+    async (c) => {
+      const { on, timeZone } = c.req.valid("json");
+      return c.json(await hub(c).setGardenClaude(on, timeZone));
+    },
+  )
   // Desktop notifications: the key to subscribe with, then this browser's subscription.
   .get("/push", async (c) => c.json({ key: await hub(c).pushKey() }))
   .post("/push", validator("json", parse(z.object({ subscription: pushSubscription, test: z.boolean() }))), async (c) => {

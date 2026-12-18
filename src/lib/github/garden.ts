@@ -9,6 +9,8 @@ import { GitHubError, rest, type GitHubAuth } from "./http";
 const README_CHARS = 6000;
 const LOG_LINES = 200;
 const LOG_CHARS = 12000;
+/** How much of the end of a job's log is read at all. */
+const LOG_BYTES = 64 * 1024;
 
 type RepoJson = {
   full_name: string;
@@ -56,9 +58,27 @@ async function repoFacts(auth: GitHubAuth, name: string): Promise<RepoFacts | nu
   };
 }
 
-async function failingLog(auth: GitHubAuth, repo: string, number: number): Promise<FailingLog | null> {
-  const pr = await rest<{ head: { sha: string } }>(auth, `/repos/${repo}/pulls/${number}`);
-  const sha = pr.head.sha;
+async function headSha(auth: GitHubAuth, repo: string, number: number): Promise<string> {
+  return (await rest<{ head: { sha: string } }>(auth, `/repos/${repo}/pulls/${number}`)).head.sha;
+}
+
+/** The last `LOG_BYTES` of a response body, read as it streams in: a huge log never sits in memory. */
+export async function bodyTail(res: Response, max = LOG_BYTES): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  let tail = new Uint8Array(0);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const joined = new Uint8Array(tail.length + value.length);
+    joined.set(tail);
+    joined.set(value, tail.length);
+    tail = joined.length > max ? joined.slice(joined.length - max) : joined;
+  }
+  return new TextDecoder().decode(tail);
+}
+
+async function failingLog(auth: GitHubAuth, repo: string, sha: string): Promise<FailingLog | null> {
   const runs = await rest<CheckRunsJson>(auth, `/repos/${repo}/commits/${sha}/check-runs?filter=latest&per_page=50`);
   const run = runs.check_runs.find((r) => r.conclusion === "failure" || r.conclusion === "timed_out");
   if (!run) return null;
@@ -72,7 +92,8 @@ async function failingLog(auth: GitHubAuth, repo: string, number: number): Promi
         "User-Agent": "github-triage",
       },
     });
-    if (res.ok) text = await res.text();
+    if (res.ok) text = await bodyTail(res);
+    else await res.body?.cancel();
   }
   return { sha, job: run.name, text: logTail(text) || "(no log)" };
 }
@@ -86,7 +107,8 @@ async function labels(auth: GitHubAuth, repo: string): Promise<string[]> {
 export function gardenGitHub(withAuth: <T>(fn: (auth: GitHubAuth) => Promise<T>) => Promise<T>): GardenGitHub {
   return {
     repo: (name) => withAuth((auth) => repoFacts(auth, name)),
-    failingLog: (repo, number) => withAuth((auth) => failingLog(auth, repo, number)),
+    headSha: (repo, number) => withAuth((auth) => headSha(auth, repo, number)),
+    failingLog: (repo, sha) => withAuth((auth) => failingLog(auth, repo, sha)),
     labels: (repo) => withAuth((auth) => labels(auth, repo)),
   };
 }
