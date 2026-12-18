@@ -16,5 +16,9 @@
     "GITHUB_API_URL": "http://127.0.0.1:4010",
     "TRIAGE_OWNERS": "acme",
     "ALLOWED_LOGINS": "",
+    // Claude in the garden, answered by the same mock server: canned answers, no real API.
+    "ANTHROPIC_API_KEY": "fake-key-for-screenshots",
+    "ANTHROPIC_API_URL": "http://127.0.0.1:4010",
+    "GARDEN_TEND_BUDGET": "50",
   },
 }

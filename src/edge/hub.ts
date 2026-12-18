@@ -5,6 +5,7 @@ import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/git
 import { GitHubError, mapLimit, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { fetchBranches, type BranchReport } from "@/lib/github/branches";
+import { gardenGitHub } from "@/lib/github/garden";
 import { fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
@@ -16,6 +17,20 @@ import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
 import { generateVapidKeys, sendPush, type PushMessage, type PushSubscriptionJSON, type VapidKeys } from "./push";
 import { fetchAlert, fetchOpenPrs, fetchRecentlyUpdated, fetchSubjects, fetchTeams, subjectUrls } from "./refetch";
+import {
+  canTend,
+  claudeAsker,
+  EMPTY_NOTES,
+  gardenView,
+  localDay,
+  safeTimeZone,
+  tendGarden,
+  type GardenNotes,
+  type GardenSettings,
+  type GardenView,
+} from "./gardener";
+import { demoEnv, isDemo } from "@/demo/github";
+
 import { TokenKeeper, type StoredTokens } from "./tokens";
 
 /** Coalesce bursts (a check-suite storm, a PR opened with labels and reviewers) into one fetch. */
@@ -24,6 +39,11 @@ const DEBOUNCE_MS = 1_500;
 const MERGEABLE_RECHECK_MS = 30_000;
 /** Catch-up search for repos without the App, only while a tab is open. */
 const POLL_MS = 120_000;
+/** Claude tends the garden at most this often, and asks at most TEND_BUDGET questions each time. */
+const TEND_MS = 5 * 60_000;
+const TEND_BUDGET = 3;
+/** The most questions Claude is asked in a day (UTC), whatever happens on GitHub. */
+const DAILY_QUESTIONS = 150;
 /** Search indexing lags; overlap windows so nothing slips between polls. Duplicates are harmless. */
 const POLL_OVERLAP_MS = 5 * 60_000;
 const TEAMS_TTL_MS = 24 * 3_600_000;
@@ -77,6 +97,8 @@ export class Hub extends DurableObject<EdgeEnv> {
   private seq = 0;
 
   constructor(ctx: DurableObjectState, env: EdgeEnv) {
+    // A preview deploy runs the demo: fake GitHub and Claude, never the real secrets.
+    env = demoEnv(env);
     super(ctx, env);
     const storage = ctx.storage;
     void ctx.blockConcurrencyWhile(async () => {
@@ -539,7 +561,13 @@ export class Hub extends DurableObject<EdgeEnv> {
     const nextPollAt = watching ? ((await this.ctx.storage.get<number>("nextPollAt")) ?? Infinity) : Infinity;
     // A scan runs to completion (across ticks) even after the last tab closes.
     const nextScanAt = (await this.ctx.storage.get<SecurityJob>("securityJob")) ? Date.now() + SECURITY_SCAN_TICK_MS : Infinity;
-    const next = Math.min(nextPollAt, nextScanAt, ...Object.values(queue));
+    // Claude tends the garden while a tab is open, when switched on and given a key.
+    const garden = await this.gardenSettings();
+    const nextTendAt =
+      watching && canTend(garden, this.env.ANTHROPIC_API_KEY)
+        ? ((await this.ctx.storage.get<number>("gardenNextAt")) ?? Date.now())
+        : Infinity;
+    const next = Math.min(nextPollAt, nextScanAt, nextTendAt, ...Object.values(queue));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     else await this.ctx.storage.deleteAlarm();
   }
@@ -574,7 +602,74 @@ export class Hub extends DurableObject<EdgeEnv> {
         await this.ctx.storage.delete("securityJob");
       }
     }
+    if (watching) {
+      // Tending must never stop the alarm from rescheduling.
+      await this.tend(now).catch((err: unknown) => console.error("hub: tending the garden failed", err));
+    }
     await this.schedule();
+  }
+
+  // ---------- Claude in the garden (see gardener.ts) ----------
+
+  /** The setting; the demo starts with Claude on, so a preview shows its notes. */
+  private async gardenSettings(): Promise<GardenSettings | undefined> {
+    return (await this.ctx.storage.get<GardenSettings>("gardenSettings")) ?? (isDemo(this.env) ? { on: true } : undefined);
+  }
+
+  async getGarden(): Promise<Result<GardenView>> {
+    return asResult(async () => {
+      const settings = await this.gardenSettings();
+      const notes = (await this.ctx.storage.get<GardenNotes>("gardenNotes")) ?? EMPTY_NOTES;
+      const today = localDay(Date.now(), settings?.timeZone ?? "UTC").day;
+      return gardenView(notes, !!settings?.on, !!this.env.ANTHROPIC_API_KEY?.trim(), today);
+    });
+  }
+
+  /** The one setting. Switching off keeps what was said; it just stops asking. */
+  async setGardenClaude(on: boolean, timeZone: string | undefined): Promise<Result<GardenView>> {
+    await this.ctx.storage.put("gardenSettings", { on, timeZone: safeTimeZone(timeZone) } satisfies GardenSettings);
+    // Tend within a minute rather than waiting out the interval; switching off and on again
+    // can't bring a round any sooner than that.
+    const next = (await this.ctx.storage.get<number>("gardenNextAt")) ?? 0;
+    if (on && next > Date.now() + 60_000) await this.ctx.storage.put("gardenNextAt", Date.now() + 60_000);
+    await this.schedule();
+    return this.getGarden();
+  }
+
+  /**
+   * One round of tending, from the alarm and only while a tab is open: never in a page request,
+   * never without the setting and the key, and never writing to GitHub.
+   */
+  private async tend(now: number): Promise<void> {
+    const { storage } = this.ctx;
+    const settings = await this.gardenSettings();
+    const key = this.env.ANTHROPIC_API_KEY;
+    if (!canTend(settings, key) || ((await storage.get<number>("gardenNextAt")) ?? 0) > now) return;
+    await storage.put("gardenNextAt", now + TEND_MS);
+    const inbox = await storage.get<Inbox>("inbox");
+    if (!inbox) return;
+    // A cap on questions per day, on top of the cap per round.
+    const today = new Date(now).toISOString().slice(0, 10);
+    const spent = await storage.get<{ day: string; asked: number }>("gardenSpend");
+    const spentToday = spent?.day === today ? spent.asked : 0;
+    const budget = Math.min(Number(this.env.GARDEN_TEND_BUDGET) || TEND_BUDGET, DAILY_QUESTIONS - spentToday);
+    if (budget <= 0) return;
+    const { notes, asked } = await tendGarden({
+      notes: (await storage.get<GardenNotes>("gardenNotes")) ?? EMPTY_NOTES,
+      inbox,
+      alerts: (await storage.get<SecurityReport>("securityReport"))?.alerts ?? [],
+      activity: (await storage.get<Activity>("activity"))?.events ?? [],
+      ask: claudeAsker(key!, { baseURL: this.env.ANTHROPIC_API_URL }),
+      github: gardenGitHub((fn) => this.withAuth(fn)),
+      now,
+      timeZone: settings?.timeZone ?? "UTC",
+      budget,
+      stillOn: async () => canTend(await this.gardenSettings(), key),
+    });
+    // Jobs that failed are put off inside `notes`; what was answered is kept either way.
+    await storage.put("gardenNotes", notes);
+    await storage.put("gardenSpend", { day: today, asked: spentToday + asked });
+    if (asked) this.broadcast({ type: "garden", at: now });
   }
 
   private async flush(keys: QueueKey[]): Promise<void> {

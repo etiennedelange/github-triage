@@ -29,6 +29,12 @@ Click any repo name (or a chip) to filter everything to that repo; the filter li
 
 The app only reads from GitHub, with one exception: **Fix with Claude** posts the comment you write (below).
 
+### The garden
+
+The page opens on a garden drawn in pencil: a bed per repo, a plant per pull request or issue. A plant's shape says its state (wilting for failing checks, a bud waiting for review, a weed for an unassigned issue), so it reads without colour. Hover, focus or tap a plant for its card; the full list is behind **Show the list**. Plants morph as things change on GitHub. See `DESIGN.md` and `docs/plans/2026-12-18-triage-garden.md`.
+
+**Claude in the garden** (off by default; switch it on with **Claude: Off** in the status bar) asks Claude, from the Hub's alarm and never in a page request, for a species per bed from its README, one line on why a PR's checks fail from the job's log, a morning note, and a weeding suggestion for unassigned issues. It reads READMEs, logs and issue text and sends them to Anthropic's API; it never writes to GitHub, and what it says is shown as plain text. It needs its own key: `wrangler secret put ANTHROPIC_API_KEY`. Without one, the toggle says **No key** and nothing is asked. At most 3 questions per 5 minutes and 150 a day; each is asked again only when what it's about changes. Set a monthly spend limit on the key's Console workspace as well.
+
 ## Running it
 
 ```sh
@@ -38,6 +44,10 @@ pnpm dev                           # http://localhost:5173
 ```
 
 `pnpm dev` runs the real Worker and Durable Object locally (workerd, via `@cloudflare/vite-plugin`), so what you test is what deploys. Without a GitHub App configured, the app runs in **local mode**: it uses your token, skips sign-in, and refuses any host other than localhost. The token stays server-side. To host it, deploy to Cloudflare (below), which adds GitHub sign-in.
+
+### Preview deploys run a demo
+
+Preview deploys (`previews.vars` in `wrangler.jsonc`) set `DEMO=1`: the app runs without sign-in on made-up repos and people (`src/demo/fixtures.ts`), with a fake GitHub and a fake Claude answering in-process. Any secrets on the Worker are ignored there, every other outbound request is refused, notifications are off, and a note at the top of the page says it's a demo. Production never sets `DEMO`.
 
 ### Security alert coverage
 

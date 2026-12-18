@@ -6,6 +6,7 @@ import { navigate } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { PANEL_IDS, showPanel, toggleList } from "./garden";
 import { useRefreshFx } from "./refresh-fx";
 import { TONE, type Tone } from "./rows";
 
@@ -59,14 +60,15 @@ function focusRow(delta: 1 | -1) {
   rows[next].scrollIntoView({ block: "nearest" });
 }
 
-/** The nth panel's first row, or the panel itself when it's empty. */
+/** The nth panel's first row, or the panel itself when it's empty. Opens the list first. */
 function focusPanel(n: number) {
-  const panel = panels()[n];
-  if (!panel) return;
-  const target = panel.querySelector<HTMLElement>("[data-row-link]") ?? panel;
-  if (target === panel) panel.tabIndex = -1;
-  target.focus({ preventScroll: true });
-  panel.scrollIntoView({ block: "start" });
+  const id = panels()[n]?.id ?? PANEL_IDS[n];
+  if (!id) return;
+  showPanel(id, (panel) => {
+    const target = panel.querySelector<HTMLElement>("[data-row-link]") ?? panel;
+    if (target === panel) panel.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  });
 }
 
 function focusRepoFilter() {
@@ -105,7 +107,12 @@ export function Shortcuts() {
       const actions: Record<string, () => void> = {
         j: () => focusRow(1),
         k: () => focusRow(-1),
-        o: () => (document.activeElement as HTMLElement | null)?.closest("li")?.querySelector<HTMLElement>("[data-row-link]")?.click(),
+        o: () => {
+          const el = document.activeElement as HTMLElement | null;
+          // A plant is its own link; a row's link is inside it.
+          (el?.matches("[data-row-link]") ? el : el?.closest("li")?.querySelector<HTMLElement>("[data-row-link]"))?.click();
+        },
+        l: toggleList,
         r: () => !pending && refresh(),
         "/": focusRepoFilter,
         d: toggleTheme,
@@ -132,10 +139,11 @@ export function openShortcuts() {
 // ---------- Help ----------
 
 const KEYS: [keys: string[], what: string][] = [
-  [["j"], "Next row"],
-  [["k"], "Previous row"],
-  [["o"], "Open the focused row on GitHub"],
-  [["1", "–", "8"], "Jump to a panel"],
+  [["j"], "Next plant or row"],
+  [["k"], "Previous plant or row"],
+  [["o"], "Open the focused plant or row on GitHub"],
+  [["l"], "Show or hide the list under the garden"],
+  [["1", "–", "8"], "Jump to a panel in the list"],
   [["/"], "Filter by repository"],
   [["Esc"], "Clear the repository filter"],
   [["r"], "Refresh from GitHub"],
@@ -144,10 +152,10 @@ const KEYS: [keys: string[], what: string][] = [
 ];
 
 const LEGEND: [tone: Tone, label: string, meaning: string][] = [
-  ["danger", "Red", "Failing checks, critical alerts"],
+  ["danger", "Red", "Danger only: failing checks, critical alerts"],
   ["orange", "Orange", "Someone is waiting on you: review requests, changes requested, conflicts, high alerts, 14+ days stale"],
-  ["warning", "Amber", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
-  ["success", "Green", "Clear to go: checks passing, approved, ready to merge"],
+  ["warning", "Bark", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
+  ["success", "Teal", "Clear to go: checks passing, approved, ready to merge"],
   ["muted", "Grey", "For information: low alerts, drafts, awaiting review"],
 ];
 
@@ -169,7 +177,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
       aria-labelledby="shortcuts-title"
       // Click on the backdrop (the dialog element itself, outside its content) closes it.
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border bg-popover p-0 text-sm text-popover-foreground shadow-[0_12px_40px_-12px_rgb(0_0_0/0.35)] backdrop:bg-black/40"
+      className="sketch-card m-auto w-[min(34rem,calc(100vw-2rem))] p-0 text-sm text-popover-foreground backdrop:bg-black/50"
     >
       <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto p-4">
         <header className="flex items-center gap-2">
@@ -223,9 +231,9 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
             ))}
             <li className="flex items-start gap-2">
               <span className="inline-flex h-5 w-14 shrink-0 items-center justify-center rounded-md border border-info/45 text-[11px] font-medium text-info">
-                Glow
+                Lilac
               </span>
-              <span className="text-muted-foreground">A row that just changed on GitHub. Blue is only ever news.</span>
+              <span className="text-muted-foreground">A row that just changed on GitHub glows lilac. Lilac is only ever news.</span>
             </li>
           </ul>
         </section>

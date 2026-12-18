@@ -18,12 +18,14 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>GitHub Triage</title>
-    <!-- Apply the saved ground before first paint: Snow Storm (light) or Nord (dark). -->
+    <!-- Apply the saved paper before first paint: dark paper unless light was chosen. -->
     <script>
       try {
         var t = localStorage.getItem("theme");
-        var dark = t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.dataset.ground = dark ? "nord" : "snow-storm";
+        // The old "follow the system" choice is gone: anything but light is dark paper.
+        if (t !== "light" && t !== "dark") localStorage.setItem("theme", "dark");
+        var dark = t !== "light";
+        document.documentElement.dataset.ground = dark ? "dark-paper" : "light-paper";
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
       } catch (e) {}
     </script>

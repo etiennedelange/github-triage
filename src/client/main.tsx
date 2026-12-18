@@ -17,9 +17,10 @@ createRoot(document.getElementById("root")!).render(
       <QueryClientProvider client={queryClient}>
         <ThemeProvider
           attribute="data-ground"
-          value={{ light: "snow-storm", dark: "nord" }}
-          defaultTheme="system"
-          enableSystem
+          value={{ light: "light-paper", dark: "dark-paper" }}
+          themes={["light", "dark"]}
+          defaultTheme="dark"
+          enableSystem={false}
           disableTransitionOnChange
         >
           <TooltipProvider delayDuration={300}>

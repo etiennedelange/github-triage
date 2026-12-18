@@ -111,3 +111,21 @@ export async function requestClaude(repo: string, number: number, body: string) 
   if (result.ok) await queryClient.invalidateQueries({ queryKey: ["claude"] });
   return result;
 }
+
+/** What Claude has said about the garden (species, wilt lines, weeding, the walk), and the setting. */
+export const useGardenNotes = () =>
+  useQuery({
+    queryKey: ["garden"],
+    queryFn: async () => json(await api.garden.$get()),
+    // The walk note is today's only: look again now and then, so it goes at midnight.
+    refetchInterval: 15 * 60_000,
+  });
+
+/** Turns Claude in the garden on or off; on sends this browser's time zone, for the morning walk. */
+export async function setGardenClaude(on: boolean) {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const result = await json(await api.garden.claude.$put({ json: { on, timeZone } }));
+  if (result.ok) queryClient.setQueryData(["garden"], result);
+  else await queryClient.invalidateQueries({ queryKey: ["garden"] });
+  return result.ok;
+}
