@@ -297,7 +297,8 @@ const dependabot = (repo: string, number: number, summary: string, severity: str
 });
 
 /** Per repo and scanner: alerts, or null when the scanner is off (GitHub answers 404). */
-export const ALERTS: Record<string, Record<"dependabot" | "code-scanning" | "secret-scanning", unknown[] | null>> = {
+/** A function, so the dates are taken when asked: a Worker's clock reads 0 while its modules load. */
+export const alerts = (): Record<string, Record<"dependabot" | "code-scanning" | "secret-scanning", unknown[] | null>> => ({
   "acme/storefront": {
     dependabot: [
       dependabot("acme/storefront", 14, "Prototype pollution in deep-merge utility", "critical", "merge-deep", 30),
@@ -335,7 +336,7 @@ export const ALERTS: Record<string, Record<"dependabot" | "code-scanning" | "sec
     "secret-scanning": [],
   },
   "demo/dotfiles": { dependabot: [], "code-scanning": null, "secret-scanning": [] },
-};
+});
 
 /** Stale branches: `hours` since the last commit; a PR closed an hour after it, if any. */
 export function branches() {

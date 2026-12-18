@@ -788,44 +788,51 @@ function ClaudeSays({ plant: p }: { plant: Plant }) {
 }
 
 function Card({ plant: p, left, top, onEnter }: { plant: Plant; left: number; top: number; onEnter: () => void }) {
+  const right = left >= 55;
   return (
-    // Beside its plant: to the right in the bed's left half, to the left in its right half, and
-    // never above its own bed's header. Pointing at it keeps it open.
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div
-      data-card={p.id}
-      onMouseEnter={onEnter}
-      className="sketch-card absolute z-20 flex w-72 flex-col gap-1.5 px-4 pt-3.5 pb-2 text-sm"
-      style={{
-        left: left < 55 ? `calc(${left}% + 2.5rem)` : undefined,
-        right: left >= 55 ? `calc(${100 - left}% + 2.5rem)` : undefined,
-        top: `max(1.75rem, calc(${top}% - 5.5rem))`,
-      }}
-    >
-      <span className={cn("font-hand text-xl leading-none", headTone(p))}>{HEAD[p.kind]}</span>
-      <span className="font-label text-[15px] leading-snug font-bold">{p.title}</span>
-      <span className="text-xs text-muted-foreground">
-        {p.number !== undefined && `#${p.number} · `}
-        {p.repo.split("/")[1]} · {p.detail}
-      </span>
-      {p.comment && (
-        <p className="line-clamp-3 text-xs text-fg-muted">
-          <span className="text-muted-foreground">{p.comment.author}:</span> “{p.comment.excerpt}”
-        </p>
-      )}
-      <ClaudeSays plant={p} />
-      <div className="flex min-h-9 flex-wrap items-center gap-2">
-        <a
-          href={p.url}
-          target="_blank"
-          rel="noreferrer"
-          tabIndex={-1}
-          className="inline-flex items-center gap-1 font-label text-sm underline-offset-4 hover:text-c1 hover:underline"
-        >
-          open on GitHub <ExternalLink aria-hidden className="size-3" />
-        </a>
-        {p.issue && <ClaudeAction issue={p.issue} />}
+    // Beside its plant: to the right in the bed's left half, to the left in its right half. It
+    // hangs from just above its plant but never past its own bed's ground line, so it never
+    // covers the bed below: a column the height of the bed, where the space above the card
+    // shrinks first and a card taller than the bed grows upward (justify-end), over its own
+    // header at most, which the card repeats. Pointing at it keeps it open.
+    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-end">
+      <div className="min-h-0 shrink" style={{ height: `max(1.75rem, calc(${top}% - 5.5rem))` }} />
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
+      <div
+        data-card={p.id}
+        onMouseEnter={onEnter}
+        className={cn(
+          "sketch-card pointer-events-auto flex w-72 shrink-0 flex-col gap-1.5 px-4 pt-3.5 pb-2 text-sm",
+          right ? "self-end" : "self-start",
+        )}
+        style={right ? { marginRight: `calc(${100 - left}% + 2.5rem)` } : { marginLeft: `calc(${left}% + 2.5rem)` }}
+      >
+        <span className={cn("font-hand text-xl leading-none", headTone(p))}>{HEAD[p.kind]}</span>
+        <span className="font-label text-[15px] leading-snug font-bold">{p.title}</span>
+        <span className="text-xs text-muted-foreground">
+          {p.number !== undefined && `#${p.number} · `}
+          {p.repo.split("/")[1]} · {p.detail}
+        </span>
+        {p.comment && (
+          <p className="line-clamp-3 text-xs text-fg-muted">
+            <span className="text-muted-foreground">{p.comment.author}:</span> “{p.comment.excerpt}”
+          </p>
+        )}
+        <ClaudeSays plant={p} />
+        <div className="flex min-h-9 flex-wrap items-center gap-2">
+          <a
+            href={p.url}
+            target="_blank"
+            rel="noreferrer"
+            tabIndex={-1}
+            className="inline-flex items-center gap-1 font-label text-sm underline-offset-4 hover:text-c1 hover:underline"
+          >
+            open on GitHub <ExternalLink aria-hidden className="size-3" />
+          </a>
+          {p.issue && <ClaudeAction issue={p.issue} />}
+        </div>
       </div>
+      <div className="grow" />
     </div>
   );
 }

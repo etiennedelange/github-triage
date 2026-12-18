@@ -4,7 +4,7 @@
 
 import type { EdgeEnv } from "@/edge/env";
 
-import { activity, ALERTS, branches, inbox, rateLimit, userRepos, VIEWER } from "./fixtures.ts";
+import { activity, alerts as allAlerts, branches, inbox, rateLimit, userRepos, VIEWER } from "./fixtures.ts";
 
 export function graphql(query: string): unknown {
   if (query.includes("query Inbox")) return inbox();
@@ -42,7 +42,7 @@ export function rest(path: string, method = "GET"): { status: number; body: unkn
   if (path === "/user/repos") return { status: 200, body: userRepos() };
   const m = path.match(/^\/repos\/([^/]+\/[^/]+)\/(dependabot|code-scanning|secret-scanning)\/alerts$/);
   if (m) {
-    const alerts = ALERTS[m[1]]?.[m[2] as "dependabot"];
+    const alerts = allAlerts()[m[1]]?.[m[2] as "dependabot"];
     return alerts ? { status: 200, body: alerts } : { status: 404, body: { message: "Not Found" } };
   }
   // What Claude in the garden reads.
