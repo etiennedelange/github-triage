@@ -84,3 +84,7 @@ calm white line on dark paper. It never shows an empty garden as an all-clear wh
 - **Motion:** drawings "boil" (four jittered frames, 80–150 ms apart, one clock for the page); nothing
   boils under reduced motion or in a hidden tab.
 - GitHub label colours in row meta are GitHub's data, not categories.
+- **Claude's words are handwriting or plain text, and say they're Claude's.** The morning walk is
+  Caveat on a `.sketch-card` under the heading ("from Claude"); a bed's species is a small teal
+  drawing with "a fern bed"; on a plant's card, "Claude:" in Courier Prime leads the wilt line or
+  weeding suggestion. Nothing Claude returns is ever rendered as markup or a link.

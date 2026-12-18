@@ -1,6 +1,16 @@
 # Plan: the triage garden
 
-Status: draft, 2026-12-18. Nothing built yet.
+Status: built, 2026-12-18. Phases 0–5 are done on branch `claude/youthful-mendel-x86mzc`, each
+followed by a review. Where the build differs from this plan:
+
+- **Phase 1:** the sketch engine is copied into `src/sketch/` with its tests, not shared as a
+  package. A package needs a registry or a monorepo; copying keeps the two apps independent.
+- **Phase 0's planet board** stays a design idea; the garden is the flat ground view.
+- **Claude** is off by default and is switched on in the status bar. The Hub tends only while a tab
+  is open (its alarm runs then), so the morning walk is written at the first visit after 06:00.
+  It asks at most 3 questions per 5 minutes and 150 a day, puts a failing job off for an hour,
+  and fences GitHub text so it can't close the prompt's `<data>` tags. A species you set by hand
+  isn't built yet.
 
 ## Idea
 
