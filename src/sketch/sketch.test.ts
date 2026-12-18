@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { draw, morph } from "./engine";
-import { PLANT_KINDS, plantFrames, plantStrokes, seedOf } from "./plants";
+import { PLANT_KINDS, plantFrames, plantMorph, plantStrokes, seedOf } from "./plants";
 
 describe("sketch engine", () => {
   it("draws the same paths from the same seed", () => {
@@ -50,5 +50,23 @@ describe("plants", () => {
   it("seeds from a URL the same way every time", () => {
     expect(seedOf("https://github.com/a/b/pull/1")).toBe(seedOf("https://github.com/a/b/pull/1"));
     expect(seedOf("https://github.com/a/b/pull/1")).not.toBe(seedOf("https://github.com/a/b/pull/2"));
+  });
+
+  it("morphs a plant from one look into the next, ending exactly on the new drawing", () => {
+    const end = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.4 }, 7, 1, 2);
+    expect(end).toEqual(plantFrames("fruit", 7, 0.4)[2]);
+    const start = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.4 }, 7, 0, 2);
+    expect(start).toEqual(plantFrames("bud", 7, 0.4)[2]);
+    const mid = plantMorph({ kind: "bud", size: 0.4 }, { kind: "fruit", size: 0.4 }, 7, 0.5, 2);
+    expect(mid).not.toEqual(start);
+    expect(mid).not.toEqual(end);
+  });
+
+  it("sprouts every kind of plant from a seedling without a hitch", () => {
+    for (const kind of PLANT_KINDS)
+      for (const t of [0, 0.3, 0.7, 1]) {
+        const d = plantMorph(null, { kind, size: 0.5 }, 3, t, 0);
+        expect(Object.values(d).join("")).not.toMatch(/NaN|undefined/);
+      }
   });
 });

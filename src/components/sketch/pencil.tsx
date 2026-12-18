@@ -28,7 +28,8 @@ const listeners = new Set<() => void>();
 let tick = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let motion: MediaQueryList | undefined;
-const still = () => !!motion?.matches;
+/** Whether the reader asked for reduced motion: then drawings hold still. */
+export const still = () => !!motion?.matches;
 const notify = () => listeners.forEach((l) => l());
 
 function schedule() {

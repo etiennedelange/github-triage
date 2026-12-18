@@ -3,7 +3,7 @@
 // the plant's own colour, which the caller picks (orange when it needs you, red for danger).
 // The source drawings are on the design canvas "Triage garden", board 2.
 
-import { draw, RNG, type Layers, type Pt, type Stroke } from "./engine";
+import { draw, ease, morph, RNG, type Layers, type Pt, type Stroke } from "./engine";
 
 export const PLANT_KINDS = [
   "seedling",
@@ -623,6 +623,23 @@ export function plantFrames(kind: PlantKind, seed: number, size = 0.5): Layers[]
   }
   cache.set(key, frames);
   return frames;
+}
+
+/** A plant's look: what it is, and how big. */
+export type PlantShape = { kind: PlantKind; size: number };
+
+/** A new plant starts as this: a seed just through the soil. */
+const SPROUT: PlantShape = { kind: "seedling", size: 0 };
+
+/**
+ * One frame of a plant turning from one look into another at t (0–1): a bud opening into fruit,
+ * a wilted stem standing up. With no `from`, the plant sprouts from a seedling. Not cached: it's
+ * drawn only for the few plants that change, for the moment they change.
+ */
+export function plantMorph(from: PlantShape | null, to: PlantShape, seed: number, t: number, frame: number): Layers {
+  const a = from ?? SPROUT;
+  const strokes = morph(plantStrokes(a.kind, seed, a.size), plantStrokes(to.kind, seed, to.size), ease(t));
+  return draw(strokes, seed * 31 + frame * 7919 + 1, WOBBLE, 1);
 }
 
 /** A stable number for a string (a plant's URL), so a plant keeps its look between visits. */

@@ -13,12 +13,12 @@ import {
 
 import { useActivity, useBranches, useClaudeRuns, useSecurity } from "@/client/api";
 import { AppLink } from "@/client/url";
-import { Strokes, useBoil } from "@/components/sketch/pencil";
+import { still, Strokes, useBoil } from "@/components/sketch/pencil";
 import { gardenFor, type Bed, type GardenInput, type Plant, type Tone } from "@/lib/garden";
 import { overlayAlerts } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import { draw, type Layers, type Stroke } from "@/sketch/engine";
-import { FRAMES, plantFrames, type PlantKind } from "@/sketch/plants";
+import { FRAMES, plantFrames, plantMorph, type PlantKind, type PlantShape } from "@/sketch/plants";
 
 import { ClaudeAction } from "./claude";
 import { useLive } from "./live";
@@ -240,6 +240,81 @@ const headTone = (p: Plant) =>
 
 // ---------- The garden ----------
 
+// ---------- Live changes ----------
+
+/** How long a plant takes to turn into its new look, or to fade when it leaves. */
+const MORPH_MS = 900;
+const LEAVE_MS = 700;
+
+/**
+ * Plants the garden has drawn, once it first finished loading. A plant that turns up after that
+ * came in live, and sprouts; one that leaves was dealt with, and fades. Before it, nothing moves.
+ */
+const seen = new Set<string>();
+let settled = false;
+
+/** A plant turning into its new look: from what it was, starting when. */
+type Change = { from: PlantShape | null; start: number };
+
+/** Whether this plant is changing (and how far along), redrawing every frame until it's done. */
+function usePlantChange(p: Plant): { from: PlantShape | null; t: number } | null {
+  const [change, setChange] = useState<Change | null>(() =>
+    settled && !seen.has(p.id) && !still() ? { from: null, start: performance.now() } : null,
+  );
+  const last = useRef<PlantShape>({ kind: p.kind, size: p.size });
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    const was = last.current;
+    last.current = { kind: p.kind, size: p.size };
+    if (was.kind !== p.kind && !still()) setChange({ from: was, start: performance.now() });
+  }, [p.kind, p.size]);
+  useEffect(() => {
+    if (!change) return;
+    let raf = 0;
+    const step = () => {
+      const at = (performance.now() - change.start) / MORPH_MS;
+      if (at >= 1) {
+        setChange(null);
+        setT(0);
+        return;
+      }
+      setT(at);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [change]);
+  return change && { from: change.from, t };
+}
+
+/** Plants that just left a bed, drawn where they stood while they fade. */
+type Ghost = { plant: Plant; x: number; y: number };
+
+function useGhosts(plants: Plant[], spots: { x: number; y: number }[]): Ghost[] {
+  const before = useRef<{ plants: Plant[]; spots: { x: number; y: number }[] }>(null);
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const was = before.current;
+    before.current = { plants, spots };
+    if (!was || !settled || still()) return;
+    const here = new Set(plants.map((p) => p.id));
+    const gone = was.plants.flatMap((p, i) => (here.has(p.id) ? [] : [{ plant: p, ...was.spots[i]! }]));
+    if (!gone.length) return;
+    setGhosts((g) => [...g, ...gone]);
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      setGhosts((g) => g.filter((x) => !gone.includes(x)));
+    }, LEAVE_MS);
+    timers.current.add(timer);
+  }, [plants, spots]);
+  useEffect(() => {
+    const all = timers.current;
+    return () => all.forEach(clearTimeout);
+  }, []);
+  return ghosts;
+}
+
 /** Which plant's card is showing, and why: the latest pointer or focus event wins. */
 type Active = { id: string; via: "hover" | "focus" | "tap" } | null;
 type SetActive = (next: Active | ((a: Active) => Active)) => void;
@@ -266,6 +341,12 @@ export function Garden({ input, status }: { input: GardenInput; status?: GardenS
     leaving.current = setTimeout(() => setActiveNow((a) => (a?.via === "hover" ? null : a)), 250);
   }, []);
   useEffect(() => () => clearTimeout(leaving.current), []);
+  // Once the garden has loaded, every plant in it counts as already there.
+  useEffect(() => {
+    if (status?.checking) return;
+    for (const bed of garden.beds) for (const p of bed.plants) seen.add(p.id);
+    settled = true;
+  }, [garden, status?.checking]);
 
   return (
     <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
@@ -361,7 +442,8 @@ const BedView = memo(function BedView({
   leave: () => void;
 }) {
   const { width, perRow } = narrow ? NARROW : alone ? { width: 1200, perRow: 19 } : WIDE;
-  const spots = place(bed.plants.length, perRow);
+  const spots = useMemo(() => place(bed.plants.length, perRow), [bed.plants.length, perRow]);
+  const ghosts = useGhosts(bed.plants, spots);
   const rows = Math.max(1, Math.ceil(bed.plants.length / perRow));
   const height = rows * ROW_H;
   const [ref, onScreen] = useOnScreen<HTMLElement>();
@@ -443,6 +525,16 @@ const BedView = memo(function BedView({
               leave={leave}
             />
           ))}
+          {ghosts.map((g) => (
+            <g
+              key={`ghost:${g.plant.id}`}
+              aria-hidden
+              className="garden-leaving"
+              style={{ transformOrigin: `${g.x}px ${g.y}px`, "--plant-col": COLOUR[g.plant.tone] } as CSSProperties}
+            >
+              <PlantDrawing d={plantFrames(g.plant.kind, g.plant.seed, g.plant.size)[0]!} x={g.x} y={g.y} />
+            </g>
+          ))}
         </Strokes>
       </svg>
       {shown && (
@@ -474,7 +566,10 @@ const PlantLink = memo(function PlantLink({
   setActive: SetActive;
   leave: () => void;
 }) {
-  const d = plantFrames(p.kind, p.seed, p.size)[frame]!;
+  const change = usePlantChange(p);
+  const d = change
+    ? plantMorph(change.from, { kind: p.kind, size: p.size }, p.seed, change.t, frame)
+    : plantFrames(p.kind, p.seed, p.size)[frame]!;
   const style = { "--plant-col": COLOUR[p.tone] } as CSSProperties;
   const pointer = useRef("");
   return (
@@ -485,6 +580,7 @@ const PlantLink = memo(function PlantLink({
       aria-label={p.label}
       data-row-link
       data-plant={p.id}
+      data-changing={change ? "" : undefined}
       className="garden-plant"
       onMouseEnter={() => setActive({ id: p.id, via: "hover" })}
       onMouseLeave={leave}
@@ -497,24 +593,36 @@ const PlantLink = memo(function PlantLink({
         setActive({ id: p.id, via: "tap" });
       }}
     >
-      <g transform={`translate(${x} ${y}) scale(${lit ? 1.12 : 1})`} opacity={p.stale ? 0.45 : 1} style={style}>
-        {/* The plant's hit area, and its focus ring. */}
-        <rect x={-29} y={-100} width={58} height={110} rx={14} className="garden-hit" />
-        {(["hat", "c4", "ink", "c3", "col"] as const).map((k) =>
-          d[k] ? (
-            <path
-              key={k}
-              d={d[k]}
-              stroke={k === "col" ? "var(--plant-col)" : k === "c3" ? "var(--c3)" : k === "c4" ? "var(--c4)" : "var(--pen)"}
-              strokeWidth={k === "hat" ? 0.9 : k === "col" ? 1.9 : 1.7}
-              opacity={k === "hat" ? 0.55 : undefined}
-            />
-          ) : null,
-        )}
+      <g opacity={p.stale ? 0.45 : 1} style={style}>
+        <PlantDrawing d={d} x={x} y={y} scale={lit ? 1.12 : 1}>
+          {/* The plant's hit area, and its focus ring. */}
+          <rect x={-29} y={-100} width={58} height={110} rx={14} className="garden-hit" />
+        </PlantDrawing>
       </g>
     </a>
   );
 });
+/** A plant's pencil lines, standing at x, y. */
+function PlantDrawing({ d, x, y, scale = 1, children }: { d: Layers; x: number; y: number; scale?: number; children?: React.ReactNode }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      {children}
+      {(["hat", "c4", "ink", "c3", "col"] as const).map((k) =>
+        d[k] ? (
+          <path
+            key={k}
+            d={d[k]}
+            className={k === "col" ? "garden-col" : undefined}
+            stroke={k === "col" ? "var(--plant-col)" : k === "c3" ? "var(--c3)" : k === "c4" ? "var(--c4)" : "var(--pen)"}
+            strokeWidth={k === "hat" ? 0.9 : k === "col" ? 1.9 : 1.7}
+            opacity={k === "hat" ? 0.55 : undefined}
+          />
+        ) : null,
+      )}
+    </g>
+  );
+}
+
 function Card({ plant: p, left, top, onEnter }: { plant: Plant; left: number; top: number; onEnter: () => void }) {
   return (
     // Beside its plant: to the right in the bed's left half, to the left in its right half, and

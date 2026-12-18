@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 
 import AxeBuilder from "@axe-core/playwright";
-import { chromium, type Page } from "playwright";
+import { chromium, type Page, type WebSocketRoute } from "playwright";
 
 import { APP, startApp } from "./screenshots/harness.ts";
 
@@ -22,6 +22,8 @@ async function check(
     reducedMotion?: "reduce" | "no-preference";
     list?: "open" | "closed";
     path?: string;
+    /** Before the page loads: routes, say. */
+    setup?: (page: Page) => Promise<void>;
   } = {},
 ) {
   const context = await browser.newContext({
@@ -40,6 +42,7 @@ async function check(
     [opts.theme ?? "dark", opts.list ?? "closed"] as const,
   );
   try {
+    await opts.setup?.(page);
     await page.goto(APP + (opts.path ?? "/"));
     await page.locator("[data-plant]").first().waitFor({ timeout: 60_000 });
     await fn(page);
@@ -53,6 +56,47 @@ async function check(
 }
 
 const plants = (page: Page) => page.locator("[data-plant]");
+
+/**
+ * Stands in for the Hub's live socket, so a test can send the page a live change. `send` takes a
+ * message without its seq: they're numbered in order, as the Hub does.
+ */
+function liveSocket() {
+  let socket: WebSocketRoute | undefined;
+  let seq = 0;
+  return {
+    route: (page: Page) =>
+      page.routeWebSocket(/\/api\/live$/, (ws) => {
+        // The page may reconnect: the socket that last said hello is the live one.
+        ws.onMessage(() => {
+          socket = ws;
+          ws.send(JSON.stringify({ type: "welcome", seq }));
+        });
+      }),
+    async send(msg: Record<string, unknown>) {
+      for (let i = 0; !socket && i < 100; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(socket, "the page never opened its live socket");
+      socket.send(JSON.stringify({ ...msg, seq: ++seq, at: Date.now() }));
+    },
+  };
+}
+
+/** The first pull request of yours with failing checks, as the inbox API sends it. */
+async function failingPr(page: Page): Promise<{ url: string } & Record<string, unknown>> {
+  const inbox = await page.evaluate(() => fetch("/api/inbox").then((r) => r.json()));
+  const found: unknown[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      if (o.kind === "pr" && o.checks === "failing") found.push(o);
+      else Object.values(o).forEach(walk);
+    }
+  };
+  walk(inbox);
+  assert.ok(found[0], "no pull request with failing checks in the mock inbox");
+  return found[0] as { url: string } & Record<string, unknown>;
+}
 const focusedPlant = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("data-plant") ?? null);
 
 try {
@@ -119,6 +163,62 @@ try {
     assert.equal(await page.locator("[data-card]").count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-plant")), true);
   });
+
+  {
+    const live = liveSocket();
+    await check(
+      "a live change morphs only the plant it touches",
+      async (page) => {
+        await page.locator("[data-plant*='/security/']").first().waitFor({ timeout: 60_000 });
+        const pr = await failingPr(page);
+        const plant = page.locator(`[data-plant="${pr.url}"]`);
+        const before = await plant.getAttribute("aria-label");
+        await live.send({ type: "item", item: { ...pr, checks: "passing" }, sections: ["mine"] });
+        await page.locator("[data-changing]").first().waitFor({ timeout: 2_000 });
+        assert.equal(await page.locator("[data-changing]").count(), 1);
+        assert.equal(await page.locator(`[data-plant="${pr.url}"][data-changing]`).count(), 1);
+        await page.locator("[data-changing]").waitFor({ state: "detached", timeout: 3_000 });
+        assert.notEqual(await plant.getAttribute("aria-label"), before);
+      },
+      { reducedMotion: "no-preference", setup: live.route },
+    );
+  }
+
+  {
+    const live = liveSocket();
+    await check(
+      "a plant that's dealt with fades away",
+      async (page) => {
+        await page.locator("[data-plant*='/security/']").first().waitFor({ timeout: 60_000 });
+        const pr = await failingPr(page);
+        await live.send({ type: "gone", urls: [pr.url] });
+        await page.locator(".garden-leaving").waitFor({ timeout: 2_000 });
+        assert.equal(await page.locator(`[data-plant="${pr.url}"]`).count(), 0);
+        await page.locator(".garden-leaving").waitFor({ state: "detached", timeout: 3_000 });
+      },
+      { reducedMotion: "no-preference", setup: live.route },
+    );
+  }
+
+  {
+    const live = liveSocket();
+    await check(
+      "with reduced motion, a live change just shows its end",
+      async (page) => {
+        await page.locator("[data-plant*='/security/']").first().waitFor({ timeout: 60_000 });
+        const pr = await failingPr(page);
+        const plant = page.locator(`[data-plant="${pr.url}"]`);
+        const before = await plant.getAttribute("aria-label");
+        await live.send({ type: "item", item: { ...pr, checks: "passing" }, sections: ["mine"] });
+        await page.waitForFunction(
+          ([url, label]) => document.querySelector(`[data-plant="${url}"]`)?.getAttribute("aria-label") !== label,
+          [pr.url, before] as const,
+        );
+        assert.equal(await page.locator("[data-changing], .garden-leaving").count(), 0);
+      },
+      { setup: live.route },
+    );
+  }
 
   await check(
     "a repo filter draws one bed",

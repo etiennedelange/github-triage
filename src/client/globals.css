@@ -285,6 +285,28 @@
   cursor: pointer;
   outline: none;
 }
+/* A plant's colour eases over when it changes tone; one that leaves the garden fades and sinks. */
+.garden-col {
+  transition: stroke 0.6s ease;
+}
+.garden-leaving {
+  animation: garden-leave 0.7s ease-in forwards;
+  pointer-events: none;
+}
+@keyframes garden-leave {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garden-col {
+    transition: none;
+  }
+  .garden-leaving {
+    display: none;
+  }
+}
 .garden-plant:focus-visible .garden-hit {
   stroke: var(--signal);
   stroke-width: 2;
