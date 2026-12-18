@@ -18,6 +18,7 @@ createRoot(document.getElementById("root")!).render(
         <ThemeProvider
           attribute="data-ground"
           value={{ light: "light-paper", dark: "dark-paper" }}
+          themes={["light", "dark"]}
           defaultTheme="dark"
           enableSystem={false}
           disableTransitionOnChange

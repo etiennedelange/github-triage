@@ -391,7 +391,7 @@ function RepoChips({ lists, active }: { lists: { repo: string }[][]; active?: st
   if (repos.length < 2) return null;
   // 32px tall on phones, where they're tapped; the fade says the strip scrolls sideways.
   const chip =
-    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors hover:bg-muted hover:text-c1 sm:h-6 sm:px-2.5";
+    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-input px-3 text-xs transition-colors hover:bg-muted hover:text-c1 sm:h-6 sm:px-2.5";
   return (
     <nav
       aria-label="Filter by repository"

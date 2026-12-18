@@ -21,7 +21,10 @@
     <!-- Apply the saved paper before first paint: dark paper unless light was chosen. -->
     <script>
       try {
-        var dark = localStorage.getItem("theme") !== "light";
+        var t = localStorage.getItem("theme");
+        // The old "follow the system" choice is gone: anything but light is dark paper.
+        if (t !== "light" && t !== "dark") localStorage.setItem("theme", "dark");
+        var dark = t !== "light";
         document.documentElement.dataset.ground = dark ? "dark-paper" : "light-paper";
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
       } catch (e) {}

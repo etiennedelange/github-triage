@@ -13,7 +13,14 @@ colors:
   c2-lilac: "#b9a4ec"
   c3-teal: "#7fcdbf"
   c4-bark: "#8f6e55"
+  warning-text: "#d1aa88"
   danger: "#ee8378"
+  danger-text: "#f19388"
+  light-paper: "#ede9e1"
+  light-card: "#f7f4ee"
+  light-pen: "#262422"
+  light-orange-text: "#964509"
+  light-danger-text: "#a3221b"
 typography:
   body:
     fontFamily: "JetBrains Mono, ui-monospace, monospace"
@@ -63,7 +70,13 @@ calm white line on dark paper. It never shows an empty garden as an all-clear wh
 - **Shape first, colour second.** Every plant state is told by its drawing, so the garden reads
   without colour.
 - **Text-safe status colours.** On light paper the pencil orange is 3.3:1, so small orange type uses
-  `--orange-text` (`#964509`). Every status colour as text clears 4.5:1 on the paper and on cards.
+  `--orange-text` (`#964509`); "in progress" text uses `--warning-text`, a lighter (dark paper) or
+  darker (light paper) bark than `--c4`. Every status colour as text clears 4.5:1 on the paper, cards
+  and the highlight.
+- **Edges you can press clear 3:1.** Chips, outlined pills and inputs use `--border-strong`; the pen
+  line of a panel and row dividers are decoration and stay quieter.
+- **Status icons stay grey when all is well.** Passing checks, PR and issue icons and diff stats are
+  `--fg-subtle`; colour appears only where a row needs something.
 - **Pencil boxes.** Panels are `.sketch-box` (uneven corners, a pen line); raised things (the
   garden's card, popovers, the shortcuts dialog) are `.sketch-card`. Icons are lucide at a pencil's
   weight.

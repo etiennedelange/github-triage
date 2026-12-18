@@ -50,7 +50,8 @@
   --bg-elevated: #1c2025;
   --bg-highlight: #262b32;
   --border: rgba(255, 255, 255, 0.16);
-  --border-strong: rgba(255, 255, 255, 0.3);
+  /* 3:1 on the paper: the edge of anything you can press. */
+  --border-strong: rgba(255, 255, 255, 0.42);
   --fg: #e6e2da; /* pen */
   --fg-muted: #d2cdc4; /* soft */
   --fg-subtle: #b8b3aa; /* mute */
@@ -95,7 +96,7 @@
   --bg-elevated: #f7f4ee;
   --bg-highlight: #e3ded4;
   --border: rgba(0, 0, 0, 0.16);
-  --border-strong: rgba(0, 0, 0, 0.32);
+  --border-strong: rgba(0, 0, 0, 0.55);
   --fg: #262422;
   --fg-muted: #3f3b36;
   --fg-subtle: #57524b;
@@ -106,7 +107,7 @@
   --c3: #1b7a70;
   --c4: #5a3e2b;
   --accent: #6a4fc0;
-  --accent-text: #6a4fc0;
+  --accent-text: #6446bd;
   --accent-soft: rgba(106, 79, 192, 0.12);
   --success: #1b7a70;
   --success-text: #186d64;
