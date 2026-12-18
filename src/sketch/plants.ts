@@ -660,3 +660,207 @@ export function seedOf(text: string): number {
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return h >>> 0;
 }
+
+// ---------- Species: what a bed is, chosen by Claude from this list and drawn here ----------
+
+export const SPECIES = ["fern", "cactus", "sunflower", "ivy", "tulip", "bamboo", "mushroom", "succulent"] as const;
+export type SpeciesName = (typeof SPECIES)[number];
+
+/** A small drawing of a bed's species, about 60 tall, standing on (0, 0). */
+export function speciesStrokes(species: SpeciesName, seed: number): Stroke[] {
+  const S: Stroke[] = [];
+  const L = (p: Pt[], k: Stroke["k"] = "ink") => S.push({ p, k });
+  const r = RNG(seed * 7919 + 3);
+  const arc = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, k: Stroke["k"] = "ink", n = 10) =>
+    L(
+      Array.from({ length: n + 1 }, (_, i): Pt => {
+        const t = a0 + ((a1 - a0) * i) / n;
+        return [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry];
+      }),
+      k,
+    );
+  const leaf = (x: number, y: number, a: number, len: number, w: number, k: Stroke["k"] = "c3") => {
+    const [dx, dy] = [Math.cos(a), Math.sin(a)];
+    L(
+      [
+        [x, y],
+        [x + dx * len * 0.5 - dy * w, y + dy * len * 0.5 + dx * w],
+        [x + dx * len, y + dy * len],
+        [x + dx * len * 0.5 + dy * w, y + dy * len * 0.5 - dx * w],
+        [x, y],
+      ],
+      k,
+    );
+  };
+  switch (species) {
+    case "fern":
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++) {
+          const a = -Math.PI / 2 + side * (0.35 + i * 0.35);
+          L(
+            [
+              [0, 0],
+              [Math.cos(a) * 30, -20 - i * 6],
+              [Math.cos(a) * 44, Math.sin(a) * 44 + 6],
+            ],
+            "c3",
+          );
+          for (let j = 1; j < 5; j++) leaf(Math.cos(a) * 9 * j, -8 * j + i * 2, a - side * 0.9, 7, 2);
+        }
+      break;
+    case "cactus":
+      L(
+        [
+          [-7, 0],
+          [-8, -48],
+          [0, -56],
+          [8, -48],
+          [7, 0],
+        ],
+        "c3",
+      );
+      L(
+        [
+          [-8, -24],
+          [-18, -26],
+          [-19, -38],
+        ],
+        "c3",
+      );
+      L(
+        [
+          [8, -30],
+          [17, -31],
+          [18, -42],
+        ],
+        "c3",
+      );
+      for (let i = 0; i < 6; i++)
+        L(
+          [
+            [-3 + r() * 6, -8 - i * 8],
+            [-5 + r() * 10, -10 - i * 8],
+          ],
+          "hat",
+        );
+      break;
+    case "sunflower":
+      L([
+        [0, 0],
+        [2, -30],
+        [0, -50],
+      ]);
+      leaf(1, -22, -0.4, 14, 5);
+      arc(0, -56, 7, 7, 0, Math.PI * 2, "c4");
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        L(
+          [
+            [Math.cos(a) * 8, -56 + Math.sin(a) * 8],
+            [Math.cos(a + 0.15) * 15, -56 + Math.sin(a + 0.15) * 15],
+            [Math.cos(a + 0.3) * 8, -56 + Math.sin(a + 0.3) * 8],
+          ],
+          "col",
+        );
+      }
+      break;
+    case "ivy":
+      L(
+        [
+          [-20, 0],
+          [-14, -14],
+          [-18, -28],
+          [-8, -40],
+          [-12, -54],
+          [2, -60],
+        ],
+        "c3",
+      );
+      for (let i = 0; i < 5; i++) leaf(-16 + i * 3, -8 - i * 11, i % 2 ? -0.3 : Math.PI + 0.3, 10, 4);
+      break;
+    case "tulip":
+      L([
+        [0, 0],
+        [1, -24],
+        [0, -44],
+      ]);
+      leaf(0, -4, -1.2, 26, 5);
+      L(
+        [
+          [-8, -44],
+          [-9, -56],
+          [-4, -52],
+          [0, -60],
+          [4, -52],
+          [9, -56],
+          [8, -44],
+          [0, -40],
+          [-8, -44],
+        ],
+        "col",
+      );
+      break;
+    case "bamboo":
+      for (const [x, top] of [
+        [-8, 58],
+        [4, 48],
+        [13, 36],
+      ] as const) {
+        L(
+          [
+            [x, 0],
+            [x + 1, -top],
+          ],
+          "c3",
+        );
+        for (let y = 12; y < top; y += 12)
+          L(
+            [
+              [x - 2, -y],
+              [x + 3, -y],
+            ],
+            "c3",
+          );
+        leaf(x + 1, -top + 4, -0.5 - r() * 0.4, 12, 3);
+      }
+      break;
+    case "mushroom":
+      L([
+        [-4, 0],
+        [-3, -18],
+      ]);
+      L([
+        [4, 0],
+        [3, -18],
+      ]);
+      arc(0, -18, 16, 14, Math.PI, Math.PI * 2, "col");
+      L(
+        [
+          [-16, -18],
+          [16, -18],
+        ],
+        "col",
+      );
+      for (let i = 0; i < 3; i++) arc(-8 + i * 8, -24 - (i % 2) * 4, 2, 2, 0, Math.PI * 2, "ink", 6);
+      break;
+    case "succulent":
+      for (let i = 0; i < 7; i++) leaf(0, -4, -Math.PI / 2 + (i - 3) * 0.42, 16 + (3 - Math.abs(i - 3)) * 5, 5);
+      arc(0, -2, 14, 3, 0, Math.PI, "c4");
+      break;
+  }
+  return S;
+}
+
+/** A species' drawing, in its four boil frames: cached, as plants are. */
+const speciesCache = new Map<string, Layers[]>();
+export function speciesFrames(species: SpeciesName, seed: number): Layers[] {
+  const key = `${species}:${seed}`;
+  let frames = speciesCache.get(key);
+  if (!frames) {
+    const strokes = speciesStrokes(species, seed);
+    frames = Array.from({ length: FRAMES }, (_, t) => draw(strokes, seed * 31 + t * 7919 + 5, WOBBLE, 1));
+    if (speciesCache.size > 64) speciesCache.delete(speciesCache.keys().next().value!);
+    speciesCache.set(key, frames);
+  }
+  return frames;
+}

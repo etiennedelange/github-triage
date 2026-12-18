@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Sprout } from "lucide-react";
 import {
   createContext,
   memo,
@@ -13,14 +13,15 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { useActivity, useBranches, useClaudeRuns, useSecurity } from "@/client/api";
+import { setGardenClaude, useActivity, useBranches, useClaudeRuns, useGardenNotes, useSecurity } from "@/client/api";
 import { AppLink } from "@/client/url";
 import { still, Strokes, useBoil } from "@/components/sketch/pencil";
+import type { GardenView } from "@/edge/gardener";
 import { gardenFor, type Bed, type GardenInput, type Plant, type Tone } from "@/lib/garden";
 import { overlayAlerts } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import { draw, type Layers, type Stroke } from "@/sketch/engine";
-import { FRAMES, plantFrames, plantMorphPlan, snapSize, type PlantKind, type PlantShape } from "@/sketch/plants";
+import { FRAMES, plantFrames, plantMorphPlan, seedOf, snapSize, speciesFrames, type PlantKind, type PlantShape } from "@/sketch/plants";
 
 import { ClaudeAction } from "./claude";
 import { useLive } from "./live";
@@ -354,6 +355,74 @@ function useGhosts(
   return ghosts;
 }
 
+// ---------- Claude in the garden ----------
+
+/** What Claude has said about the garden, when it's switched on: none of it is markup. */
+const NotesContext = createContext<GardenView | undefined>(undefined);
+
+/** Today, in this browser's time zone, as the Hub writes the walk's day. */
+const today = () => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(Date.now());
+
+/** The morning walk's note, on the garden's gate: today's only. */
+function WalkNote({ walk }: { walk: GardenView["walk"] }) {
+  if (!walk || walk.day !== today()) return null;
+  return (
+    <aside aria-label="The morning walk" className="sketch-card max-w-2xl px-5 py-3">
+      <p className="font-label text-xs text-muted-foreground">the morning walk · from Claude</p>
+      <p className="font-hand text-2xl leading-snug text-foreground">{walk.note}</p>
+    </aside>
+  );
+}
+
+/** A bed's species, by its name: a small drawing and a few words from Claude on why. */
+function SpeciesMark({ repo, species }: { repo: string; species: GardenView["species"][string] }) {
+  const tick = useBoil();
+  const d = speciesFrames(species.species, seedOf(repo))[tick]!;
+  return (
+    <span className="inline-flex items-baseline gap-1 font-hand text-lg leading-none text-muted-foreground" title={species.detail}>
+      <svg
+        viewBox="-30 -66 60 72"
+        aria-hidden
+        className="h-10 w-9 self-end overflow-visible"
+        style={{ "--plant-col": "var(--c1)" } as CSSProperties}
+      >
+        <Strokes d={d} />
+      </svg>
+      a {species.species} bed
+    </span>
+  );
+}
+
+/** The one setting, in the status bar: Claude in the garden, on or off. */
+export function GardenClaudeToggle() {
+  const q = useGardenNotes();
+  const [busy, setBusy] = useState(false);
+  const view = q.data?.ok ? q.data.data : undefined;
+  if (!view) return null;
+  const hint = !view.available
+    ? "Claude in the garden needs ANTHROPIC_API_KEY on the Worker (wrangler secret put ANTHROPIC_API_KEY)"
+    : view.enabled
+      ? "Claude reads READMEs, failing check logs and unassigned issues to suggest things. It never writes to GitHub. Click to switch off"
+      : "Let Claude read READMEs, failing check logs and unassigned issues (sent to Anthropic's API) to give each bed a species, say why a PR wilts, write a morning note and suggest weeding. It never writes to GitHub";
+  const label = !view.available ? "No key" : busy ? "…" : view.enabled ? "On" : "Off";
+  return (
+    <button
+      type="button"
+      disabled={!view.available || busy}
+      onClick={() => {
+        setBusy(true);
+        void setGardenClaude(!view.enabled).finally(() => setBusy(false));
+      }}
+      title={hint}
+      aria-label={`Claude: ${label}, in the garden. ${hint}`}
+      className="-my-1 inline-flex items-center gap-1 py-1 hover:text-foreground disabled:hover:text-muted-foreground"
+    >
+      <Sprout aria-hidden className="size-3" />
+      Claude: {label}
+    </button>
+  );
+}
+
 /** Which plant's card is showing, and why: the latest pointer or focus event wins. */
 type Active = { id: string; via: "hover" | "focus" | "tap" } | null;
 type SetActive = (next: Active | ((a: Active) => Active)) => void;
@@ -380,6 +449,8 @@ export function Garden({ input, status }: { input: GardenInput; status?: GardenS
     leaving.current = setTimeout(() => setActiveNow((a) => (a?.via === "hover" ? null : a)), 250);
   }, []);
   useEffect(() => () => clearTimeout(leaving.current), []);
+  const notesQ = useGardenNotes();
+  const notes = notesQ.data?.ok && notesQ.data.data.enabled ? notesQ.data.data : undefined;
   // Once the garden has loaded, every plant in it (shown or capped) counts as already there.
   const [memory] = useState(() => new Memory());
   useEffect(() => {
@@ -389,57 +460,60 @@ export function Garden({ input, status }: { input: GardenInput; status?: GardenS
 
   return (
     <MemoryContext value={memory}>
-      <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
-        <h2 id="garden-title" className="sr-only">
-          The garden
-        </h2>
-        {tend.length > 0 && (
-          <nav aria-label="Tend first" className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="font-hand text-2xl leading-none text-orange-text">tend first</span>
-            {tend.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(p.id)}"]`)?.focus()}
-                className="min-h-8 text-left text-sm hover:text-c1"
-              >
-                {HEAD[p.kind]} <span className="text-muted-foreground">· {p.repo.split("/")[1]}</span>
-                <span className="sr-only">: {p.title}</span>
-              </button>
-            ))}
-          </nav>
-        )}
-
-        {garden.plants === 0 ? (
-          <p className="sketch-box px-4 py-6 font-hand text-2xl text-c3">
-            {status?.checking
-              ? "Walking the garden…"
-              : status?.alertsMissing
-                ? "Nothing growing that I can see, but I couldn't check the security alerts."
-                : `Nothing growing${input.repo ? ` in ${input.repo}` : ""}: a tidy garden.`}
-          </p>
-        ) : (
-          <>
-            {status?.alertsMissing && (
-              <p className="font-hand text-xl text-danger-text">I couldn't check the security alerts: pests may be missing.</p>
-            )}
-            <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
-              {garden.beds.map((bed) => (
-                <BedView
-                  key={bed.repo}
-                  bed={bed}
-                  narrow={narrow}
-                  alone={!!input.repo}
-                  active={active && bed.plants.some((p) => p.id === active.id) ? active.id : null}
-                  setActive={setActive}
-                  leave={leave}
-                  ids={garden.ids}
-                />
+      <NotesContext value={notes}>
+        <section id="garden" tabIndex={-1} aria-labelledby="garden-title" className="scroll-mt-4 space-y-4 outline-none">
+          <h2 id="garden-title" className="sr-only">
+            The garden
+          </h2>
+          <WalkNote walk={notes?.walk ?? null} />
+          {tend.length > 0 && (
+            <nav aria-label="Tend first" className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="font-hand text-2xl leading-none text-orange-text">tend first</span>
+              {tend.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => document.querySelector<HTMLElement>(`[data-plant="${CSS.escape(p.id)}"]`)?.focus()}
+                  className="min-h-8 text-left text-sm hover:text-c1"
+                >
+                  {HEAD[p.kind]} <span className="text-muted-foreground">· {p.repo.split("/")[1]}</span>
+                  <span className="sr-only">: {p.title}</span>
+                </button>
               ))}
-            </div>
-          </>
-        )}
-      </section>
+            </nav>
+          )}
+
+          {garden.plants === 0 ? (
+            <p className="sketch-box px-4 py-6 font-hand text-2xl text-c3">
+              {status?.checking
+                ? "Walking the garden…"
+                : status?.alertsMissing
+                  ? "Nothing growing that I can see, but I couldn't check the security alerts."
+                  : `Nothing growing${input.repo ? ` in ${input.repo}` : ""}: a tidy garden.`}
+            </p>
+          ) : (
+            <>
+              {status?.alertsMissing && (
+                <p className="font-hand text-xl text-danger-text">I couldn't check the security alerts: pests may be missing.</p>
+              )}
+              <div className={cn("grid items-start gap-x-6 gap-y-4", !input.repo && "lg:grid-cols-2")}>
+                {garden.beds.map((bed) => (
+                  <BedView
+                    key={bed.repo}
+                    bed={bed}
+                    narrow={narrow}
+                    alone={!!input.repo}
+                    active={active && bed.plants.some((p) => p.id === active.id) ? active.id : null}
+                    setActive={setActive}
+                    leave={leave}
+                    ids={garden.ids}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      </NotesContext>
     </MemoryContext>
   );
 }
@@ -503,6 +577,7 @@ const BedView = memo(function BedView({
   const at = bed.plants.findIndex((p) => p.id === active);
   const shown = at >= 0 ? bed.plants[at] : undefined;
   const titleId = `bed-${bed.repo}`;
+  const species = useContext(NotesContext)?.species[bed.repo];
 
   // Focus leaving the bed (not just moving from a plant to its card) puts the card away.
   const onBlur = (e: React.FocusEvent) => {
@@ -548,6 +623,7 @@ const BedView = memo(function BedView({
         <span className={cn("font-hand text-xl leading-none", bed.waiting ? "text-orange-text" : "text-muted-foreground")}>
           {bed.waiting ? `${bed.waiting} need${bed.waiting === 1 ? "s" : ""} you` : "all calm"}
         </span>
+        {species && <SpeciesMark repo={bed.repo} species={species} />}
         {bed.more > 0 && (
           <AppLink
             href={`/?repo=${encodeURIComponent(bed.repo)}`}
@@ -673,6 +749,28 @@ function PlantDrawing({ d, x, y, scale = 1, children }: { d: Layers; x: number; 
   );
 }
 
+/** What Claude said about this plant: why it wilts, or a weeding suggestion. Plain text. */
+function ClaudeSays({ plant: p }: { plant: Plant }) {
+  const notes = useContext(NotesContext);
+  const wilt = notes?.wilt[p.url];
+  const weed = notes?.weed[p.url];
+  const suggestion =
+    weed?.kind === "label" && weed.label
+      ? `label it “${weed.label}”`
+      : weed?.kind === "duplicate" && weed.duplicateOf
+        ? `probably a duplicate of #${weed.duplicateOf}`
+        : weed?.kind === "claude"
+          ? "a good one for @claude"
+          : undefined;
+  if (!wilt && !suggestion) return null;
+  return (
+    <p className="border-l-2 border-c2 pl-2 text-xs text-fg-muted">
+      <span className="font-label text-muted-foreground">Claude: </span>
+      {wilt ?? `${suggestion}${weed?.why ? ` (${weed.why})` : ""}`}
+    </p>
+  );
+}
+
 function Card({ plant: p, left, top, onEnter }: { plant: Plant; left: number; top: number; onEnter: () => void }) {
   return (
     // Beside its plant: to the right in the bed's left half, to the left in its right half, and
@@ -699,6 +797,7 @@ function Card({ plant: p, left, top, onEnter }: { plant: Plant; left: number; to
           <span className="text-muted-foreground">{p.comment.author}:</span> “{p.comment.excerpt}”
         </p>
       )}
+      <ClaudeSays plant={p} />
       <div className="flex min-h-9 flex-wrap items-center gap-2">
         <a
           href={p.url}

@@ -20,7 +20,9 @@ export type ServerMessage =
   /** A branch or a PR's state changed: refetch the stale branches. */
   | { type: "branches"; seq: number; at: number }
   /** A "Fix with Claude" run changed: refetch the runs. */
-  | { type: "claude"; seq: number; at: number };
+  | { type: "claude"; seq: number; at: number }
+  /** Claude in the garden said something new: refetch /api/garden. */
+  | { type: "garden"; seq: number; at: number };
 
 /** Browser → server, sent on every (re)connect with the snapshot the page was rendered from. */
 export const clientHello = z.object({ type: z.literal("hello"), fetchedAt: z.string() });
@@ -28,6 +30,6 @@ export type ClientHello = z.infer<typeof clientHello>;
 
 // Minimal envelope check on the browser side; the Hub is trusted for the payload itself.
 export const serverEnvelope = z.looseObject({
-  type: z.enum(["welcome", "resync", "item", "gone", "alert", "alert-gone", "activity", "branches", "claude"]),
+  type: z.enum(["welcome", "resync", "item", "gone", "alert", "alert-gone", "activity", "branches", "claude", "garden"]),
   seq: z.number(),
 });

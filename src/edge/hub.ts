@@ -5,6 +5,7 @@ import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/git
 import { GitHubError, mapLimit, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { fetchBranches, type BranchReport } from "@/lib/github/branches";
+import { gardenGitHub } from "@/lib/github/garden";
 import { fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
@@ -16,6 +17,16 @@ import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
 import { generateVapidKeys, sendPush, type PushMessage, type PushSubscriptionJSON, type VapidKeys } from "./push";
 import { fetchAlert, fetchOpenPrs, fetchRecentlyUpdated, fetchSubjects, fetchTeams, subjectUrls } from "./refetch";
+import {
+  canTend,
+  claudeAsker,
+  EMPTY_NOTES,
+  gardenView,
+  tendGarden,
+  type GardenNotes,
+  type GardenSettings,
+  type GardenView,
+} from "./gardener";
 import { TokenKeeper, type StoredTokens } from "./tokens";
 
 /** Coalesce bursts (a check-suite storm, a PR opened with labels and reviewers) into one fetch. */
@@ -24,6 +35,9 @@ const DEBOUNCE_MS = 1_500;
 const MERGEABLE_RECHECK_MS = 30_000;
 /** Catch-up search for repos without the App, only while a tab is open. */
 const POLL_MS = 120_000;
+/** Claude tends the garden at most this often, and asks at most TEND_BUDGET questions each time. */
+const TEND_MS = 5 * 60_000;
+const TEND_BUDGET = 3;
 /** Search indexing lags; overlap windows so nothing slips between polls. Duplicates are harmless. */
 const POLL_OVERLAP_MS = 5 * 60_000;
 const TEAMS_TTL_MS = 24 * 3_600_000;
@@ -539,7 +553,13 @@ export class Hub extends DurableObject<EdgeEnv> {
     const nextPollAt = watching ? ((await this.ctx.storage.get<number>("nextPollAt")) ?? Infinity) : Infinity;
     // A scan runs to completion (across ticks) even after the last tab closes.
     const nextScanAt = (await this.ctx.storage.get<SecurityJob>("securityJob")) ? Date.now() + SECURITY_SCAN_TICK_MS : Infinity;
-    const next = Math.min(nextPollAt, nextScanAt, ...Object.values(queue));
+    // Claude tends the garden while a tab is open, when switched on and given a key.
+    const garden = await this.ctx.storage.get<GardenSettings>("gardenSettings");
+    const nextTendAt =
+      watching && canTend(garden, this.env.ANTHROPIC_API_KEY)
+        ? ((await this.ctx.storage.get<number>("gardenNextAt")) ?? Date.now())
+        : Infinity;
+    const next = Math.min(nextPollAt, nextScanAt, nextTendAt, ...Object.values(queue));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     else await this.ctx.storage.deleteAlarm();
   }
@@ -574,7 +594,59 @@ export class Hub extends DurableObject<EdgeEnv> {
         await this.ctx.storage.delete("securityJob");
       }
     }
+    if (watching) await this.tend(now);
     await this.schedule();
+  }
+
+  // ---------- Claude in the garden (see gardener.ts) ----------
+
+  async getGarden(): Promise<Result<GardenView>> {
+    return asResult(async () => {
+      const settings = await this.ctx.storage.get<GardenSettings>("gardenSettings");
+      const notes = (await this.ctx.storage.get<GardenNotes>("gardenNotes")) ?? EMPTY_NOTES;
+      return gardenView(notes, !!settings?.on, !!this.env.ANTHROPIC_API_KEY?.trim());
+    });
+  }
+
+  /** The one setting. Switching off keeps what was said; it just stops asking. */
+  async setGardenClaude(on: boolean, timeZone: string | undefined): Promise<Result<GardenView>> {
+    await this.ctx.storage.put("gardenSettings", { on, timeZone } satisfies GardenSettings);
+    // Tend at the next tick rather than waiting out the interval.
+    if (on) await this.ctx.storage.delete("gardenNextAt");
+    await this.schedule();
+    return this.getGarden();
+  }
+
+  /**
+   * One round of tending, from the alarm and only while a tab is open: never in a page request,
+   * never without the setting and the key, and never writing to GitHub.
+   */
+  private async tend(now: number): Promise<void> {
+    const { storage } = this.ctx;
+    const settings = await storage.get<GardenSettings>("gardenSettings");
+    const key = this.env.ANTHROPIC_API_KEY;
+    if (!canTend(settings, key) || ((await storage.get<number>("gardenNextAt")) ?? 0) > now) return;
+    await storage.put("gardenNextAt", now + TEND_MS);
+    const inbox = await storage.get<Inbox>("inbox");
+    if (!inbox) return;
+    try {
+      const { notes, asked } = await tendGarden({
+        notes: (await storage.get<GardenNotes>("gardenNotes")) ?? EMPTY_NOTES,
+        inbox,
+        alerts: (await storage.get<SecurityReport>("securityReport"))?.alerts ?? [],
+        activity: (await storage.get<Activity>("activity"))?.events ?? [],
+        ask: claudeAsker(key!, { baseURL: this.env.ANTHROPIC_API_URL }),
+        github: gardenGitHub((fn) => this.withAuth(fn)),
+        now,
+        timeZone: settings?.timeZone ?? "UTC",
+        budget: Number(this.env.GARDEN_TEND_BUDGET) || TEND_BUDGET,
+      });
+      await storage.put("gardenNotes", notes);
+      if (asked) this.broadcast({ type: "garden", at: now });
+    } catch (err) {
+      // Claude or GitHub down, or out of credit: nothing is stored, the next round tries again.
+      console.error("hub: tending the garden failed", err);
+    }
   }
 
   private async flush(keys: QueueKey[]): Promise<void> {

@@ -1,6 +1,7 @@
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Account, ApiBudgets, Dashboard } from "@/components/triage/dashboard";
 import { LiveAnnouncer, LiveStatus, NewVersion } from "@/components/triage/live";
+import { GardenClaudeToggle } from "@/components/triage/garden";
 import { NotificationsToggle } from "@/components/triage/notifications";
 import { FxToggle, RefreshButton } from "@/components/triage/refresh-button";
 import { RefreshFx } from "@/components/triage/refresh-fx";
@@ -43,6 +44,7 @@ export function App() {
           </button>
           <FxToggle />
           <NotificationsToggle />
+          <GardenClaudeToggle />
           {/* No room on phones; the context line still shows a budget once it runs low. */}
           <span className="ml-auto hidden sm:inline">
             <ApiBudgets />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { draw, morph } from "./engine";
-import { PLANT_KINDS, plantFrames, plantMorph, plantStrokes, seedOf } from "./plants";
+import { PLANT_KINDS, plantFrames, plantMorph, plantStrokes, seedOf, SPECIES, speciesFrames } from "./plants";
 
 describe("sketch engine", () => {
   it("draws the same paths from the same seed", () => {
@@ -69,5 +69,13 @@ describe("plants", () => {
         const d = plantMorph(null, { kind, size: 0.5 }, 3, t, 0);
         expect(Object.values(d).join("")).not.toMatch(/NaN|undefined/);
       }
+  });
+
+  it("draws every species a bed can be", () => {
+    for (const species of SPECIES) {
+      const [d] = speciesFrames(species, 5);
+      expect(Object.values(d!).join("")).toMatch(/^[^N]*$/);
+      expect(Object.values(d!).join("").length).toBeGreaterThan(50);
+    }
   });
 });

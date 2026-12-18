@@ -60,6 +60,54 @@ try {
       await page.close();
     }
   }
+
+  // Claude in the garden, answered by the mock's fake Claude: species by each bed's name, the
+  // morning walk, and why #88 wilts. The walk shows after 06:00, so the browser is put in a time
+  // zone where it is daytime now.
+  const zone = ["Pacific/Kiritimati", "Asia/Tokyo", "Asia/Kolkata", "Europe/London", "America/New_York", "Pacific/Honolulu"].find(
+    (timeZone) => {
+      const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(Date.now()));
+      return hour >= 7 && hour <= 22;
+    },
+  )!;
+  for (const theme of ["light", "dark"] as const) {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1000 },
+      deviceScaleFactor: 2,
+      colorScheme: theme,
+      reducedMotion: "reduce",
+      timezoneId: zone,
+    });
+    await page.addInitScript((t) => {
+      localStorage.setItem("theme", t);
+      localStorage.setItem("triage-list", "closed");
+    }, theme);
+    await page.goto(APP);
+    await page.locator("[data-plant*='/security/']").first().waitFor({ timeout: 60_000 });
+    await page.evaluate(async (timeZone) => {
+      await fetch("/api/garden/claude", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ on: true, timeZone }),
+      });
+    }, zone);
+    await page.reload();
+    await page.getByRole("complementary", { name: "The morning walk" }).waitFor({ timeout: 60_000 });
+    await page
+      .getByText(/a \w+ bed/)
+      .first()
+      .waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator("[data-plant$='/pull/88']").focus();
+    await page.locator("section .sketch-card").first().waitFor();
+    await page.screenshot({ path: `${OUT}/garden-claude-${theme}.png` });
+    console.log(`saved ${OUT}/garden-claude-${theme}.png`);
+    // Off again, so the other screenshots (and the next run) show the garden without Claude.
+    await page.evaluate(() =>
+      fetch("/api/garden/claude", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ on: false }) }),
+    );
+    await page.close();
+  }
 } finally {
   await browser?.close();
   stop();
