@@ -14,7 +14,9 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
     sent.push((JSON.parse(init?.body as string) as { query: string }).query);
-    return new Response(JSON.stringify({ data: {} }));
+    // Enough for fetchBranches to go on to its second query.
+    const viewer = { repositories: { nodes: [{ id: "1", nameWithOwner: "me/app" }] } };
+    return Response.json({ data: { viewer } });
   });
 });
 afterEach(() => {
@@ -31,7 +33,7 @@ it.each([
   ["Teams", () => fetchTeams(auth, "me")],
   ["Inbox", () => fetchInbox(auth, ["me"])],
   ["Viewer", () => fetchViewerLogin(auth)],
-  ["Branches", () => fetchBranches(auth, ["me"], 5)],
+  ["Branch", () => fetchBranches(auth, ["me"], 5)],
   ["Activity", () => fetchSnapshot(auth)],
 ])("%s uses every fragment it defines", async (name, run) => {
   await Promise.resolve(run()).catch(() => {}); // the empty answer may not parse; only the query matters

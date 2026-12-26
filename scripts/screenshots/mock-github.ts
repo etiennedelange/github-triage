@@ -7,7 +7,7 @@ import { activity, ALERTS, branches, inbox, rateLimit, userRepos, VIEWER } from 
 
 const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="8" fill="#6366f1"/><text x="8" y="11.5" font-family="system-ui" font-size="9" font-weight="600" fill="#fff" text-anchor="middle">D</text></svg>`;
 
-function graphql(query: string): unknown {
+function graphql(query: string, variables: { ids?: string[] }): unknown {
   if (query.includes("query Inbox")) {
     // Dependabot's PRs are asked for on their own (see fetchInbox).
     const data = inbox();
@@ -17,7 +17,9 @@ function graphql(query: string): unknown {
     );
     return { ...data, incoming: { issueCount: nodes.length, nodes } };
   }
-  if (query.includes("refPrefix")) return branches();
+  // Repos are listed first, then their branches are read by ID (see fetchBranches).
+  if (query.includes("query BranchRepos")) return branches();
+  if (query.includes("refPrefix")) return { nodes: branches().viewer.repositories.nodes.filter((r) => variables.ids?.includes(r.id)) };
   if (query.includes("stargazers")) return activity();
   if (/viewer\s*{\s*login\s*}/.test(query)) return { viewer: { login: VIEWER } };
   // Anything else (the live catch-up search, team lookups): nothing new.
@@ -68,7 +70,10 @@ export function startMockGitHub(port: number): Promise<Server> {
     if (req.method === "POST" && url.pathname === "/graphql") {
       let raw = "";
       req.on("data", (c) => (raw += c));
-      req.on("end", () => send(200, { data: graphql((JSON.parse(raw) as { query: string }).query) }));
+      req.on("end", () => {
+        const { query, variables } = JSON.parse(raw) as { query: string; variables: { ids?: string[] } };
+        send(200, { data: graphql(query, variables) });
+      });
       return;
     }
     const { status, body } = rest(url.pathname, req.method);

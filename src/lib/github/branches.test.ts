@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import { staleBranches, type RepoNode } from "./branches";
+import { fetchBranches, staleBranches, type RepoNode } from "./branches";
 
 const NOW = Date.parse("2026-09-28T12:00:00Z");
 const DAY = 86_400_000;
@@ -49,5 +49,26 @@ describe("stale branches", () => {
     const merged = { state: "MERGED" as const, closedAt: daysAgo(40) };
     const out = staleBranches([repo([ref("reused", daysAgo(3), merged), ref("reused-old", daysAgo(20), merged)])], NOW);
     expect(out.map((b) => [b.name, b.reason])).toEqual([["reused-old", "idle"]]);
+  });
+});
+
+describe("fetchBranches", () => {
+  it("lists your repos first, then reads their branches five at a time", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const listed = [...Array.from({ length: 12 }, (_, i) => `me/app${i}`), "someone/else"].map((r) => ({ id: r, nameWithOwner: r }));
+    const asked: string[][] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      const { query, variables } = JSON.parse(init?.body as string) as { query: string; variables: { ids: string[] } };
+      if (query.includes("BranchRepos")) return Response.json({ data: { viewer: { repositories: { nodes: listed } } } });
+      asked.push(variables.ids);
+      const nodes = variables.ids.map((r) => ({ nameWithOwner: r, url: r, defaultBranchRef: null, refs: { totalCount: 101, nodes: [] } }));
+      return Response.json({ data: { nodes: [...nodes, null] } }); // null: deleted since it was listed
+    });
+    const report = await fetchBranches({ token: "t" }, ["Me"], 50);
+    vi.unstubAllGlobals();
+    expect(asked.map((ids) => ids.length)).toEqual([5, 5, 2]);
+    expect(asked.flat()).not.toContain("someone/else");
+    expect(report).toMatchObject({ repos: 12, branches: [] });
+    expect(report.truncated).toHaveLength(12);
   });
 });

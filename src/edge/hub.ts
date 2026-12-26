@@ -5,9 +5,10 @@ import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/git
 import { GitHubError, mapLimit, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { fetchBranches, type BranchReport } from "@/lib/github/branches";
-import { fetchInbox, fetchRateLimits, fetchViewerLogin, isFresh, lastGood, type Inbox, type RateLimits } from "@/lib/github/inbox";
+import { fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
+import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
 
 import { HUB_PREFIX, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
@@ -27,6 +28,8 @@ const POLL_MS = 120_000;
 /** Search indexing lags; overlap windows so nothing slips between polls. Duplicates are harmless. */
 const POLL_OVERLAP_MS = 5 * 60_000;
 const TEAMS_TTL_MS = 24 * 3_600_000;
+/** The stored inbox is served for this long; Refresh and webhook events end it early. */
+const INBOX_MAX_AGE_MS = 60_000;
 const DELIVERIES_KEPT = 200;
 /** Stars arrive by webhook; follows don't, so this is how late a new follower can show up. */
 const ACTIVITY_MAX_AGE_MS = 5 * 60_000;
@@ -43,6 +46,8 @@ const SECURITY_SCAN_TICK_MS = 2_000;
 
 /** A browser that asked for notifications, by endpoint. `subject`: the app's contact URL for VAPID. */
 type PushSubs = Record<string, { sub: PushSubscriptionJSON; subject: string; at: number }>;
+
+type ReadOptions = { force?: boolean; stored?: boolean };
 
 /** Checkpoint for a scan in progress: resumed one bounded chunk at a time across alarm ticks. */
 type SecurityJob = {
@@ -154,7 +159,8 @@ export class Hub extends DurableObject<EdgeEnv> {
       await this.ctx.storage.delete("activity");
     }
     const branches = changes.some((c) => c.kind === "branches");
-    if (branches) await this.ctx.storage.delete("branches");
+    // Out of date, but kept to show while a new list loads.
+    if (branches) await this.ctx.storage.put("branchesChangedAt", at);
     // Claude runs advance with nobody watching too, like the star log.
     const signals = changes.flatMap((c) => (c.kind === "claude" ? [c.signal] : []));
     const advanced = signals.length ? await this.advanceClaude(signals) : [];
@@ -189,26 +195,41 @@ export class Hub extends DurableObject<EdgeEnv> {
   // ---------- RPC: dashboard data (the Hub is the app's only cache) ----------
 
   /**
-   * The inbox, from storage while it's under a minute old; `force` (Refresh) refetches.
+   * From storage while it's current; `force` (Refresh) refetches. `stored`: don't wait for GitHub
+   * if there's anything to show; an old snapshot comes back marked `outdated`. When GitHub fails,
+   * the last good one comes back marked `stale` rather than nothing.
    * Concurrent callers may each refetch: sharing one in-flight promise across requests is
-   * exactly what hangs on Workers, and a duplicate GraphQL call is cheap. When GitHub fails,
-   * the last good inbox comes back marked `stale` rather than nothing. `stored`: don't wait for
-   * GitHub if there's any inbox to show; an old one comes back marked `outdated`.
+   * exactly what hangs on Workers, and a duplicate GraphQL call is cheap.
    */
-  getInbox({ force = false, stored = false } = {}): Promise<Result<Inbox>> {
+  private snapshot<T extends Snapshot>(
+    { key, maxAgeMs, changedKey }: { key: string; maxAgeMs: number; changedKey: string },
+    { force = false, stored = false }: ReadOptions,
+    fetchNew: () => Promise<T>,
+  ): Promise<Result<T>> {
     return asResult(async () => {
-      const cached = await this.ctx.storage.get<Inbox>("inbox");
-      if (!force && cached && isFresh(cached, await this.ctx.storage.get<number>("lastEventAt"))) return cached;
+      const cached = await this.ctx.storage.get<T>(key);
+      if (!force && cached && isFresh(cached, maxAgeMs, await this.ctx.storage.get<number>(changedKey))) return cached;
       if (stored && cached) return { ...cached, outdated: true };
-      const viewer = await this.viewerLogin();
       try {
-        const inbox = await this.withAuth((auth) => fetchInbox(auth, [viewer, ...splitList(this.env.TRIAGE_OWNERS)]));
-        await this.ctx.storage.put("inbox", inbox);
-        return inbox;
+        const fetched = await fetchNew();
+        await this.ctx.storage.put(key, fetched);
+        return fetched;
       } catch (err) {
-        console.error("hub: inbox failed", err);
+        console.error(`hub: ${key} failed`, err);
         return lastGood(cached, err);
       }
+    });
+  }
+
+  private async owners(): Promise<string[]> {
+    return [await this.viewerLogin(), ...splitList(this.env.TRIAGE_OWNERS)];
+  }
+
+  /** PRs and issues. Any webhook may have changed them. */
+  getInbox(options: ReadOptions = {}): Promise<Result<Inbox>> {
+    return this.snapshot({ key: "inbox", maxAgeMs: INBOX_MAX_AGE_MS, changedKey: "lastEventAt" }, options, async () => {
+      const owners = await this.owners();
+      return this.withAuth((auth) => fetchInbox(auth, owners));
     });
   }
 
@@ -242,15 +263,11 @@ export class Hub extends DurableObject<EdgeEnv> {
     });
   }
 
-  /** Stale branches, from storage for 15 minutes; `force` (Refresh) refetches. One GraphQL request. */
-  getBranches(force = false): Promise<Result<BranchReport>> {
-    return asResult(async () => {
-      const cached = await this.ctx.storage.get<BranchReport>("branches");
-      if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < BRANCHES_MAX_AGE_MS) return cached;
-      const owners = [await this.viewerLogin(), ...splitList(this.env.TRIAGE_OWNERS)];
-      const report = await this.withAuth((auth) => fetchBranches(auth, owners, Number(this.env.TRIAGE_MAX_REPOS) || 50));
-      await this.ctx.storage.put("branches", report);
-      return report;
+  /** Stale branches. */
+  getBranches(options: ReadOptions = {}): Promise<Result<BranchReport>> {
+    return this.snapshot({ key: "branches", maxAgeMs: BRANCHES_MAX_AGE_MS, changedKey: "branchesChangedAt" }, options, async () => {
+      const owners = await this.owners();
+      return this.withAuth((auth) => fetchBranches(auth, owners, Number(this.env.TRIAGE_MAX_REPOS) || 50));
     });
   }
 

@@ -3,11 +3,11 @@
 
 import { z } from "zod";
 
+import type { Snapshot } from "@/lib/snapshot";
 import { issueNode, pullRequestNode, type InboxSection } from "@/lib/triage";
 
 import { ITEM_FRAGMENTS } from "./fragments";
-import { GitHubError, graphql, rest, type GitHubAuth } from "./http";
-import { MissingTokenError, toFailure, type Failure, type Result } from "./result";
+import { graphql, rest, type GitHubAuth } from "./http";
 
 /**
  * One list per request, sent side by side: GitHub drops a query with a 502 at about 10 seconds,
@@ -32,35 +32,7 @@ const inboxResponse = z.object({
   untriaged: searchOf(issueNode),
 });
 
-export type Inbox = z.output<typeof inboxResponse> & {
-  queries: Record<InboxSection, string>;
-  /** When GitHub was asked; live updates older than this are already in the snapshot. */
-  fetchedAt: string;
-  /** Why this is the last good snapshot instead of a new one: GitHub failed just now. */
-  stale?: Failure;
-  /** The stored snapshot, sent to show at once: it's out of date and the browser asks for a new one next. */
-  outdated?: true;
-};
-
-/** The stored inbox is served for this long; Refresh and webhook events end it early. */
-const INBOX_MAX_AGE_MS = 60_000;
-
-/** Whether a stored inbox can be served as current. Anything GitHub reported since it was fetched ends that. */
-export function isFresh(inbox: Inbox, lastEventAt = 0, now = Date.now()): boolean {
-  const at = Date.parse(inbox.fetchedAt);
-  return now - at < INBOX_MAX_AGE_MS && at > lastEventAt;
-}
-
-/** The last good inbox, marked with why it's old. Being signed out is for you to fix, so that still throws. */
-export function lastGood(inbox: Inbox | undefined, err: unknown): Inbox {
-  if (!inbox || err instanceof MissingTokenError || (err instanceof GitHubError && err.status === 401)) throw err;
-  return { ...inbox, stale: toFailure(err) };
-}
-
-/** Of two inboxes, the one GitHub was asked for last, so a slow answer can't replace a newer one. */
-export function newest(current: Result<Inbox> | undefined, next: Result<Inbox>): Result<Inbox> {
-  return current?.ok && next.ok && Date.parse(current.data.fetchedAt) > Date.parse(next.data.fetchedAt) ? current : next;
-}
+export type Inbox = z.output<typeof inboxResponse> & Snapshot & { queries: Record<InboxSection, string> };
 
 /**
  * Dependabot's PRs are asked for on their own, and fewer of them: they can run into the hundreds,

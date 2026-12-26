@@ -32,6 +32,9 @@ const parse =
     return r.success ? (r.data as z.output<S>) : c.text(z.prettifyError(r.error), 400);
   };
 
+/** `?stored=1`: answer with what's stored, however old, rather than wait for GitHub. */
+const storedQuery = parse(z.object({ stored: z.literal("1").optional() }));
+
 // The typed API the browser calls (see src/client/api.ts): each route is one Hub call.
 const api = new Hono<AppEnv>()
   // Only /api/claude writes to GitHub. SameSite=Lax covers signed-in mode; local mode has no
@@ -39,14 +42,16 @@ const api = new Hono<AppEnv>()
   .use(csrf())
   .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
-  .get("/inbox", validator("query", parse(z.object({ stored: z.literal("1").optional() }))), async (c) =>
+  .get("/inbox", validator("query", storedQuery), async (c) =>
     c.json(await hub(c).getInbox({ stored: c.req.valid("query").stored === "1" })),
   )
   .get("/security", async (c) => c.json(await hub(c).getSecurity()))
   .get("/activity", async (c) => c.json(await hub(c).getActivity()))
   .post("/activity", async (c) => c.json(await hub(c).getActivity(true)))
-  .get("/branches", async (c) => c.json(await hub(c).getBranches()))
-  .post("/branches", async (c) => c.json(await hub(c).getBranches(true)))
+  .get("/branches", validator("query", storedQuery), async (c) =>
+    c.json(await hub(c).getBranches({ stored: c.req.valid("query").stored === "1" })),
+  )
+  .post("/branches", async (c) => c.json(await hub(c).getBranches({ force: true })))
   .get("/rate-limits", async (c) => c.json(await hub(c).getRateLimits()))
   .post("/refresh", async (c) => c.json(await hub(c).getInbox({ force: true })))
   .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
