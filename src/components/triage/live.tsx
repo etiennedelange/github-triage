@@ -5,7 +5,7 @@ import { queryClient, refreshAll, useDeployedBuild, useInbox } from "@/client/ap
 import { Button } from "@/components/ui/button";
 import { serverEnvelope, type ServerMessage } from "@/edge/protocol";
 import type { ActionEffect } from "@/lib/actions";
-import type { AlertPatch, ItemPatch } from "@/lib/live";
+import { isNewerBuild, type AlertPatch, type ItemPatch } from "@/lib/live";
 import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
@@ -137,7 +137,7 @@ function receive(msg: ServerMessage) {
     lastSeq = msg.seq;
     backoff = 1_000;
     // A Hub from before build IDs sends none: nothing to compare against.
-    const outdated = msg.build !== undefined && msg.build !== __BUILD_ID__;
+    const outdated = msg.build !== undefined && isNewerBuild(msg.build, __BUILD_ID__);
     update((s) => ({ ...s, status: "live", downSince: undefined, outdated: s.outdated || outdated }));
     if (msg.type === "resync") resync();
     return;
@@ -340,7 +340,7 @@ export function LiveAnnouncer() {
 export function NewVersion() {
   const { outdated } = useLive();
   const deployed = useDeployedBuild().data?.build;
-  if (!outdated && (deployed === undefined || deployed === __BUILD_ID__)) return null;
+  if (!outdated && (deployed === undefined || !isNewerBuild(deployed, __BUILD_ID__))) return null;
   return (
     <Button size="sm" title="A new version of GitHub Triage was deployed. Reload to use it." onClick={() => location.reload()}>
       <CircleArrowUp data-icon="inline-start" />
