@@ -4,7 +4,7 @@ import { AppLink, boardHref, type View } from "@/client/url";
 import { STATS, statCounts, type Board, type RepoHealth, type Stat } from "@/lib/board";
 import { cn } from "@/lib/utils";
 
-import { TEXT } from "./rows";
+import { URGENT } from "./rows";
 
 /** What you're looking at, how much of it needs you, and why: each reason narrows the board to it. */
 export function Overview({
@@ -33,8 +33,8 @@ export function Overview({
       : `${total}${atLeast ? "+" : ""} ${total === 1 && !atLeast ? "thing needs" : "things need"} you`;
   const stats = (Object.keys(STATS) as Stat[]).filter((s) => counts.has(s) || s === show);
   return (
-    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
-      <h1 className="text-2xl leading-tight font-semibold tracking-tight break-words">
+    <div className="space-y-2.5">
+      <h1 className="type-wide text-3xl leading-tight font-bold tracking-tight break-words">
         {repo ? (
           <>
             <AppLink href={boardHref({ view })} className="font-normal text-muted-foreground hover:text-foreground hover:underline">
@@ -51,7 +51,8 @@ export function Overview({
         )}
       </h1>
       {stats.length > 0 && (
-        <nav aria-label="Show only" className="-mx-2 flex flex-wrap text-sm">
+        // The more there is of something, the wider its part, once every label fits.
+        <nav aria-label="Show only" className="flex flex-wrap gap-0.5 overflow-hidden rounded-md">
           {stats.map((s) => {
             const n = counts.get(s) ?? 0;
             const active = s === show;
@@ -60,14 +61,17 @@ export function Overview({
                 key={s}
                 href={boardHref({ view, repo, show: active ? undefined : s })}
                 aria-current={active ? "true" : undefined}
+                style={{ flexGrow: n || 1 }}
                 className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 whitespace-nowrap transition-colors hover:bg-muted",
-                  active && "bg-foreground text-background hover:bg-foreground",
+                  "flex h-11 min-w-fit basis-0 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-4",
+                  show && !active
+                    ? "bg-muted text-muted-foreground hover:text-foreground"
+                    : ["text-urgent-ink hover:brightness-110 focus-visible:outline-urgent-ink", URGENT[STATS[s].tone]],
                 )}
               >
-                <span className={cn("font-semibold tabular-nums", !active && TEXT[STATS[s].tone])}>{n}</span>
+                <span className="type-wide text-2xl leading-none font-bold tabular-nums">{n}</span>
                 {STATS[s].label[n === 1 ? 0 : 1]}
-                {active && <X aria-label="(show everything)" className="size-3.5" />}
+                {active && <X aria-label="(show everything)" className="ml-auto size-4" />}
               </AppLink>
             );
           })}

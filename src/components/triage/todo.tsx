@@ -13,8 +13,8 @@ import { ACTION_LABEL, loaded, MoreOnGitHub, Unlisted, type BoardSection, type L
 
 /** Heights in px, close enough to balance the columns without measuring. */
 const ROW = 30;
-const HEADING = 40;
-const GAP = 14;
+const HEADING = 32;
+const GAP = 20;
 
 /** What to do next, in order, then everything that can wait, flowing down two even columns. */
 export function Todo({
@@ -76,13 +76,11 @@ export function Todo({
   if (next !== split) setSplit(next);
 
   const column = (part: BoardSection[]) => (
-    <div className="flex min-w-0 flex-col gap-3.5">
-      {part.map((s) => (s === later[0] ? [<LaterHeading key="later" />, s.node] : s.node))}
-    </div>
+    <div className="flex min-w-0 flex-col gap-5">{part.map((s) => (s === later[0] ? [<LaterHeading key="later" />, s.node] : s.node))}</div>
   );
   return (
     <>
-      <div className="grid gap-x-10 gap-y-3.5 lg:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
         {column(sections.slice(0, next))}
         {column(sections.slice(next))}
       </div>
@@ -98,4 +96,4 @@ export function Todo({
   );
 }
 
-const LaterHeading = () => <h2 className="-mb-2 border-t pt-2.5 text-base font-semibold">Can wait</h2>;
+const LaterHeading = () => <h2 className="type-wide -mb-3 text-lg leading-8 font-bold">Can wait</h2>;

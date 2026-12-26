@@ -18,7 +18,7 @@ import {
 import { createContext, use, type ReactNode } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { LaterItem, Task } from "@/lib/board";
+import { STATS, type LaterItem, type Stat, type Task } from "@/lib/board";
 import type { ActivityEvent } from "@/lib/github/activity";
 import type { StaleBranch, StaleReason } from "@/lib/github/branches";
 import {
@@ -58,6 +58,15 @@ export const TEXT: Record<Tone, string> = {
   muted: "text-muted-foreground",
 };
 
+/** The strip on top and the edge of each row under it, in the same colours. */
+export const URGENT: Record<Exclude<Tone, "info">, string> = {
+  danger: "bg-urgent-danger",
+  orange: "bg-urgent-orange",
+  warning: "bg-urgent-warning",
+  success: "bg-urgent-success",
+  muted: "bg-urgent-muted",
+};
+
 export function Pill({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   return (
     <span
@@ -92,6 +101,7 @@ function Row({
   repo,
   age,
   quiet,
+  edge,
   live,
 }: LiveProp & {
   icon: ReactNode;
@@ -105,12 +115,15 @@ function Row({
   age: ReactNode;
   /** Can wait: a lighter title. */
   quiet?: boolean;
+  /** Needs you: why, as in the strip on top. */
+  edge?: Stat;
 }) {
   return (
     <li
       data-live={live || undefined}
-      className="group/row -mx-2 flex flex-wrap items-center gap-x-2.5 rounded-md px-2 text-sm hover:bg-card max-sm:py-1.5 sm:min-h-7.5 sm:flex-nowrap"
+      className="group/row relative -mx-2 flex flex-wrap items-center gap-x-2.5 rounded-md px-2 text-sm hover:bg-card max-sm:py-1.5 sm:min-h-7.5 sm:flex-nowrap"
     >
+      {edge && <span aria-hidden className={cn("absolute inset-y-px left-0 w-[3px]", URGENT[STATS[edge].tone])} />}
       <span className="shrink-0">{icon}</span>
       <div className="flex min-w-0 flex-1 items-center gap-x-2.5 max-sm:basis-[calc(100%-2rem)]">
         <a
@@ -129,14 +142,14 @@ function Row({
         </a>
         {meta && (
           // Wraps into its own hidden second line, so a detail shows whole or not at all.
-          <div className="hidden h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2.5 overflow-hidden text-xs leading-6 text-muted-foreground sm:flex">
+          <div className="hidden h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2.5 type-narrow overflow-hidden text-xs leading-6 text-muted-foreground sm:flex">
             {/* Nothing wraps off the front of a line, so without this the first detail could be cut in half. */}
             <span aria-hidden className="-mr-2.5 h-6 w-0" />
             {meta}
           </div>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-x-2.5 text-xs text-muted-foreground max-sm:pl-6.5">
+      <div className="type-narrow flex shrink-0 items-center gap-x-2.5 text-xs text-muted-foreground max-sm:pl-6.5">
         {reason}
         {repo && <RepoLink repo={repo} />}
         <span className="shrink-0 whitespace-nowrap tabular-nums sm:w-8 sm:text-right">{age}</span>
@@ -243,7 +256,7 @@ function Comments({ item }: { item: PullRequest | Issue }) {
 
 function DiffStat({ pr }: { pr: PullRequest }) {
   return (
-    <span className="font-mono">
+    <span className="tabular-nums">
       <span className="text-success-text">+{pr.additions}</span> <span className="text-destructive">−{pr.deletions}</span>
     </span>
   );
@@ -286,7 +299,7 @@ const REVIEW: Record<NonNullable<PullRequest["review"]>, { label: string; tone: 
   REVIEW_REQUIRED: { label: "Needs review", tone: "muted" },
 };
 
-type ItemRowProps = LiveProp & { showRepo?: boolean; reason?: ReactNode; quiet?: boolean };
+type ItemRowProps = LiveProp & { showRepo?: boolean; reason?: ReactNode; quiet?: boolean; edge?: Stat };
 
 /**
  * `perspective` picks what matters when nothing else gives a `reason`: as the author you want
@@ -298,6 +311,7 @@ function PrRow({
   reason,
   showRepo = true,
   quiet,
+  edge,
   live,
 }: ItemRowProps & { pr: PullRequest; perspective: "author" | "reviewer" }) {
   const Icon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
@@ -323,6 +337,7 @@ function PrRow({
       number={pr.number}
       live={live}
       quiet={quiet}
+      edge={edge}
       repo={showRepo ? pr.repo : undefined}
       age={<Age iso={pr.updatedAt} />}
       meta={
@@ -342,7 +357,7 @@ function PrRow({
   );
 }
 
-function IssueRow({ issue, reason, showRepo = true, quiet, live }: ItemRowProps & { issue: Issue }) {
+function IssueRow({ issue, reason, showRepo = true, quiet, edge, live }: ItemRowProps & { issue: Issue }) {
   return (
     <Row
       icon={<CircleDot aria-label="Issue" className="size-4 text-success" />}
@@ -351,6 +366,7 @@ function IssueRow({ issue, reason, showRepo = true, quiet, live }: ItemRowProps 
       number={issue.number}
       live={live}
       quiet={quiet}
+      edge={edge}
       repo={showRepo ? issue.repo : undefined}
       age={<Age iso={issue.updatedAt} />}
       meta={<CommonMeta item={issue} />}
@@ -367,9 +383,10 @@ function IssueRow({ issue, reason, showRepo = true, quiet, live }: ItemRowProps 
 /** Something that needs you, with why. */
 export function TaskRow({ task, showRepo, live }: LiveProp & { task: Task; showRepo?: boolean }) {
   const reason = <Reason tone={task.tone}>{task.reason}</Reason>;
-  if (task.kind === "pr") return <PrRow pr={task.item} perspective="author" reason={reason} showRepo={showRepo} live={live} />;
-  if (task.kind === "issue") return <IssueRow issue={task.item} reason={reason} showRepo={showRepo} live={live} />;
-  return <AlertRow alert={task.item} reason={reason} showRepo={showRepo} live={live} />;
+  if (task.kind === "pr")
+    return <PrRow pr={task.item} perspective="author" reason={reason} edge={task.stat} showRepo={showRepo} live={live} />;
+  if (task.kind === "issue") return <IssueRow issue={task.item} reason={reason} edge={task.stat} showRepo={showRepo} live={live} />;
+  return <AlertRow alert={task.item} reason={reason} edge={task.stat} showRepo={showRepo} live={live} />;
 }
 
 /** Something that can wait. */
@@ -393,7 +410,7 @@ export const SOURCE: Record<AlertSource, { icon: typeof Package; label: string }
   "secret-scanning": { icon: KeyRound, label: "Secret scanning" },
 };
 
-function AlertRow({ alert, reason, showRepo = true, quiet, live }: ItemRowProps & { alert: SecurityAlert }) {
+function AlertRow({ alert, reason, showRepo = true, quiet, edge, live }: ItemRowProps & { alert: SecurityAlert }) {
   const source = SOURCE[alert.source];
   return (
     <Row
@@ -402,12 +419,13 @@ function AlertRow({ alert, reason, showRepo = true, quiet, live }: ItemRowProps 
       url={alert.url}
       live={live}
       quiet={quiet}
+      edge={edge}
       repo={showRepo ? alert.repo : undefined}
       age={<Age iso={alert.createdAt} verb="opened" flagStale={false} />}
       meta={
         <>
           <span>{source.label}</span>
-          {alert.detail && <span className="font-mono">{alert.detail}</span>}
+          {alert.detail && <span>{alert.detail}</span>}
         </>
       }
       reason={

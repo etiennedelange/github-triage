@@ -43,9 +43,9 @@ export function Section({
   const Heading = later ? "h3" : "h2";
   const shown = later && !all ? children.slice(0, ROWS_SHOWN) : children;
   return (
-    <section id={id} data-fx-panel aria-labelledby={`${id}-title`} className="scroll-mt-4 border-t pt-1.5">
+    <section id={id} data-fx-panel aria-labelledby={`${id}-title`} className="scroll-mt-4">
       <div className="flex min-h-8 items-center gap-x-2">
-        <Heading id={`${id}-title`} className={cn("text-sm", later ? "font-medium" : "text-base font-semibold")}>
+        <Heading id={`${id}-title`} className={cn("text-sm", later ? "font-semibold" : "type-wide text-lg font-bold")}>
           <FxText text={title} />
         </Heading>
         <span className={cn("text-sm text-muted-foreground tabular-nums", problem && "text-destructive")}>

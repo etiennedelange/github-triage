@@ -18,12 +18,12 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>GitHub Triage</title>
-    <!-- Apply the saved ground before first paint: Snow Storm (light) or Nord (dark). -->
+    <!-- Apply the saved theme before first paint. -->
     <script>
       try {
         var t = localStorage.getItem("theme");
         var dark = t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.dataset.ground = dark ? "nord" : "snow-storm";
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
       } catch (e) {}
     </script>

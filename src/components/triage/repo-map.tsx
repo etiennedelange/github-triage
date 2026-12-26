@@ -37,10 +37,7 @@ export function RepoMap({
         ))}
       </div>
       {quiet.length > 0 && (
-        <section
-          aria-labelledby="quiet-title"
-          className="flex flex-wrap items-baseline gap-x-4 border-t pt-2 text-sm text-muted-foreground"
-        >
+        <section aria-labelledby="quiet-title" className="flex flex-wrap items-baseline gap-x-4 text-sm text-muted-foreground">
           <h2 id="quiet-title" className="font-semibold text-foreground">
             Nothing open
           </h2>
@@ -83,13 +80,13 @@ function RepoBlock({
   const branches = board.later.branches.length;
   const rest = hidden > 0 || branches > 0 || unlisted.prs > 0 || unlisted.issues > 0;
   return (
-    <section id={`repo-${owner}-${name}`} data-fx-panel aria-label={repo} className="mb-3.5 break-inside-avoid border-t pt-1.5">
+    <section id={`repo-${owner}-${name}`} data-fx-panel aria-label={repo} className="mb-5 break-inside-avoid">
       <h2 className="flex min-h-8 items-center gap-x-2 text-sm">
         {health && <HealthDot health={health} />}
         <AppLink
           href={boardHref({ repo })}
           title={`Show only ${repo}`}
-          className="min-w-0 truncate text-base font-semibold hover:underline"
+          className="min-w-0 truncate type-wide text-lg font-bold hover:underline"
         >
           {name}
         </AppLink>

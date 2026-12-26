@@ -22,7 +22,7 @@ export function App() {
         </a>
         <header className="flex flex-wrap items-center gap-x-2 gap-y-3">
           <ShieldCheck aria-hidden className="size-5" />
-          <p className="text-base font-semibold tracking-tight whitespace-nowrap">GitHub Triage</p>
+          <p className="type-wide text-base font-bold tracking-tight whitespace-nowrap">GitHub Triage</p>
           {/* Phones: a line of its own, under the name and the controls. */}
           <ViewTabs className="order-last w-full md:order-none md:ml-4 md:w-auto" />
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">

@@ -15,16 +15,16 @@ export type BoardInput = {
   branches: StaleBranch[];
 };
 
-type TaskTone = "danger" | "orange" | "success" | "muted";
+type TaskTone = "danger" | "orange" | "warning" | "success" | "muted";
 
-/** What needs you, counted by why, in the order you'd do it. `label`: for one, for more. */
+/** What needs you, counted by why, most urgent first. `label`: for one, for more. */
 export const STATS = {
   critical: { label: ["critical alert", "critical alerts"], tone: "danger" },
-  high: { label: ["high alert", "high alerts"], tone: "orange" },
   checks: { label: ["with failing checks", "with failing checks"], tone: "danger" },
+  high: { label: ["high alert", "high alerts"], tone: "orange" },
   conflicts: { label: ["with conflicts", "with conflicts"], tone: "orange" },
   changes: { label: ["with changes requested", "with changes requested"], tone: "orange" },
-  review: { label: ["to review", "to review"], tone: "orange" },
+  review: { label: ["to review", "to review"], tone: "warning" },
   merge: { label: ["ready to merge", "ready to merge"], tone: "success" },
   work: { label: ["assigned to you", "assigned to you"], tone: "muted" },
 } as const satisfies Record<string, { label: [string, string]; tone: TaskTone }>;

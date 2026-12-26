@@ -32,7 +32,7 @@ export function RepoFilter({
       : top;
   if (shown.length < 2 && !active) return null;
   return (
-    <nav aria-label="Filter by repository" className="flex flex-wrap gap-1 text-sm">
+    <nav aria-label="Filter by repository" className="-mx-2 flex flex-wrap gap-x-0.5 text-sm">
       {shown.map(({ repo, now, later, unlisted }) => {
         const [owner, name] = repo.split("/");
         const waiting = later + unlisted.prs + unlisted.issues;
@@ -46,8 +46,8 @@ export function RepoFilter({
             aria-label={label}
             title={label}
             className={cn(
-              "inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border px-2 transition-colors hover:bg-muted",
-              active === repo && "border-foreground bg-foreground text-background hover:bg-foreground",
+              "inline-flex h-7 max-w-full items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-muted",
+              active === repo && "bg-foreground text-background hover:bg-foreground",
               now + waiting === 0 && "text-muted-foreground",
             )}
           >
