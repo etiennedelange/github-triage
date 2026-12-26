@@ -216,7 +216,7 @@ function SectionRows({
 
 const Held = ({ filters, held }: { filters: Filters; held: number }) => (
   <p className="border-t px-4 py-4 text-[13px] text-muted-foreground sm:pl-17.5">
-    {held} more {held === 1 ? "item" : "items"} can wait: assigned issues, lower alerts, incoming pull requests and drafts.{" "}
+    {held} more {held === 1 ? "item" : "items"} can wait: assigned issues, lower alerts, and pull requests with nothing for you to do yet.{" "}
     <AppLink href={filterHref({ ...filters, all: true })} className="font-medium text-blue underline-offset-4 hover:underline">
       Show everything
     </AppLink>
