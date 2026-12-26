@@ -78,6 +78,33 @@
     outline-offset: 2px;
   }
 }
+
+/* Slim scrollbars in the theme's colours, with no track or arrows; stronger under the pointer. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--line-strong) content-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--fg-subtle);
+}
+/* Firefox. Not set elsewhere: there these would switch the rules above off and bring the arrows back. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
 /* ───────────── Refresh effects (see components/triage/refresh-fx.tsx) ─────────────
    Driven by [data-fx] + [data-phase] on the RefreshFx wrapper. Landings only play on
    panels whose content changed ([data-fx-changed]). Per-target stagger comes from --fx-d

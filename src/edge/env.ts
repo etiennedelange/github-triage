@@ -12,6 +12,8 @@ export type EdgeEnv = Omit<CloudflareEnv, "HUB"> & {
   TRIAGE_OWNERS?: string;
   TRIAGE_MAX_REPOS?: string;
   GITHUB_API_URL?: string;
+  /** "1" answers every GitHub call with made-up data, and needs no sign-in or secrets: previews and `pnpm demo`. */
+  MOCK_GITHUB?: string;
   /** Local development only, when no GitHub App is configured (`.dev.vars`). */
   GITHUB_TOKEN?: string;
 };
@@ -20,6 +22,9 @@ export type EdgeEnv = Omit<CloudflareEnv, "HUB"> & {
 export function hubFor(env: Pick<EdgeEnv, "HUB">, login: string) {
   return env.HUB.get(env.HUB.idFromName(`${HUB_PREFIX}${login.toLowerCase()}`));
 }
+
+/** Wins over any credentials that are also set, so a mocked deployment never reaches GitHub. */
+export const isMocked = (env: Pick<EdgeEnv, "MOCK_GITHUB">) => env.MOCK_GITHUB === "1";
 
 export const HUB_PREFIX = "login:";
 /** The one Hub a deployment had before Hubs were per login. See Hub.adoptLegacy. */
