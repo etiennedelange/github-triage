@@ -254,12 +254,15 @@ export function ActionButton({
   action,
   item,
   filled,
+  quiet,
   size = "xs",
   className,
 }: {
   action: ItemAction;
   item: WorkItem;
   filled?: boolean;
+  /** Words only, until you point at it. */
+  quiet?: boolean;
   size?: ComponentProps<typeof Button>["size"];
   className?: string;
 }) {
@@ -268,7 +271,7 @@ export function ActionButton({
   const props = {
     size,
     title: action.hint,
-    variant: filled ? ("default" as const) : ("outline" as const),
+    variant: filled ? ("default" as const) : quiet ? ("ghost" as const) : ("outline" as const),
     className: cn(action.tone === "danger" && "text-destructive hover:text-destructive", className),
   };
   // Names the item: a list of rows would otherwise hold many "Approve" buttons.
@@ -284,9 +287,7 @@ export function ActionButton({
     );
   return (
     <Button {...props} disabled={busy} onClick={action.run} aria-label={label}>
-      {(filled || busy || size !== "xs") && (
-        <Icon data-icon="inline-start" className={cn(busy && "animate-spin motion-reduce:animate-none")} />
-      )}
+      {(filled || busy) && <Icon data-icon="inline-start" className={cn(busy && "animate-spin motion-reduce:animate-none")} />}
       {action.label}
     </Button>
   );

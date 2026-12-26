@@ -45,10 +45,10 @@ export function Rail({
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
         <nav aria-labelledby="repos-title">
           <Heading id="repos-title">
-            Repositories <span className="font-normal">({repos.length})</span>
+            {repos.length} {repos.length === 1 ? "repo" : "repos"}
           </Heading>
           <Item href={filterHref({ ...filters, repo: undefined })} active={!filters.repo} count={facets.allRepos}>
-            All repositories
+            All repos
           </Item>
           {shown.map((repo) => {
             const state = health.get(repo);
@@ -83,7 +83,7 @@ export function Rail({
           )}
         </nav>
         <nav aria-labelledby="queues-title">
-          <Heading id="queues-title">Triage queues</Heading>
+          <Heading id="queues-title">Queues</Heading>
           {queues.map((q) => {
             const { label, tone } = QUEUES[q];
             const Icon = QUEUE_ICON[q];
@@ -97,7 +97,7 @@ export function Rail({
                 count={count}
                 unchecked={unchecked.has(q)}
                 tone={count ? tone : "slate"}
-                icon={<Icon aria-hidden className={cn("size-4", count ? "text-tone" : "text-muted-foreground")} />}
+                icon={<Icon aria-hidden className={cn("size-4 shrink-0", count ? "text-tone" : "text-muted-foreground")} />}
               >
                 {label}
               </Item>
@@ -115,7 +115,7 @@ export function Rail({
 }
 
 const Heading = ({ id, children }: { id: string; children: ReactNode }) => (
-  <h2 id={id} className="px-2.5 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+  <h2 id={id} className="px-2.5 pb-1.5 text-xs text-muted-foreground">
     {children}
   </h2>
 );
@@ -147,17 +147,16 @@ function Item({
       aria-current={active ? "true" : undefined}
       onClick={() => overlay.set(null)}
       className={cn(
-        "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-muted/60",
-        active &&
-          "bg-muted font-medium before:absolute before:inset-y-1.5 before:-left-2 before:w-[3px] before:rounded-r before:bg-blue hover:bg-muted",
+        "relative flex h-8 items-center gap-2 rounded-md px-2.5 text-sm hover:bg-muted/60",
+        active && "bg-muted font-semibold hover:bg-muted",
       )}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       <span
         className={cn(
-          "min-w-6 rounded-full px-1.5 text-center text-xs tabular-nums",
-          count ? "tone-tint font-medium text-tone" : "text-muted-foreground",
+          "min-w-4 text-right text-[13px] tabular-nums",
+          count ? (tone === "slate" ? "text-foreground" : "font-semibold text-tone") : "text-muted-foreground",
         )}
       >
         {unchecked && count === 0 ? (

@@ -81,7 +81,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
       {header}
       <div className="flex min-h-0 flex-1">
         {wide && (
-          <aside aria-label="Repos and queues" className="flex w-60 shrink-0 flex-col border-r bg-card/60">
+          <aside aria-label="Repos and queues" className="flex w-60 shrink-0 flex-col border-r bg-card">
             {rail}
           </aside>
         )}
@@ -89,7 +89,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
           {stream}
         </main>
         {wide && (
-          <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card/60 2xl:w-95">
+          <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card 2xl:w-95">
             {inspector}
           </aside>
         )}
@@ -416,7 +416,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 }
 
 const Notice = ({ title, children }: { title?: string; children: ReactNode }) => (
-  <div className="rounded-lg border bg-card px-4 py-2.5">
+  <div className="px-4 py-3 sm:pl-17.5">
     {title && <h2 className="mb-1 text-xs text-muted-foreground">{title}</h2>}
     {children}
   </div>

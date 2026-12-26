@@ -31,15 +31,13 @@ import { isStale, relativeAge, type AlertSource, type ChecksState, type PullRequ
 import { cn } from "@/lib/utils";
 import type { QueueId, Tone, WorkItem } from "@/lib/workbench";
 
+/** A state, in its tone and in words. No box: rows of outlined pills read as buttons. */
 export function Chip({ tone, title, children, className }: { tone: Tone; title?: string; children: ReactNode; className?: string }) {
   return (
     <span
       data-tone={tone}
       title={title}
-      className={cn(
-        "inline-flex h-5.5 shrink-0 items-center gap-1 rounded-full border tone-edge tone-tint px-2 text-[11px] font-medium whitespace-nowrap text-tone",
-        className,
-      )}
+      className={cn("inline-flex h-5.5 shrink-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-tone", className)}
     >
       {children}
     </span>
@@ -47,7 +45,7 @@ export function Chip({ tone, title, children, className }: { tone: Tone; title?:
 }
 
 const CI: Record<Exclude<ChecksState, "none">, { icon: LucideIcon; tone: Tone; word: string }> = {
-  passing: { icon: Check, tone: "emerald", word: "Passing" },
+  passing: { icon: Check, tone: "slate", word: "Passing" },
   failing: { icon: X, tone: "crimson", word: "Failing" },
   pending: { icon: CircleDashed, tone: "slate", word: "Pending" },
 };
@@ -58,14 +56,14 @@ export function CiChip({ state, className }: { state: ChecksState; className?: s
   const { icon: Icon, tone, word } = CI[state];
   return (
     <Chip tone={tone} className={className}>
-      <Icon aria-hidden className="size-3" />
+      {/* Passing is the normal case, so only its tick is green. */}
+      <Icon aria-hidden className={cn("size-3.5", state === "passing" && "text-emerald")} />
       CI: {word}
     </Chip>
   );
 }
 
-/** Where a pull request stands apart from its checks. No icon: the tone and the words agree. */
-/** `asked`: it's your review it needs. */
+/** Where a pull request stands apart from its checks. `asked`: it's your review it needs. */
 export function PrStateChip({ pr, mine, asked }: { pr: PullRequest; mine: boolean; asked?: boolean }) {
   const [tone, words]: [Tone, string] = pr.isDraft
     ? ["slate", "Draft"]
@@ -99,6 +97,9 @@ export const SOURCE: Record<AlertSource, { icon: LucideIcon; label: string }> = 
   "secret-scanning": { icon: KeyRound, label: "Secret scanning" },
 };
 
+/** Longer for bigger changes, on a log scale: 10 lines and 1,000 both have to fit. */
+const sizeWidth = (lines: number) => `${Math.min(64, Math.max(8, Math.round(Math.log2(lines + 1) * 6)))}px`;
+
 export function DiffStat({ pr, bar }: { pr: PullRequest; bar?: boolean }) {
   const total = pr.additions + pr.deletions;
   return (
@@ -107,7 +108,7 @@ export function DiffStat({ pr, bar }: { pr: PullRequest; bar?: boolean }) {
         <span className="text-emerald">+{pr.additions}</span> <span className="text-crimson">-{pr.deletions}</span>
       </span>
       {bar && total > 0 && (
-        <span aria-hidden className="flex h-[3px] w-14 gap-px overflow-hidden rounded-full">
+        <span aria-hidden className="flex h-[3px] gap-px" style={{ width: sizeWidth(total) }}>
           <span className="bg-emerald" style={{ flexGrow: pr.additions }} />
           <span className="bg-crimson" style={{ flexGrow: pr.deletions }} />
         </span>
@@ -165,7 +166,7 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   return (
     <kbd
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded border bg-muted px-1 font-mono text-[11px] text-muted-foreground",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground",
         className,
       )}
     >

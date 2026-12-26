@@ -1,24 +1,26 @@
 /* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
    Surfaces are neutral slate; a hue always means something (--tone, set by data-tone). */
 
-@import "@fontsource-variable/geist/wght.css";
-@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
 
 /* Metric-matched fallback: text barely moves when the web font swaps in. */
 @font-face {
-  font-family: "Geist Fallback";
+  font-family: "Plex Fallback";
   src: local("Arial"), local("Liberation Sans");
-  size-adjust: 104%;
-  ascent-override: 92%;
-  descent-override: 22%;
+  size-adjust: 102%;
+  ascent-override: 100.5%;
+  descent-override: 27%;
   line-gap-override: 0%;
 }
 
 :root {
-  --font-sans: "Geist Variable", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Variable", "Plex Fallback", ui-sans-serif, system-ui, sans-serif;
   /* Numbers, slugs, paths, branches, diffs, quotas and keys. */
-  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --radius: 8px;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 5px;
 }
 
 :root,

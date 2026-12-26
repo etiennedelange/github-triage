@@ -7,12 +7,12 @@ colors:
   tones-light: { crimson: "#b91c28", amber: "#855000", blue: "#0b5cc4", emerald: "#0d6b3a", violet: "#6438c4", slate: "#535e6e" }
   tones-dark: { crimson: "#ff7b75", amber: "#eaa94a", blue: "#6bb0ff", emerald: "#4ec583", violet: "#b99bff", slate: "#98a3b3" }
 typography:
-  sans: "Geist: everything you read"
-  mono: "Geist Mono: numbers, repo slugs, paths, branches, diffs, quotas, keys"
-  title: { size: "15px", weight: 600 }
-  row: { size: "14px", weight: 500 }
-  detail: { size: "12px", weight: 400 }
-radius: "8px"
+  sans: "IBM Plex Sans: everything you read"
+  mono: "IBM Plex Mono: numbers, repo slugs, paths, branches, diffs, quotas, keys"
+  title: { size: "20px", weight: 600 }
+  row: { size: "15px", weight: 500 }
+  detail: { size: "13px", weight: 400 }
+radius: "5px"
 ---
 
 # Design system: GitHub Triage
@@ -22,6 +22,15 @@ This app's own look. It doesn't follow the personal brand; `src/styles/theme.css
 ## North star
 
 An inbox you empty from the top. Three panes: where to look (rail), what needs you (stream), and the one thing you're on with its buttons (inspector). Dark is the default; light is a full second theme, not an inversion.
+
+## The look: one sheet with a diff gutter
+
+- **Colour is ink, not fill.** A queue's heading, its icon and the thin line beside each row carry its urgency. No filled blocks of colour: only the main action on an item is solid.
+- **Numbers sit in a gutter**, right-aligned like a diff's line numbers, so you can scan for one. Things without a number show their kind there instead.
+- **One sheet, no cards.** Rows run edge to edge under hairlines. The selected row is washed in blue as far as the inspector it's open in.
+- **States are words, not pills.** Boxes are for things you can press. The first action on a row has one; the others are words until you point at them.
+- **Space separates details**, not dots. Labels are in sentence case.
+- **IBM Plex**, Sans and Mono: one sober family drawn for technical work, so slugs and hashes sit naturally beside the text.
 
 ## Colour means urgency
 
@@ -40,7 +49,7 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 
 - **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
 - **Say what's left out.** "Action required" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
-- **Checks are their own chip.** "CI: Passing" sits beside the review or merge state, never inside it, and a chip's icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
+- **Checks are said on their own.** "CI: Passing" sits beside the review or merge state, never inside it, and its icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
 - **Colour is never alone.** Every tone comes with words or a labelled icon.
 - **One filled button per item**, the way forward. Everything else is outlined.
 - **An action has one definition** (`item-actions.tsx`), shared by the row, inspector, keyboard and palette. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.

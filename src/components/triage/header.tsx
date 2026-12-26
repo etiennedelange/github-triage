@@ -75,7 +75,7 @@ function Account() {
   const { data: session } = useSession();
   if (!result?.ok) return null;
   const { viewer } = result.data;
-  const pill = "inline-flex h-5 min-w-0 items-center gap-1 rounded-full border bg-background px-2 text-[11px] text-muted-foreground";
+  const pill = "inline-flex h-5 min-w-0 items-center gap-1 text-[13px] text-muted-foreground";
   const login = <span className="truncate">@{viewer.login}</span>;
   if (!session?.oauth) {
     return (

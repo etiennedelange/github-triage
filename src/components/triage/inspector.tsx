@@ -1,4 +1,15 @@
-import { AlarmClock, CircleCheck, CircleDashed, CircleX, ExternalLink, GitMerge, Star, UserPlus, Eye, type LucideIcon } from "lucide-react";
+import {
+  ChevronDown,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  ExternalLink,
+  GitMerge,
+  Star,
+  UserPlus,
+  Eye,
+  type LucideIcon,
+} from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 
@@ -51,9 +62,9 @@ function Title({ item }: { item: WorkItem }) {
   return (
     <header className="space-y-2.5">
       <div className="flex min-w-0 items-center gap-2 border-b pb-3 text-xs">
-        <p className="font-medium whitespace-nowrap">
-          Active inspector: {TYPE[item.kind]}
-          {number !== undefined && <span className="font-mono"> #{number}</span>}
+        <p className="whitespace-nowrap text-muted-foreground">
+          {TYPE[item.kind]}
+          {number !== undefined && <span className="font-mono text-foreground"> #{number}</span>}
         </p>
         <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={item.repo}>
           {item.repo}
@@ -69,7 +80,7 @@ function Title({ item }: { item: WorkItem }) {
           <ExternalLink aria-hidden className="size-3.5" />
         </a>
       </div>
-      <h2 className={cn("text-lg leading-snug font-semibold break-words", item.kind === "branch" && "font-mono text-base")}>
+      <h2 className={cn("text-xl leading-tight font-semibold break-words", item.kind === "branch" && "font-mono text-base")}>
         {item.title}
       </h2>
     </header>
@@ -92,9 +103,8 @@ function Detail({ item, settled }: { item: WorkItem; settled: boolean }) {
 }
 
 const Byline = ({ children }: { children: ReactNode }) => (
-  <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">{children}</p>
+  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">{children}</p>
 );
-const Dot = () => <span aria-hidden>·</span>;
 
 /** What a request for more about an item came to. */
 function detailOf<T>(q: { data?: Result<T>; error: Error | null }): { data?: T; failure?: Failure } {
@@ -122,34 +132,31 @@ function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
       <div className="space-y-2.5">
         <Byline>
           <span className="text-foreground">{pr.author}</span>
-          <Dot />
           <Age iso={pr.updatedAt} stale />
-          <Dot />
           <DiffStat pr={pr} />
           {data && (
             <>
-              <Dot />
               {data.files} {data.files === 1 ? "file" : "files"}
             </>
           )}
           {pr.comments > 0 && (
             <>
-              <Dot />
               <Comments item={pr} />
             </>
           )}
         </Byline>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-x-3">
           <PrStateChip pr={pr} mine={mine} asked={item.home === "review"} />
           <CiChip state={pr.checks} />
           {pr.claude && <ClaudeStatusPill status={pr.claude} />}
         </div>
         {data && (
           <p className="truncate font-mono text-[11px] text-muted-foreground" title={`${data.head} into ${data.base}`}>
-            {data.head} → {data.base}
+            {data.head} into {data.base}
           </p>
         )}
       </div>
+      <Controls item={item} detail={data} />
       {failure ? (
         <Missing failure={failure} what="the diff and checks" />
       ) : data ? (
@@ -164,7 +171,6 @@ function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
           <Skeleton className="h-36" />
         </div>
       )}
-      <Controls item={item} detail={data} />
     </>
   );
 }
@@ -273,19 +279,17 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
     <>
       <Byline>
         <span className="text-foreground">{issue.author}</span>
-        <Dot />
         <Age iso={issue.updatedAt} />
         {issue.comments > 0 && (
           <>
-            <Dot />
             <Comments item={issue} />
           </>
         )}
       </Byline>
       {issue.labels.length > 0 && (
-        <ul aria-label="Labels" className="flex flex-wrap gap-1.5">
+        <ul aria-label="Labels" className="flex flex-wrap gap-x-3 gap-y-1">
           {issue.labels.map((l) => (
-            <li key={l.name} className="inline-flex h-5.5 items-center gap-1.5 rounded-full border px-2 text-[11px]">
+            <li key={l.name} className="inline-flex h-5.5 items-center gap-1.5 text-[13px]">
               <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
               {l.name}
             </li>
@@ -293,6 +297,7 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
         </ul>
       )}
       {issue.assignees.length > 0 && <Facts facts={{ "Assigned to": issue.assignees.join(", ") }} />}
+      <Controls item={item} />
       {failure ? (
         <Missing failure={failure} what="the description" />
       ) : data ? (
@@ -300,7 +305,6 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
       ) : (
         <Lines label="Loading the description" />
       )}
-      <Controls item={item} />
     </>
   );
 }
@@ -337,7 +341,7 @@ function AlertBody({ item, settled }: { item: ItemOf<"alert">; settled: boolean 
   const { jump } = useWorkbench();
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3">
         <SeverityChip severity={alert.severity} />
         <Chip tone="slate">{SOURCE[alert.source].label}</Chip>
       </div>
@@ -356,8 +360,8 @@ function AlertBody({ item, settled }: { item: ItemOf<"alert">; settled: boolean 
         }}
       />
       {failure ? <Missing failure={failure} what="the alert's details" /> : !data && <Lines label="Loading the alert's details" />}
-      <section data-tone={item.tone} className="space-y-1.5 rounded-md border tone-edge tone-tint p-3 text-[13px]">
-        <h3 className="font-medium">What to do</h3>
+      <section className="space-y-1 text-[15px] leading-snug">
+        <h3 className="sr-only">What to do</h3>
         <p>{guidance(alert, data?.fixedIn, !!data)}</p>
         {fix && (
           <button
@@ -369,8 +373,8 @@ function AlertBody({ item, settled }: { item: ItemOf<"alert">; settled: boolean 
           </button>
         )}
       </section>
-      {data?.description && <Body text={data.description} />}
       <Controls item={item} />
+      {data?.description && <Body text={data.description} />}
     </>
   );
 }
@@ -443,17 +447,17 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
   const first = actions.find((a) => a.tone === "positive") ?? actions.find((a) => a.tone !== "danger");
   const rest = actions.filter((a) => a !== first);
   return (
-    <section aria-labelledby="controls-title" className="space-y-2 border-t pt-4">
-      <h3 id="controls-title" className="text-[13px] font-medium">
-        Fast triage controls
-      </h3>
-      {first && <ActionButton action={first} item={item} filled size="default" className="w-full" />}
+    <section
+      aria-label="Actions"
+      className={cn("grid grid-cols-2 gap-1.5 border-b pb-4", first ? "*:last:even:col-span-2" : "*:last:odd:col-span-2")}
+    >
+      {first && <ActionButton action={first} item={item} filled size="default" className="col-span-2" />}
       {rest.map((a) => (
-        <ActionButton key={a.id} action={a} item={item} size="sm" className="w-full" />
+        <ActionButton key={a.id} action={a} item={item} size="sm" />
       ))}
       {item.kind === "issue" && <ClaudeAction issue={item.issue} wide />}
       {item.mark ? (
-        <Button variant="outline" size="sm" className="w-full" onClick={() => unmark(item.id)}>
+        <Button variant="outline" size="sm" onClick={() => unmark(item.id)}>
           Bring back
         </Button>
       ) : (
@@ -476,9 +480,9 @@ function Snooze({ item }: { item: WorkItem }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button variant="outline" size="sm" className="w-full">
-          <AlarmClock data-icon="inline-start" />
-          Snooze / remind
+        <Button variant="outline" size="sm">
+          Snooze
+          <ChevronDown data-icon="inline-end" className="opacity-60" />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
