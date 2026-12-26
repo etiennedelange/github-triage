@@ -1,4 +1,4 @@
-// URL state without a router: the app is one screen whose only state is `?repo=`.
+// URL state without a router: the app is one screen whose only state is `?repo=` and `?view=`.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes } from "react";
 
@@ -26,6 +26,26 @@ export function useRepoFilter(): string | undefined {
     () => null,
   );
   return raw && /^[\w.-]+\/[\w.-]+$/.test(raw) ? raw : undefined;
+}
+
+/** `todo`: what to do next, in order. `repos`: the same items laid out by repo. */
+export type View = "todo" | "repos";
+
+export function useView(): View {
+  return useSyncExternalStore(
+    subscribe,
+    () => (new URLSearchParams(location.search).get("view") === "repos" ? "repos" : "todo"),
+    () => "todo",
+  );
+}
+
+/** A link to the board; `todo` and no repo are the defaults, so they stay out of the URL. */
+export function boardHref({ view = "todo", repo }: { view?: View; repo?: string } = {}): string {
+  const params = new URLSearchParams();
+  if (view !== "todo") params.set("view", view);
+  if (repo) params.set("repo", repo);
+  const query = params.toString();
+  return query ? `/?${query}` : "/";
 }
 
 /** An in-app link: a real `<a href>` (so middle-click and copy-link work) that navigates without a reload. */

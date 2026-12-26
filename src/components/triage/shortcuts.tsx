@@ -2,7 +2,7 @@ import { Keyboard, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
-import { navigate } from "@/client/url";
+import { boardHref, navigate } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -59,11 +59,11 @@ function focusRow(delta: 1 | -1) {
   rows[next].scrollIntoView({ block: "nearest" });
 }
 
-/** The nth panel's first row, or the panel itself when it's empty. */
+/** The nth group's or list's first row, the heading of a list that's closed, or the section itself. */
 function focusPanel(n: number) {
   const panel = panels()[n];
   if (!panel) return;
-  const target = panel.querySelector<HTMLElement>("[data-row-link]") ?? panel;
+  const target = panel.querySelector<HTMLElement>("[data-row-link]") ?? panel.querySelector<HTMLElement>("button") ?? panel;
   if (target === panel) panel.tabIndex = -1;
   target.focus({ preventScroll: true });
   panel.scrollIntoView({ block: "start" });
@@ -71,7 +71,7 @@ function focusPanel(n: number) {
 
 function focusRepoFilter() {
   const nav = document.querySelector<HTMLElement>('nav[aria-label="Filter by repository"]');
-  nav?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  (nav?.querySelector<HTMLElement>('[aria-current="true"]') ?? nav?.querySelector<HTMLElement>("a"))?.focus();
 }
 
 const typing = (el: EventTarget | null) =>
@@ -105,14 +105,23 @@ export function Shortcuts() {
       const actions: Record<string, () => void> = {
         j: () => focusRow(1),
         k: () => focusRow(-1),
-        o: () => (document.activeElement as HTMLElement | null)?.closest("li")?.querySelector<HTMLElement>("[data-row-link]")?.click(),
+        o: () => {
+          const at = document.activeElement as HTMLElement | null;
+          (at?.matches("[data-row-link]") ? at : at?.closest("li")?.querySelector<HTMLElement>("[data-row-link]"))?.click();
+        },
+        v: () => {
+          const params = new URLSearchParams(location.search);
+          navigate(boardHref({ view: params.get("view") === "repos" ? "todo" : "repos", repo: params.get("repo") ?? undefined }));
+        },
         r: () => !pending && refresh(),
         "/": focusRepoFilter,
         d: toggleTheme,
         "?": () => dialog.current?.showModal(),
-        escape: () => new URLSearchParams(location.search).has("repo") && navigate("/"),
+        escape: () =>
+          new URLSearchParams(location.search).has("repo") &&
+          navigate(boardHref({ view: new URLSearchParams(location.search).get("view") === "repos" ? "repos" : "todo" })),
       };
-      const action = /^[1-8]$/.test(key) ? () => focusPanel(Number(key) - 1) : actions[key];
+      const action = /^[1-9]$/.test(key) ? () => focusPanel(Number(key) - 1) : actions[key];
       if (!action) return;
       e.preventDefault();
       action();
@@ -135,7 +144,8 @@ const KEYS: [keys: string[], what: string][] = [
   [["j"], "Next row"],
   [["k"], "Previous row"],
   [["o"], "Open the focused row on GitHub"],
-  [["1", "–", "8"], "Jump to a panel"],
+  [["v"], "Switch between To do and By repo"],
+  [["1", "–", "9"], "Jump to a group or list in To do"],
   [["/"], "Filter by repository"],
   [["Esc"], "Clear the repository filter"],
   [["r"], "Refresh from GitHub"],
@@ -145,7 +155,7 @@ const KEYS: [keys: string[], what: string][] = [
 
 const LEGEND: [tone: Tone, label: string, meaning: string][] = [
   ["danger", "Red", "Failing checks, critical alerts"],
-  ["orange", "Orange", "Someone is waiting on you: review requests, changes requested, conflicts, high alerts, 14+ days stale"],
+  ["orange", "Orange", "Next in line: changes requested, conflicts, high alerts, 14+ days stale"],
   ["warning", "Amber", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
   ["success", "Green", "Clear to go: checks passing, approved, ready to merge"],
   ["muted", "Grey", "For information: low alerts, drafts, awaiting review"],
