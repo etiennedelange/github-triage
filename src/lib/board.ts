@@ -17,8 +17,22 @@ export type BoardInput = {
 
 type TaskTone = "danger" | "orange" | "success" | "muted";
 
+/** What needs you, counted by why, in the order you'd do it. `label`: for one, for more. */
+export const STATS = {
+  critical: { label: ["critical alert", "critical alerts"], tone: "danger" },
+  high: { label: ["high alert", "high alerts"], tone: "orange" },
+  checks: { label: ["with failing checks", "with failing checks"], tone: "danger" },
+  conflicts: { label: ["with conflicts", "with conflicts"], tone: "orange" },
+  changes: { label: ["with changes requested", "with changes requested"], tone: "orange" },
+  review: { label: ["to review", "to review"], tone: "orange" },
+  merge: { label: ["ready to merge", "ready to merge"], tone: "success" },
+  work: { label: ["assigned to you", "assigned to you"], tone: "muted" },
+} as const satisfies Record<string, { label: [string, string]; tone: TaskTone }>;
+export type Stat = keyof typeof STATS;
+export const isStat = (s: string | null): s is Stat => s !== null && Object.hasOwn(STATS, s);
+
 /** One thing to do. `reason` says in words why it's in its group. */
-export type Task = { url: string; title: string; repo: string; reason: string; tone: TaskTone } & (
+export type Task = { url: string; title: string; repo: string; stat: Stat; reason: string; tone: TaskTone } & (
   | { kind: "pr"; item: PullRequest }
   | { kind: "issue"; item: Issue }
   | { kind: "alert"; item: SecurityAlert }
@@ -52,11 +66,12 @@ export const laterItems = ({ later }: Board): LaterItem[] => [
   ...later.drafts.map((pr) => ({ ...pr, mine: true })),
 ];
 
-const prTask = (item: PullRequest, reason: string, tone: TaskTone): Task => ({
+const prTask = (item: PullRequest, stat: Stat, reason: string, tone: TaskTone): Task => ({
   kind: "pr",
   url: item.url,
   title: item.title,
   repo: item.repo,
+  stat,
   reason,
   tone,
   item,
@@ -71,6 +86,7 @@ function alertTask(item: SecurityAlert): Task {
     url: item.url,
     title: item.title,
     repo: item.repo,
+    stat: item.severity === "critical" ? "critical" : "high",
     reason: item.source === "secret-scanning" ? `${severity}, leaked secret` : severity,
     tone: item.severity === "critical" ? "danger" : "orange",
     item,
@@ -80,11 +96,11 @@ function alertTask(item: SecurityAlert): Task {
 function fixTask(pr: PullRequest): Task[] {
   switch (prNextStep(pr)) {
     case "fix-checks":
-      return [prTask(pr, "Checks are failing", "danger")];
+      return [prTask(pr, "checks", "Checks are failing", "danger")];
     case "resolve-conflicts":
-      return [prTask(pr, "Has merge conflicts", "orange")];
+      return [prTask(pr, "conflicts", "Has merge conflicts", "orange")];
     case "address-review":
-      return [prTask(pr, "Changes requested", "orange")];
+      return [prTask(pr, "changes", "Changes requested", "orange")];
     default:
       return [];
   }
@@ -99,16 +115,17 @@ export function buildBoard(input: BoardInput): Board {
     now: {
       secure: alerts.filter(isUrgent).map(alertTask),
       fix: mine.flatMap(fixTask),
-      review: input.review.map((pr) => prTask(pr, `From ${pr.author}`, "muted")),
+      review: input.review.map((pr) => prTask(pr, "review", `From ${pr.author}`, "muted")),
       // Someone else's PR on your repo is yours to merge too, once it's approved.
       merge: [...mine, ...input.incoming]
         .filter(mergeable)
-        .map((pr) => prTask(pr, pr.checks === "passing" ? "Approved, checks pass" : "Approved, no checks", "success")),
+        .map((pr) => prTask(pr, "merge", pr.checks === "passing" ? "Approved, checks pass" : "Approved, no checks", "success")),
       work: input.assigned.map((item) => ({
         kind: "issue",
         url: item.url,
         title: item.title,
         repo: item.repo,
+        stat: "work",
         reason: `From ${item.author}`,
         tone: "muted",
         item,
@@ -147,6 +164,21 @@ export function filterBoard({ now, later }: Board, repo: string | undefined): Bo
   };
 }
 
+/** Only what needs you for this reason. */
+export function onlyStat({ now }: Board, stat: Stat): Board {
+  const pick = (tasks: Task[]) => tasks.filter((t) => t.stat === stat);
+  return {
+    now: { secure: pick(now.secure), fix: pick(now.fix), review: pick(now.review), merge: pick(now.merge), work: pick(now.work) },
+    later: { untriaged: [], incoming: [], alerts: [], waiting: [], drafts: [], branches: [] },
+  };
+}
+
+export function statCounts(board: Board): Map<Stat, number> {
+  const counts = new Map<Stat, number>();
+  for (const t of allTasks(board)) counts.set(t.stat, (counts.get(t.stat) ?? 0) + 1);
+  return counts;
+}
+
 /** Everything to do, in order. */
 export const allTasks = (board: Board): Task[] => ACTIONS.flatMap((a) => board.now[a]);
 
@@ -168,4 +200,20 @@ export function repoLoads(board: Board, repos: RepoOpen[] = []): RepoLoad[] {
   for (const t of allTasks(board)) add(t.repo, "now");
   for (const list of Object.values(board.later)) for (const i of list) add(i.repo, "later");
   return [...loads.values()].sort((a, b) => b.now - a.now || waiting(b) - waiting(a) || a.repo.localeCompare(b.repo));
+}
+
+export type RepoHealth = { state: "bad" | "warn" | "good" | "unknown"; words: string };
+
+/**
+ * How a repo is doing, worst first: its default branch's checks, its alerts, and your PRs on it.
+ * Good only if its alerts were checked; otherwise it's unknown, never a false all-clear.
+ */
+export function repoHealth({ repo, branch }: RepoLoad, board: Board, alertsChecked: boolean): RepoHealth {
+  const counts = statCounts(filterBoard(board, repo));
+  const found = (stats: Stat[]) =>
+    stats.filter((s) => counts.has(s)).map((s) => `${counts.get(s)} ${STATS[s].label[counts.get(s) === 1 ? 0 : 1]}`);
+  const bad = [...(branch?.checks === "failing" ? [`${branch.name} is failing`] : []), ...found(["critical", "checks"])];
+  const warn = found(["high", "conflicts", "changes"]);
+  if (bad.length + warn.length) return { state: bad.length ? "bad" : "warn", words: [...bad, ...warn].join(", ") };
+  return alertsChecked ? { state: "good", words: "No problems found" } : { state: "unknown", words: "Alerts not checked" };
 }

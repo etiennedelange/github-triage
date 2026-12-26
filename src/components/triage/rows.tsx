@@ -49,7 +49,7 @@ export const TONE = {
 export type Tone = keyof typeof TONE;
 
 /** The same colours for words that stand on their own. */
-const TEXT: Record<Tone, string> = {
+export const TEXT: Record<Tone, string> = {
   danger: "text-destructive",
   orange: "text-orange-text",
   warning: "text-warning-text",
@@ -131,7 +131,7 @@ function Row({
           // Wraps into its own hidden second line, so a detail shows whole or not at all.
           <div className="hidden h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2.5 overflow-hidden text-xs leading-6 text-muted-foreground sm:flex">
             {/* Nothing wraps off the front of a line, so without this the first detail could be cut in half. */}
-            <span aria-hidden className="-mr-2.5 w-0" />
+            <span aria-hidden className="-mr-2.5 h-6 w-0" />
             {meta}
           </div>
         )}

@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 import type { Snapshot } from "@/lib/snapshot";
-import { issueNode, pullRequestNode, type InboxSection } from "@/lib/triage";
+import { checkState, issueNode, pullRequestNode, type ChecksState, type InboxSection } from "@/lib/triage";
 
 import { ITEM_FRAGMENTS } from "./fragments";
 import { graphql, rest, type GitHubAuth } from "./http";
@@ -41,10 +41,21 @@ export type Inbox = z.output<typeof inboxResponse> &
   };
 
 const count = z.object({ totalCount: z.number() });
-const repoCounts = z.object({ nameWithOwner: z.string(), pullRequests: count, issues: count });
+const repoCounts = z.object({
+  nameWithOwner: z.string(),
+  pullRequests: count,
+  issues: count,
+  defaultBranchRef: z
+    .object({ name: z.string(), target: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish() })
+    .nullish(),
+});
 
-/** A repo of yours, and how many of its open PRs and issues are in none of the lists. */
-export type RepoOpen = { repo: string; unlisted: { prs: number; issues: number } };
+/** A repo of yours: how its default branch's checks stand, and how many of its open PRs and issues are in none of the lists. */
+export type RepoOpen = {
+  repo: string;
+  branch?: { name: string; checks: ChecksState };
+  unlisted: { prs: number; issues: number };
+};
 
 /**
  * The lists stop at 50 (25 for Dependabot) and leave out issues assigned to others. Counted
@@ -54,6 +65,9 @@ export function unlistedByRepo(repos: z.output<typeof repoCounts>[], prs: Listed
   const listed = (items: Listed[], repo: string) => new Set(items.filter((i) => i.repo === repo).map((i) => i.url)).size;
   return repos.map((r) => ({
     repo: r.nameWithOwner,
+    branch: r.defaultBranchRef
+      ? { name: r.defaultBranchRef.name, checks: checkState(r.defaultBranchRef.target?.statusCheckRollup?.state) }
+      : undefined,
     unlisted: {
       prs: Math.max(0, r.pullRequests.totalCount - listed(prs, r.nameWithOwner)),
       issues: Math.max(0, r.issues.totalCount - listed(issues, r.nameWithOwner)),
@@ -92,7 +106,9 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     // Last: a Durable Object opens six connections at once, and this small one can wait for a free one.
     fetchOwnRepos(auth, {
       name: "Inbox_repos",
-      fields: "pullRequests(states: OPEN) { totalCount } issues(states: OPEN) { totalCount }",
+      fields: `pullRequests(states: OPEN) { totalCount } issues(states: OPEN) { totalCount }
+        defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }`,
+      partial: true, // checks can be off limits on a repo without the App
       node: repoCounts,
       owners,
       max: 100,

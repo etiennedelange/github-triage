@@ -1,6 +1,8 @@
-// URL state without a router: the app is one screen whose only state is `?repo=` and `?view=`.
+// URL state without a router: the app is one screen whose only state is `?repo=`, `?view=` and `?show=`.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes } from "react";
+
+import { isStat, type Stat } from "@/lib/board";
 
 const listeners = new Set<() => void>();
 
@@ -39,11 +41,22 @@ export function useView(): View {
   );
 }
 
+/** `?show=`: only what needs you for one reason. */
+export function useShow(): Stat | undefined {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => new URLSearchParams(location.search).get("show"),
+    () => null,
+  );
+  return isStat(raw) ? raw : undefined;
+}
+
 /** A link to the board; `todo` and no repo are the defaults, so they stay out of the URL. */
-export function boardHref({ view = "todo", repo }: { view?: View; repo?: string } = {}): string {
+export function boardHref({ view = "todo", repo, show }: { view?: View; repo?: string; show?: Stat } = {}): string {
   const params = new URLSearchParams();
   if (view !== "todo") params.set("view", view);
   if (repo) params.set("repo", repo);
+  if (show) params.set("show", show);
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }

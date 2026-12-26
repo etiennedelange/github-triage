@@ -1,6 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
+import { CommandButton } from "@/components/triage/command-bar";
 import { Account, ApiBudgets, Dashboard, ViewTabs } from "@/components/triage/dashboard";
 import { LiveAnnouncer, LiveStatus, NewVersion } from "@/components/triage/live";
 import { NotificationsToggle } from "@/components/triage/notifications";
@@ -25,6 +26,7 @@ export function App() {
           {/* Phones: a line of its own, under the name and the controls. */}
           <ViewTabs className="order-last w-full md:order-none md:ml-4 md:w-auto" />
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <CommandButton />
             <NewVersion />
             <LiveStatus />
             <RefreshButton />

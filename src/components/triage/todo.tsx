@@ -22,6 +22,7 @@ export function Todo({
   load,
   more,
   notice,
+  onlyNow,
   security,
   branches,
   repo,
@@ -34,6 +35,8 @@ export function Todo({
   more: More;
   /** Why the alerts may not be complete; shown with them. */
   notice: ReactNode;
+  /** Narrowed to one reason: leave out what can wait. */
+  onlyNow: boolean;
   security: Loaded<SecurityReport>;
   branches: Loaded<BranchReport>;
   repo?: string;
@@ -63,7 +66,7 @@ export function Todo({
       ),
     };
   });
-  const later = laterSections({ later: board.later, more, security, branches, activity, repo, oauth, news });
+  const later = onlyNow ? [] : laterSections({ later: board.later, more, security, branches, activity, repo, oauth, news });
   const sections = [...now, ...later];
 
   // Where the second column starts. It moves only when that evens things out by more than a row or two.
@@ -83,12 +86,14 @@ export function Todo({
         {column(sections.slice(0, next))}
         {column(sections.slice(next))}
       </div>
-      <div className="space-y-1 text-sm text-muted-foreground">
-        <MoreOnGitHub more={more.review} what="review requests" />
-        <MoreOnGitHub more={more.mine} what="your pull requests" />
-        <MoreOnGitHub more={more.assigned} what="issues assigned to you" />
-        {load && <Unlisted repo={load.repo} unlisted={load.unlisted} />}
-      </div>
+      {!onlyNow && (
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <MoreOnGitHub more={more.review} what="review requests" />
+          <MoreOnGitHub more={more.mine} what="your pull requests" />
+          <MoreOnGitHub more={more.assigned} what="issues assigned to you" />
+          {load && <Unlisted repo={load.repo} unlisted={load.unlisted} />}
+        </div>
+      )}
     </>
   );
 }

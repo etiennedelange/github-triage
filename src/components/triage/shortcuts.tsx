@@ -6,12 +6,13 @@ import { boardHref, navigate } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { openCommandBar } from "./command-bar";
 import { useRefreshFx } from "./refresh-fx";
 import { TONE, type Tone } from "./rows";
 
 /*
- * Keyboard shortcuts. Single keys, so they can be switched off (WCAG 2.1.4); Cmd/Ctrl+Shift+D
- * for the theme always works. None fire while you're typing or inside a popover or dialog.
+ * Keyboard shortcuts. Single keys, so they can be switched off (WCAG 2.1.4); Cmd/Ctrl+K for
+ * search and Cmd/Ctrl+Shift+D for the theme always work. None fire while you're typing or inside a popover or dialog.
  */
 
 // ---------- On/off (per-viewer convenience, so localStorage) ----------
@@ -69,11 +70,6 @@ function focusPanel(n: number) {
   panel.scrollIntoView({ block: "start" });
 }
 
-function focusRepoFilter() {
-  const nav = document.querySelector<HTMLElement>('nav[aria-label="Filter by repository"]');
-  (nav?.querySelector<HTMLElement>('[aria-current="true"]') ?? nav?.querySelector<HTMLElement>("a"))?.focus();
-}
-
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
   (el.tagName === "INPUT" ||
@@ -95,10 +91,14 @@ export function Shortcuts() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || typing(e.target)) return;
       const key = e.key.toLowerCase();
-      // The one shortcut with a modifier: always on.
+      // The ones with a modifier are always on.
       if (key === "d" && (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
         e.preventDefault();
         return toggleTheme();
+      }
+      if (key === "k" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        return openCommandBar();
       }
       if (!enabled || e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -114,11 +114,11 @@ export function Shortcuts() {
           navigate(boardHref({ view: params.get("view") === "repos" ? "todo" : "repos", repo: params.get("repo") ?? undefined }));
         },
         r: () => !pending && refresh(),
-        "/": focusRepoFilter,
+        "/": openCommandBar,
         d: toggleTheme,
         "?": () => dialog.current?.showModal(),
         escape: () =>
-          new URLSearchParams(location.search).has("repo") &&
+          /[?&](repo|show)=/.test(location.search) &&
           navigate(boardHref({ view: new URLSearchParams(location.search).get("view") === "repos" ? "repos" : "todo" })),
       };
       const action = /^[1-9]$/.test(key) ? () => focusPanel(Number(key) - 1) : actions[key];
@@ -146,8 +146,8 @@ const KEYS: [keys: string[], what: string][] = [
   [["o"], "Open the focused row on GitHub"],
   [["v"], "Switch between To do and By repo"],
   [["1", "–", "9"], "Jump to a group, list or repo"],
-  [["/"], "Filter by repository"],
-  [["Esc"], "Clear the repository filter"],
+  [["/"], "Search, or jump to a repository"],
+  [["Esc"], "Show everything again"],
   [["r"], "Refresh from GitHub"],
   [["d"], "Dark / light theme"],
   [["?"], "This help"],
@@ -212,7 +212,8 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
           <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             Either way, <Kbd>⌘/Ctrl</Kbd>
             <Kbd>⇧</Kbd>
-            <Kbd>D</Kbd> switches the theme.
+            <Kbd>D</Kbd> switches the theme and <Kbd>⌘/Ctrl</Kbd>
+            <Kbd>K</Kbd> opens search.
           </p>
         </section>
 

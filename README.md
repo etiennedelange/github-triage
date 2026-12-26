@@ -34,9 +34,9 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Branches to clean up**         | Branches on your repos whose PR was merged or closed, or that have no PR and no commits for 14+ days |
 | **Stars and followers**          | New stars and watchers on repos you own, and your newest followers                                   |
 
-The repo line on top has all your repos (up to 100, without forks and archived ones), busiest first: how many items need you, then how many can wait, counting open ones the lists don't hold, such as Dependabot's older PRs. **By repo** (`?view=repos`) shows the same items as a block per repo, and names the repos with nothing open.
+The counts on top say why things need you; click one to see only those (`?show=`). The repo line on top has all your repos (up to 100, without forks and archived ones), busiest first: how many items need you, then how many can wait, counting open ones the lists don't hold, such as Dependabot's older PRs. **By repo** (`?view=repos`) shows the same items as a block per repo, and names the repos with nothing open. The dot says how a repo is doing, in words when you hover and in By repo: red for a failing default branch, critical alerts or failing checks on your PRs, orange for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, hollow when they weren't.
 
-Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). The age of items untouched for 14+ days turns orange. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group, list or repo, `/` for the repo filter, `r` to refresh) and what each colour means.
+Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). The age of items untouched for 14+ days turns orange. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group, list or repo, `/` or Cmd/Ctrl+K to search repos, pull requests, issues, alerts and branches, `r` to refresh) and what each colour means.
 
 The app only reads from GitHub, with one exception: **Fix with Claude** posts the comment you write (below).
 

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 
 import { AppLink, boardHref } from "@/client/url";
-import { allTasks, filterBoard, isQuiet, laterItems, type Board, type RepoLoad } from "@/lib/board";
+import { allTasks, filterBoard, isQuiet, laterItems, type Board, type RepoHealth, type RepoLoad } from "@/lib/board";
 
+import { HealthDot } from "./overview";
 import { LaterRow, TaskRow } from "./rows";
 import { Unlisted, type RowNews } from "./shared";
 
@@ -10,9 +11,21 @@ import { Unlisted, type RowNews } from "./shared";
 const PER_REPO = 6;
 
 /** The same items as To do, a block per repo, packed into columns: busiest repo first. */
-export function RepoMap({ board, loads, notice, news }: { board: Board; loads: RepoLoad[]; notice: ReactNode; news: RowNews }) {
+export function RepoMap({
+  board,
+  loads,
+  health,
+  notice,
+  news,
+}: {
+  board: Board;
+  loads: RepoLoad[];
+  health: Map<string, RepoHealth>;
+  notice: ReactNode;
+  news: RowNews;
+}) {
   // Repos with nothing open share a line instead, unless you picked one.
-  const quiet = loads.length > 1 ? loads.filter(isQuiet) : [];
+  const quiet = loads.length > 1 ? loads.filter((l) => isQuiet(l) && health.get(l.repo)?.state !== "bad") : [];
   const busy = loads.filter((l) => !quiet.includes(l));
   return (
     <>
@@ -20,7 +33,7 @@ export function RepoMap({ board, loads, notice, news }: { board: Board; loads: R
       {busy.length === 0 && <p className="text-muted-foreground">No open items on your repos.</p>}
       <div className="gap-x-10 lg:columns-2 2xl:columns-3">
         {busy.map((load) => (
-          <RepoBlock key={load.repo} load={load} board={filterBoard(board, load.repo)} news={news} />
+          <RepoBlock key={load.repo} load={load} health={health.get(load.repo)} board={filterBoard(board, load.repo)} news={news} />
         ))}
       </div>
       {quiet.length > 0 && (
@@ -32,7 +45,15 @@ export function RepoMap({ board, loads, notice, news }: { board: Board; loads: R
             Nothing open
           </h2>
           {quiet.map(({ repo }) => (
-            <a key={repo} href={`https://github.com/${repo}`} target="_blank" rel="noreferrer" className="py-1 hover:underline">
+            <a
+              key={repo}
+              href={`https://github.com/${repo}`}
+              target="_blank"
+              rel="noreferrer"
+              title={health.get(repo)?.words}
+              className="inline-flex items-center gap-1.5 py-1 hover:underline"
+            >
+              {health.get(repo) && <HealthDot health={health.get(repo)!} />}
               {repo.split("/")[1]}
             </a>
           ))}
@@ -42,7 +63,17 @@ export function RepoMap({ board, loads, notice, news }: { board: Board; loads: R
   );
 }
 
-function RepoBlock({ load: { repo, now, unlisted }, board, news }: { load: RepoLoad; board: Board; news: RowNews }) {
+function RepoBlock({
+  load: { repo, now, unlisted },
+  health,
+  board,
+  news,
+}: {
+  load: RepoLoad;
+  health?: RepoHealth;
+  board: Board;
+  news: RowNews;
+}) {
   const [owner, name] = repo.split("/");
   const tasks = allTasks(board);
   const later = laterItems(board);
@@ -54,6 +85,7 @@ function RepoBlock({ load: { repo, now, unlisted }, board, news }: { load: RepoL
   return (
     <section id={`repo-${owner}-${name}`} data-fx-panel aria-label={repo} className="mb-3.5 break-inside-avoid border-t pt-1.5">
       <h2 className="flex min-h-8 items-center gap-x-2 text-sm">
+        {health && <HealthDot health={health} />}
         <AppLink
           href={boardHref({ repo })}
           title={`Show only ${repo}`}
@@ -62,6 +94,7 @@ function RepoBlock({ load: { repo, now, unlisted }, board, news }: { load: RepoL
           {name}
         </AppLink>
         <span className="truncate text-xs text-muted-foreground">{owner}</span>
+        {health && <span className="truncate text-xs font-normal text-muted-foreground">{health.words}</span>}
         {now > 0 && <span className="ml-auto shrink-0 text-xs font-medium">{now === 1 ? "1 needs you" : `${now} need you`}</span>}
       </h2>
       {shownTasks.length + shownLater.length > 0 && (

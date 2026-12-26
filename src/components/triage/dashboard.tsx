@@ -1,7 +1,7 @@
-import { ChevronDown, LogOut, X } from "lucide-react";
+import { ChevronDown, LogOut } from "lucide-react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
-import { AppLink, boardHref, useRepoFilter, useView, type View } from "@/client/url";
+import { AppLink, boardHref, useRepoFilter, useShow, useView, type View } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { RateLimits } from "@/lib/github/inbox";
@@ -14,6 +14,7 @@ import { DashboardSkeleton, ErrorCard } from "./states";
 export function Dashboard() {
   const repo = useRepoFilter();
   const view = useView();
+  const show = useShow();
   const inbox = useInbox();
   const session = useSession();
   const oauth = session.data?.oauth ?? false;
@@ -23,7 +24,7 @@ export function Dashboard() {
   if (inbox.isError) return <ErrorCard error={{ kind: "unexpected", message: inbox.error.message }} oauth={oauth} onRetry={retry} />;
   if (!inbox.data.ok) return <ErrorCard error={inbox.data.error} oauth={oauth} onRetry={retry} />;
 
-  return <LiveBoard inbox={inbox.data.data} repo={repo} view={view} oauth={oauth} contextLine={<ContextLine repo={repo} view={view} />} />;
+  return <LiveBoard inbox={inbox.data.data} repo={repo} view={view} oauth={oauth} show={show} contextLine={<LowBudget />} />;
 }
 
 const VIEWS: [view: View, label: string][] = [
@@ -53,21 +54,12 @@ export function ViewTabs({ className }: { className?: string }) {
   );
 }
 
-/** Only there when it has something to say: an active repo filter, or an API budget running low. */
-function ContextLine({ repo, view }: { repo?: string; view: View }) {
+/** Only there while an API budget is running low. */
+function LowBudget() {
   const { data: limits } = useRateLimits();
-  const low = limits?.ok && (isLow(limits.data.graphql) || isLow(limits.data.rest));
-  if (!repo && !low) return null;
+  if (!limits?.ok || !(isLow(limits.data.graphql) || isLow(limits.data.rest))) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {repo && (
-        <AppLink
-          href={boardHref({ view })}
-          className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-foreground hover:bg-muted/70"
-        >
-          {repo} <X aria-label="Clear filter" className="size-3" />
-        </AppLink>
-      )}
+    <div className="text-xs text-muted-foreground">
       <ApiBudgets onlyLow />
     </div>
   );

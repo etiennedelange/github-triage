@@ -9,7 +9,12 @@ const empty = (init?: RequestInit) => {
   const { query } = JSON.parse(init?.body as string) as { query: string };
   if (query.includes("Inbox_repos")) {
     const nodes = [
-      { nameWithOwner: "me/app", pullRequests: { totalCount: 9 }, issues: { totalCount: 1 } },
+      {
+        nameWithOwner: "me/app",
+        pullRequests: { totalCount: 9 },
+        issues: { totalCount: 1 },
+        defaultBranchRef: { name: "main", target: { statusCheckRollup: { state: "FAILURE" } } },
+      },
       { nameWithOwner: "me/quiet", pullRequests: { totalCount: 0 }, issues: { totalCount: 0 } },
     ];
     return reply({ data: { viewer: { repositories: { nodes } } } });
@@ -71,7 +76,7 @@ describe("fetchInbox", () => {
     expect(incoming.items.map((p) => p.number)).toEqual([2, 3, 1]);
     // Every repo is listed, with what the lists left out: 9 PRs open, 3 fetched.
     expect(repos).toEqual([
-      { repo: "me/app", unlisted: { prs: 6, issues: 1 } },
+      { repo: "me/app", branch: { name: "main", checks: "failing" }, unlisted: { prs: 6, issues: 1 } },
       { repo: "me/quiet", unlisted: { prs: 0, issues: 0 } },
     ]);
     expect(queries.incoming).not.toContain("dependabot"); // the "See all on GitHub" link still covers both
