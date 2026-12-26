@@ -192,12 +192,14 @@ export class Hub extends DurableObject<EdgeEnv> {
    * The inbox, from storage while it's under a minute old; `force` (Refresh) refetches.
    * Concurrent callers may each refetch: sharing one in-flight promise across requests is
    * exactly what hangs on Workers, and a duplicate GraphQL call is cheap. When GitHub fails,
-   * the last good inbox comes back marked `stale` rather than nothing.
+   * the last good inbox comes back marked `stale` rather than nothing. `stored`: don't wait for
+   * GitHub if there's any inbox to show; an old one comes back marked `outdated`.
    */
-  getInbox(force = false): Promise<Result<Inbox>> {
+  getInbox({ force = false, stored = false } = {}): Promise<Result<Inbox>> {
     return asResult(async () => {
       const cached = await this.ctx.storage.get<Inbox>("inbox");
       if (!force && cached && isFresh(cached, await this.ctx.storage.get<number>("lastEventAt"))) return cached;
+      if (stored && cached) return { ...cached, outdated: true };
       const viewer = await this.viewerLogin();
       try {
         const inbox = await this.withAuth((auth) => fetchInbox(auth, [viewer, ...splitList(this.env.TRIAGE_OWNERS)]));

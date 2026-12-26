@@ -62,11 +62,15 @@ export async function graphql<T>(
       body: JSON.stringify({ query, variables }),
       cache: "no-store",
     });
+  // The query's name, timing and GitHub's own message only: variables and tokens stay out of the logs.
+  const name = query.match(/query\s+(\w+)/)?.[1] ?? "unnamed";
   const started = Date.now();
+  const failed = (message: string, status: number) => {
+    console.error(`github: ${name} failed (${status}) after ${Date.now() - started}ms: ${message.slice(0, 500)}`);
+    return new GitHubError(message, status);
+  };
   let res = await send();
   if (TRANSIENT.has(res.status)) {
-    // The query's name only: variables and tokens stay out of the logs.
-    const name = query.match(/query\s+(\w+)/)?.[1] ?? "unnamed";
     console.warn(`github: ${name} got ${res.status} after ${Date.now() - started}ms, retrying once`);
     await res.body?.cancel();
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
@@ -77,8 +81,9 @@ export async function graphql<T>(
     errors?: GraphQLErrorEntry[];
     message?: string;
   };
-  if (!res.ok) throw new GitHubError(body.message ?? res.statusText, res.status);
-  if (body.errors?.length && !(partial && body.data)) throw new GitHubError(describeErrors(body.errors), 200);
+  if (!res.ok) throw failed(body.message ?? res.statusText, res.status);
+  if (body.errors?.length && !(partial && body.data)) throw failed(describeErrors(body.errors), 200);
+  console.log(`github: ${name} took ${Date.now() - started}ms`);
   if (body.errors?.length) onErrors?.(body.errors);
   return body.data as T;
 }

@@ -88,7 +88,8 @@ export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: s
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <TriangleAlert aria-hidden className="size-4 text-orange-text" />
       <p title={error.message}>
-        GitHub didn't answer{error.status && error.status >= 500 ? ` (${error.status})` : ""}. This list loaded {ago(fetchedAt)}.
+        {error.kind === "github" ? "GitHub" : "The server"} didn't answer{error.status && error.status >= 500 ? ` (${error.status})` : ""}.
+        This list loaded {ago(fetchedAt)}.
       </p>
       <Button variant="outline" size="xs" disabled={isFetching} onClick={() => void refetch()}>
         <RotateCw data-icon="inline-start" />

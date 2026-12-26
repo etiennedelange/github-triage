@@ -39,14 +39,16 @@ const api = new Hono<AppEnv>()
   .use(csrf())
   .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
-  .get("/inbox", async (c) => c.json(await hub(c).getInbox()))
+  .get("/inbox", validator("query", parse(z.object({ stored: z.literal("1").optional() }))), async (c) =>
+    c.json(await hub(c).getInbox({ stored: c.req.valid("query").stored === "1" })),
+  )
   .get("/security", async (c) => c.json(await hub(c).getSecurity()))
   .get("/activity", async (c) => c.json(await hub(c).getActivity()))
   .post("/activity", async (c) => c.json(await hub(c).getActivity(true)))
   .get("/branches", async (c) => c.json(await hub(c).getBranches()))
   .post("/branches", async (c) => c.json(await hub(c).getBranches(true)))
   .get("/rate-limits", async (c) => c.json(await hub(c).getRateLimits()))
-  .post("/refresh", async (c) => c.json(await hub(c).getInbox(true)))
+  .post("/refresh", async (c) => c.json(await hub(c).getInbox({ force: true })))
   .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
   .get("/claude/setup", validator("query", parse(z.object({ repo: repoName }))), async (c) =>
     c.json(await hub(c).claudeSetup(c.req.valid("query").repo)),

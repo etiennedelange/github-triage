@@ -5,6 +5,8 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { hc, type ClientResponse } from "hono/client";
 
+import { newest, type Inbox } from "@/lib/github/inbox";
+import type { Result } from "@/lib/github/result";
 import type { ApiType } from "@/worker";
 
 export const api = hc<ApiType>("/api");
@@ -42,11 +44,34 @@ export const useDeployedBuild = () =>
     staleTime: 0,
   });
 
+const currentInbox = () => queryClient.getQueryData<Result<Inbox>>(["inbox"]);
+
+/**
+ * The first load shows the Hub's stored inbox at once, however old, then waits for GitHub's
+ * answer (5 to 10 seconds) with that on screen. Later loads just wait: there's a board up already.
+ */
+async function loadInbox(): Promise<Result<Inbox>> {
+  if (!currentInbox()?.ok) {
+    const first: Result<Inbox> = await json(await api.inbox.$get({ query: { stored: "1" } }));
+    if (!first.ok || !first.data.outdated) return first;
+    queryClient.setQueryData(["inbox"], first);
+  }
+  try {
+    return newest(currentInbox(), await json(await api.inbox.$get({ query: {} })));
+  } catch (err) {
+    // Our own server didn't answer: keep the board, and say it's old.
+    const shown = currentInbox();
+    if (!shown?.ok) throw err;
+    const { outdated: _, ...data } = shown.data;
+    return { ok: true, data: { ...data, stale: { kind: "unexpected", message: err instanceof Error ? err.message : String(err) } } };
+  }
+}
+
 /** While GitHub is failing you see the last good inbox, so keep asking until there's a new one. */
 export const useInbox = () =>
   useQuery({
     queryKey: ["inbox"],
-    queryFn: async () => json(await api.inbox.$get()),
+    queryFn: loadInbox,
     refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 30_000 : false),
   });
 
@@ -79,7 +104,7 @@ export async function refreshAll(): Promise<void> {
     api.activity.$post().then(json),
     api.branches.$post().then(json),
   ]);
-  queryClient.setQueryData(["inbox"], inbox);
+  queryClient.setQueryData(["inbox"], newest(currentInbox(), inbox));
   queryClient.setQueryData(["activity"], activity);
   queryClient.setQueryData(["branches"], branches);
   await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "rate-limits" || q.queryKey[0] === "security" });

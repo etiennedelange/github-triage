@@ -12,7 +12,7 @@ import { graphql, type GitHubAuth } from "./http";
 const BRANCHES_PER_REPO = 100;
 
 const QUERY = `
-query ($repos: Int!, $affiliations: [RepositoryAffiliation], $branches: Int!) {
+query Branches($repos: Int!, $affiliations: [RepositoryAffiliation], $branches: Int!) {
   viewer {
     repositories(ownerAffiliations: $affiliations, isFork: false, isArchived: false, first: $repos, orderBy: { field: PUSHED_AT, direction: DESC }) {
       nodes {

@@ -48,7 +48,7 @@ export async function fetchSubjects(auth: GitHubAuth, keys: SubjectKey[]): Promi
       decls.push(`$o${j}: String!, $r${j}: String!, $n${j}: Int!`);
       return `s${j}: repository(owner: $o${j}, name: $r${j}) { issueOrPullRequest(number: $n${j}) { ...PR ...Issue } }`;
     });
-    const query = `query (${decls.join(", ")}) {\n${fields.join("\n")}\n}\n${ITEM_FRAGMENTS}`;
+    const query = `query Subjects(${decls.join(", ")}) {\n${fields.join("\n")}\n}\n${ITEM_FRAGMENTS}`;
     const data = await graphql<Record<string, { issueOrPullRequest: unknown } | null>>(auth, query, vars, { partial: true });
     batch.forEach((key, j) => {
       const parsed = itemNode.safeParse(data?.[`s${j}`]?.issueOrPullRequest);
@@ -64,7 +64,7 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
   const data = await graphql<{ repository: { pullRequests: { nodes: unknown[] } } | null }>(
     auth,
     `
-      query ($o: String!, $r: String!) {
+      query OpenPrs($o: String!, $r: String!) {
         repository(owner: $o, name: $r) {
           pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) {
             nodes {
@@ -89,7 +89,7 @@ export async function fetchRecentlyUpdated(auth: GitHubAuth, since: string): Pro
   const data = await graphql<Record<"requested" | "reviewed" | "mine" | "assigned", { nodes: unknown[] }>>(
     auth,
     `
-      query ($requested: String!, $reviewed: String!, $mine: String!, $assigned: String!) {
+      query RecentlyUpdated($requested: String!, $reviewed: String!, $mine: String!, $assigned: String!) {
         requested: search(query: $requested, type: ISSUE, first: 30) {
           nodes {
             ...PR
@@ -132,7 +132,7 @@ export async function fetchTeams(auth: GitHubAuth, login: string): Promise<strin
   const data = await graphql<{ viewer: { organizations: { nodes: { login: string; teams: { nodes: { slug: string }[] } }[] } } }>(
     auth,
     `
-      query ($login: [String!]) {
+      query Teams($login: [String!]) {
         viewer {
           organizations(first: 50) {
             nodes {
