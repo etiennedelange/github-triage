@@ -13,10 +13,10 @@ import { MissingTokenError, toFailure, type Failure, type Result } from "./resul
  * One list per request, sent side by side: GitHub drops a query with a 502 at about 10 seconds,
  * and all five lists in one took 6 to 11. Both fragments are used, as GraphQL refuses unused ones.
  */
-const listQuery = (section: InboxSection) => `
-query Inbox_${section}($q: String!) {
+const listQuery = (section: InboxSection, name: string = section, first = 50) => `
+query Inbox_${name}($q: String!) {
   viewer { login avatarUrl }
-  ${section}: search(query: $q, type: ISSUE, first: 50) { issueCount nodes { ...PR ...Issue } }
+  ${section}: search(query: $q, type: ISSUE, first: ${first}) { issueCount nodes { ...PR ...Issue } }
 }
 ${ITEM_FRAGMENTS}`;
 
@@ -62,6 +62,13 @@ export function newest(current: Result<Inbox> | undefined, next: Result<Inbox>):
   return current?.ok && next.ok && Date.parse(current.data.fetchedAt) > Date.parse(next.data.fetchedAt) ? current : next;
 }
 
+/**
+ * Dependabot's PRs are asked for on their own, and fewer of them: they can run into the hundreds,
+ * which made this the slow list (5 to 6 seconds) and could push people's PRs out of it.
+ */
+const DEPENDABOT = "author:app/dependabot";
+const DEPENDABOT_PRS = 25;
+
 /** `owners`: whose repos count as yours (you plus TRIAGE_OWNERS), for incoming PRs and untriaged issues. */
 export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<Inbox> {
   const fetchedAt = new Date().toISOString();
@@ -74,18 +81,21 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     assigned: `${open} is:issue assignee:@me`,
     untriaged: `${open} is:issue no:assignee ${users}`,
   };
-  const lists = await Promise.all(
-    Object.entries(queries).map(([section, q]) => graphql<Record<string, unknown>>(auth, listQuery(section as InboxSection), { q })),
-  );
+  const ask = (query: string, q: string) => graphql<Record<string, unknown>>(auth, query, { q });
+  const [dependabot, ...lists] = await Promise.all([
+    ask(listQuery("incoming", "dependabot", DEPENDABOT_PRS), `${queries.incoming} ${DEPENDABOT}`),
+    ...Object.entries(queries).map(([section, q]) =>
+      ask(listQuery(section as InboxSection), section === "incoming" ? `${q} -${DEPENDABOT}` : q),
+    ),
+  ]);
   const data = inboxResponse.parse(Object.assign({}, ...lists));
+  const bots = inboxResponse.shape.incoming.parse(dependabot.incoming);
 
   // A PR where your review is requested belongs in "review", not also in "incoming".
   const reviewUrls = new Set(data.review.items.map((pr) => pr.url));
-  const incoming = data.incoming.items.filter((pr) => !reviewUrls.has(pr.url));
-  data.incoming = {
-    total: data.incoming.total - (data.incoming.items.length - incoming.length),
-    items: incoming,
-  };
+  const fetched = [...data.incoming.items, ...bots.items].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const incoming = fetched.filter((pr) => !reviewUrls.has(pr.url));
+  data.incoming = { total: data.incoming.total + bots.total - (fetched.length - incoming.length), items: incoming };
   return { ...data, queries, fetchedAt };
 }
 
