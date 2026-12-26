@@ -168,6 +168,8 @@ The browser overlays these updates on the snapshot it fetched. A row that arrive
 
 To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second GitHub App whose callback is `http://localhost:5173/auth/callback`. After changing bindings in `wrangler.jsonc`, run `pnpm cf-typegen`.
 
+**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets when the preview has been idle for a while. Anyone with the link can open one. Production never sets `MOCK_GITHUB`.
+
 ### What sign-in changes
 
 - The OAuth token only sees **private** repos where the App is installed. Public repos are unaffected. A review request on someone else's private repo, where your App isn't installed, won't show up.
@@ -198,7 +200,7 @@ pnpm demo        # the app on fictional data
 pnpm screenshots # regenerate docs/screenshots from fictional data
 ```
 
-`pnpm demo` runs the real app against a fake GitHub API (`scripts/screenshots/`) with made-up users, repos and alerts, which remembers what you do until you stop it. `pnpm screenshots` does the same and saves light and dark screenshots with Playwright. Both use their own Worker config and throwaway state, so they never read your `.dev.vars` or touch your account. If Chromium is missing, run `pnpm exec playwright install chromium`.
+`pnpm demo` runs the real app against a fake GitHub (`src/mock/`) with made-up users, repos and alerts, which remembers what you do until you stop it. `pnpm screenshots` does the same and saves light and dark screenshots with Playwright. Both use their own Worker config and throwaway state, so they never read your `.dev.vars` or touch your account. If Chromium is missing, run `pnpm exec playwright install chromium`.
 
 Stack: Vite + React 19 SPA, Hono on Cloudflare Workers, a Durable Object as the store (tokens, cache, live updates), TanStack Query, TypeScript, Tailwind CSS 4, shadcn/ui (radix-vega), Zod at the GitHub API boundary, Lucide, Motion, next-themes (a plain React library, despite the name).
 

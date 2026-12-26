@@ -14,7 +14,7 @@ import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityRep
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
 
-import { HUB_PREFIX, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
+import { HUB_PREFIX, isMocked, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
 import { changesFor, subjectKey, type SubjectKey } from "./events";
 import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
@@ -83,6 +83,8 @@ export class Hub extends DurableObject<EdgeEnv> {
   private readonly tokens: TokenKeeper;
   /** Broadcast counter, mirrored to storage so it survives hibernation without gaps. */
   private seq = 0;
+  /** The fake GitHub, with what you did to it (see MOCK_GITHUB). */
+  private mock?: typeof fetch;
 
   constructor(ctx: DurableObjectState, env: EdgeEnv) {
     super(ctx, env);
@@ -724,12 +726,17 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   // ---------- GitHub ----------
 
-  /** No GitHub App configured: local development with a personal token from `.dev.vars`. */
+  /** No sign-in: the fake GitHub, or local development with a personal token from `.dev.vars`. */
   private get localMode(): boolean {
-    return !this.env.GITHUB_CLIENT_ID;
+    return isMocked(this.env) || !this.env.GITHUB_CLIENT_ID;
   }
 
   private async withAuth<T>(fn: (auth: GitHubAuth) => Promise<T>): Promise<T> {
+    if (isMocked(this.env)) {
+      const { createMockGitHub } = await import("@/mock/github");
+      this.mock ??= createMockGitHub();
+      return fn({ token: "mock", fetch: this.mock });
+    }
     const api = this.env.GITHUB_API_URL || undefined;
     if (this.localMode) {
       const token = this.env.GITHUB_TOKEN?.trim();

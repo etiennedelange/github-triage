@@ -1,17 +1,12 @@
-// Starts the real app on the fake GitHub API: for `pnpm demo` and `pnpm screenshots`.
+// Starts the real app on made-up data (MOCK_GITHUB): for `pnpm demo` and `pnpm screenshots`.
 // It uses its own Worker config and throwaway state, so it never reads your .dev.vars.
 
 import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
 
-import { startMockGitHub } from "./mock-github.ts";
-
-const MOCK_PORT = 4010;
-
 /** Resolves once the app answers. */
 export async function startApp(port: number): Promise<{ url: string; stop: () => void }> {
   await rm(".wrangler/screenshots", { recursive: true, force: true }); // fresh Durable Object state every run
-  const mock = await startMockGitHub(MOCK_PORT);
   // 127.0.0.1, not localhost: Vite may otherwise listen on IPv6 only, which Node's fetch can't reach.
   const vite = spawn(
     "pnpm",
@@ -24,7 +19,6 @@ export async function startApp(port: number): Promise<{ url: string; stop: () =>
     } catch {
       // already gone
     }
-    mock.close();
   };
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => (stop(), process.exit(130)));
 
