@@ -4,6 +4,9 @@
 /* Fonts, colours and rendering. */
 @import "../styles/theme.css";
 
+/* A separate app with its own stylesheet. */
+@source not "../dispatch";
+
 @custom-variant dark (&:is([data-theme="dark"] *));
 
 @theme inline {

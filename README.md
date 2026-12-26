@@ -71,6 +71,14 @@ Approving, merging, requesting changes, commenting, archiving and deleting a bra
 - **Revoke key** opens the provider's key page (or GitHub's alert): GitHub has no API to revoke someone else's key.
 - All of these only need the permission if you use them. Without any, the app still works read-only.
 
+## Another design: GitHub Dispatch
+
+`src/dispatch/` is a second design for the same job, on fictional data only: a front page that reads like a daily briefing, beside a workbench of panels you can move, resize and save. It's a separate page with its own styles and state, it isn't part of the Worker or its build, and nothing in it reaches GitHub.
+
+- `pnpm dispatch` serves it on http://127.0.0.1:5198.
+- `pnpm dispatch:build` writes it to `dist/dispatch/index.html`, one file that opens without a server.
+- Settings has a **Demo state** switch for loading, out of date, failed, disconnected, missing permission and all clear.
+
 ## Running it
 
 ```sh

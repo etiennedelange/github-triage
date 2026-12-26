@@ -141,7 +141,7 @@ export default defineConfig({
         },
       },
       {
-        files: ["src/client/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+        files: ["src/client/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}", "src/dispatch/**/*.{ts,tsx}"],
         rules: {
           "jsx-a11y/anchor-has-content": "error",
           "jsx-a11y/anchor-is-valid": "error",

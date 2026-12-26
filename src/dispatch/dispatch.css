@@ -1,0 +1,161 @@
+/* GitHub Dispatch's own look, separate from src/styles/theme.css. One dark theme.
+   A hue is always a status (--tone, set by data-tone); orange is also the brand's accent. */
+
+@import "tailwindcss" source(".");
+@import "tw-animate-css";
+
+@font-face {
+  font-family: "Newsreader";
+  src: url("@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2") format("woff2-variations");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist";
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #111113;
+  --color-surface: #19191c;
+  --color-raised: #242428;
+  --color-rule: #343238;
+  --color-rule-strong: #57535c;
+  --color-ink: #f0e9df;
+  --color-soft: #b0aaa2;
+  /* The handoff's #77736f is 3.9:1 on the canvas; this is the same hue at 5:1 or more on every surface. */
+  --color-faint: #96908a;
+  --color-orange: #d98a52;
+  --color-red: #ec7f7d;
+  --color-amber: #d9a85f;
+  --color-green: #83b995;
+  --color-violet: #a89bd8;
+  --font-serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+}
+
+@theme inline {
+  --color-tone: var(--tone);
+}
+:root {
+  color-scheme: dark;
+  --tone: var(--color-soft);
+}
+[data-tone="red"] {
+  --tone: var(--color-red);
+}
+[data-tone="orange"] {
+  --tone: var(--color-orange);
+}
+[data-tone="amber"] {
+  --tone: var(--color-amber);
+}
+[data-tone="green"] {
+  --tone: var(--color-green);
+}
+[data-tone="violet"] {
+  --tone: var(--color-violet);
+}
+[data-tone="plain"] {
+  --tone: var(--color-soft);
+}
+
+@utility tone-badge {
+  color: var(--tone);
+  border-color: color-mix(in srgb, var(--tone) 42%, transparent);
+  background-color: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+/* A hover wash that reaches past the text, while the rule under the row stays aligned with the headings. */
+@utility row-hover {
+  position: relative;
+  &:hover {
+    background-color: var(--color-raised);
+    box-shadow:
+      -8px 0 0 var(--color-raised),
+      8px 0 0 var(--color-raised);
+  }
+}
+/* Headlines use the display cut: the optical size follows the font size. */
+@utility headline {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.04;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-rule);
+  }
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: var(--color-rule-strong) transparent;
+  }
+  body {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-x: clip;
+  }
+  /* Paper grain, about 4% strong and behind everything. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .88 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  button,
+  a,
+  [role="option"],
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-orange);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-orange) 35%, transparent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  body::before {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

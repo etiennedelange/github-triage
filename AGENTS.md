@@ -8,6 +8,7 @@ with a Durable Object (`src/edge/hub.ts`) as the only store and cache. See READM
 - Tooling is Vite+ (`vp`): Vite, Vitest, Oxlint and Oxfmt, configured in `vite.config.ts` (tests in
   `vitest.config.mts`, kept apart so they run without workerd). Import test APIs from `vite-plus/test`.
 - `pnpm demo` runs the app on fictional data (`scripts/screenshots/`), without a token.
+- `src/dispatch/` is a separate design demo on fictional data (`pnpm dispatch`); it has its own CSS and isn't in the Worker build.
 - `pnpm dev` runs the Worker and Durable Object in workerd via `@cloudflare/vite-plugin`.
 - Don't share an in-flight promise between requests in the Worker or Durable Object: on
   Workers its I/O belongs to the request that started it, and other requests can hang.
