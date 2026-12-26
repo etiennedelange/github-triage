@@ -12,7 +12,12 @@ export class GitHubError extends Error {
   }
 }
 
-export type GitHubAuth = { token: string; api?: string };
+export type GitHubAuth = {
+  token: string;
+  api?: string;
+  /** Answers instead of the network: the fake GitHub in src/mock. */
+  fetch?: typeof fetch;
+};
 
 function headers(token: string): HeadersInit {
   return {
@@ -28,8 +33,8 @@ const base = (api?: string) => (api ?? DEFAULT_API).replace(/\/$/, "");
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-async function request<T>({ token, api }: GitHubAuth, method: Method, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${base(api)}${path}`, {
+async function request<T>({ token, api, fetch: send = fetch }: GitHubAuth, method: Method, path: string, body?: unknown): Promise<T> {
+  const res = await send(`${base(api)}${path}`, {
     method,
     headers: headers(token),
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -61,13 +66,13 @@ const RETRY_DELAY_MS = 500;
  * missing repo or item (deleted, no access) shouldn't sink the rest.
  */
 export async function graphql<T>(
-  { token, api }: GitHubAuth,
+  { token, api, fetch: request = fetch }: GitHubAuth,
   query: string,
   variables: Record<string, unknown>,
   { partial = false, onErrors }: { partial?: boolean; onErrors?: (errors: GraphQLErrorEntry[]) => void } = {},
 ): Promise<T> {
   const send = () =>
-    fetch(`${base(api)}/graphql`, {
+    request(`${base(api)}/graphql`, {
       method: "POST",
       headers: headers(token),
       body: JSON.stringify({ query, variables }),

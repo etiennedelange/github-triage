@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
-import { hubFor, splitList, type EdgeEnv } from "@/edge/env";
+import { hubFor, isMocked, splitList, type EdgeEnv } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
 import { actionRequest, repoName } from "@/lib/actions";
 
@@ -50,7 +50,7 @@ const api = new Hono<AppEnv>()
   // Only /api/action and /api/claude write to GitHub. SameSite=Lax covers signed-in mode; local mode has no
   // session, so without this any page open in your browser could post a form here.
   .use(csrf())
-  .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
+  .get("/session", (c) => c.json({ login: c.get("login"), oauth: !isMocked(c.env) && Boolean(c.env.GITHUB_CLIENT_ID) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
   .get("/inbox", validator("query", storedQuery), async (c) =>
     c.json(await hub(c).getInbox({ stored: c.req.valid("query").stored === "1" })),
@@ -117,6 +117,7 @@ app.post("/api/github/webhook", async (c) => {
 app.get("/sw.js", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 app.all("/auth/*", async (c) => {
+  if (isMocked(c.env)) return c.redirect("/"); // nobody to sign in
   const res = await handleAuth(c.req.raw, c.env, {
     saveTokens: (t) => hubFor(c.env, t.login).saveTokens(t),
     signOut: async () => {
@@ -129,6 +130,11 @@ app.all("/auth/*", async (c) => {
 
 // Everything else, including the app's own files, needs a session.
 app.use("*", async (c, next) => {
+  // Made-up data only, so previews are open to anyone with the link.
+  if (isMocked(c.env)) {
+    c.set("login", "mock");
+    return next();
+  }
   if (!c.env.GITHUB_CLIENT_ID) {
     if (!isLocalhost(c.req.url)) return c.text("GitHub sign-in isn't configured (GITHUB_CLIENT_ID).", 500);
     c.set("login", "local");
@@ -139,6 +145,9 @@ app.use("*", async (c, next) => {
   c.set("login", login);
   return next();
 });
+
+// A subscription is a URL the Hub then posts to: not something to offer visitors who haven't signed in.
+app.use("/api/push", (c, next) => (isMocked(c.env) ? Promise.resolve(c.text("Notifications are off in previews", 403)) : next()));
 
 app.route("/api", api);
 

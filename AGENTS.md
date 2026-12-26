@@ -7,7 +7,9 @@ with a Durable Object (`src/edge/hub.ts`) as the only store and cache. See READM
   `src/edge/` the Cloudflare side (Hub, auth, webhooks, live protocol), `src/lib/` shared logic.
 - Tooling is Vite+ (`vp`): Vite, Vitest, Oxlint and Oxfmt, configured in `vite.config.ts` (tests in
   `vitest.config.mts`, kept apart so they run without workerd). Import test APIs from `vite-plus/test`.
-- `pnpm demo` runs the app on fictional data (`scripts/screenshots/`), without a token.
+- `pnpm demo` runs the app on fictional data (`src/mock/`), without a token.
+- Cloudflare previews run on that same data (`MOCK_GITHUB` in `previews.vars`) and must work with no GitHub App or secrets.
+  Previews inherit no vars or bindings: repeat a new binding under `previews`.
 - `src/dispatch/` is a separate design demo on fictional data (`pnpm dispatch`); it has its own CSS and isn't in the Worker build.
 - `pnpm dev` runs the Worker and Durable Object in workerd via `@cloudflare/vite-plugin`.
 - Don't share an in-flight promise between requests in the Worker or Durable Object: on
