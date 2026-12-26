@@ -203,9 +203,15 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/ibm-plex-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/newsreader':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/ibm-plex-mono':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@tanstack/react-query':
         specifier: 5.104.0
         version: 5.104.0(react@19.2.8)
@@ -695,8 +701,14 @@ packages:
   '@fontsource-variable/geist@5.3.1':
     resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
 
+  '@fontsource-variable/ibm-plex-sans@5.3.1':
+    resolution: {integrity: sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==}
+
   '@fontsource-variable/newsreader@5.3.1':
     resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
+
+  '@fontsource/ibm-plex-mono@5.3.2':
+    resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
 
   '@hono/node-server@2.1.1':
     resolution: {integrity: sha512-ELuehkj5VCBdgEw9zs+ivkKwyzzUCSQuE96YmiPvn1ECBoZCczbFXJLeEGMTYjphP6gydh4pHMqEYPVMYUVgQg==}
@@ -4707,7 +4719,11 @@ snapshots:
 
   '@fontsource-variable/geist@5.3.1': {}
 
+  '@fontsource-variable/ibm-plex-sans@5.3.1': {}
+
   '@fontsource-variable/newsreader@5.3.1': {}
+
+  '@fontsource/ibm-plex-mono@5.3.2': {}
 
   '@hono/node-server@2.1.1(hono@4.13.11)':
     dependencies:

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Tone } from "@/lib/workbench";
 
-import { Chip, Kbd } from "./chips";
+import { Kbd } from "./chips";
 import { openCommandBar } from "./command-bar";
 import { overlay, useWorkbench } from "./context";
 import { itemActions } from "./item-actions";
@@ -54,7 +54,7 @@ function useEnabled(): boolean {
 /** The nth group's first row, or its fold. */
 function focusGroup(n: number) {
   const group = document.querySelectorAll<HTMLElement>("#stream section[id]")[n];
-  const target = group?.querySelector<HTMLElement>("[data-row-link], h2 + button");
+  const target = group?.querySelector<HTMLElement>("[data-row-link], button[aria-expanded]");
   if (!target) return;
   if (target.matches("[data-row-link]")) target.click();
   target.focus({ preventScroll: true });
@@ -221,9 +221,9 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
           <ul className="space-y-1.5">
             {LEGEND.map(([tone, label, meaning]) => (
               <li key={tone} className="flex items-start gap-2">
-                <Chip tone={tone} className="w-14 justify-center">
+                <span data-tone={tone} className="w-14 shrink-0 font-semibold text-tone">
                   {label}
-                </Chip>
+                </span>
                 <span className="text-muted-foreground">{meaning}</span>
               </li>
             ))}

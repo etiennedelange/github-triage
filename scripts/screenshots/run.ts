@@ -25,7 +25,6 @@ try {
     });
     await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
     await page.goto(app.url);
-    await page.getByText("@demo").waitFor();
     await page.locator("#emergency li").first().waitFor({ timeout: 60_000 }); // once the Hub's background scan lands
     await page.getByRole("status").filter({ hasText: "Live" }).waitFor();
     // The first review: a pull request shows the most in the inspector.

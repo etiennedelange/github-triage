@@ -1,9 +1,11 @@
 // Fictional data for README screenshots: made-up users, orgs and repos, shaped like
 // GitHub's GraphQL and REST responses. Times are relative to now so ages read naturally.
+// Names, titles, labels, branches and numbers are short and long on purpose, so a layout that
+// only fits short ones shows it here.
 
-export const VIEWER = "demo";
-export const OWNERS = [VIEWER, "acme"];
-export const REPOS = ["acme/storefront", "acme/api", "acme/design-system", "demo/dotfiles"];
+export const VIEWER = "demo-maintainer-account";
+export const OWNERS = [VIEWER, "acme", "acme-international"];
+export const REPOS = ["acme/storefront", "acme/api", "acme-international/design-system-components", `${VIEWER}/dotfiles`];
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
@@ -14,6 +16,8 @@ const LABELS = {
   perf: { name: "performance", color: "fbca04" },
   docs: { name: "docs", color: "0075ca" },
   security: { name: "security", color: "b60205" },
+  design: { name: "needs: design and accessibility review", color: "5319e7" },
+  first: { name: "good first issue", color: "7057ff" },
 };
 type Label = (typeof LABELS)[keyof typeof LABELS];
 
@@ -128,31 +132,33 @@ export function inbox() {
         comments: 3,
       }),
       pr({
-        repo: "acme/design-system",
+        repo: "acme-international/design-system-components",
         number: 57,
         title: "Tokens: add a high-contrast theme",
         author: VIEWER,
         hours: 20,
         conflicting: true,
-        add: 128,
-        del: 19,
+        add: 1284,
+        del: 1019,
+        labels: [LABELS.design, LABELS.feature],
+        comments: 42,
       }),
       pr({
         repo: "acme/storefront",
         number: 91,
-        title: "Fix cart total rounding for mixed currencies",
+        title: "Fix cart total rounding when one order mixes currencies, gift cards and partial refunds from an earlier exchange",
         author: VIEWER,
         hours: 9,
         review: "CHANGES_REQUESTED",
         add: 22,
         del: 9,
-        labels: [LABELS.bug],
+        labels: [LABELS.bug, LABELS.design],
         comments: 4,
       }),
       pr({
         repo: "acme/api",
         number: 229,
-        title: "Cache product lookups for 60 seconds",
+        title: "Cache lookups",
         author: VIEWER,
         hours: 4,
         review: "APPROVED",
@@ -162,7 +168,7 @@ export function inbox() {
         comments: 2,
       }),
       pr({
-        repo: "demo/dotfiles",
+        repo: `${VIEWER}/dotfiles`,
         number: 12,
         title: "Switch shell prompt to starship",
         author: VIEWER,
@@ -200,7 +206,7 @@ export function inbox() {
         repo: "acme/api",
         number: 235,
         title: "Docs: explain pagination cursors",
-        author: "morgan-ng",
+        author: "morgan-nguyen-contractor",
         hours: 26,
         review: "APPROVED",
         add: 64,
@@ -209,7 +215,7 @@ export function inbox() {
         comments: 2,
       }),
       pr({
-        repo: "acme/design-system",
+        repo: "acme-international/design-system-components",
         number: 60,
         title: "chore(deps): bump @radix-ui/react-tooltip to 1.3.0",
         author: "dependabot[bot]",
@@ -226,17 +232,17 @@ export function inbox() {
         author: "casey-b",
         hours: 24 * 21,
         conflicting: true,
-        add: 1210,
-        del: 88,
-        comments: 11,
+        add: 12408,
+        del: 3917,
+        comments: 128,
       }),
     ]),
     assigned: search([
       issue({
         repo: "acme/storefront",
         number: 87,
-        title: "Search results flicker when filters change",
-        author: "morgan-ng",
+        title: "Search flickers",
+        author: "morgan-nguyen-contractor",
         hours: 5,
         assignees: [VIEWER],
         labels: [LABELS.bug],
@@ -257,24 +263,24 @@ export function inbox() {
         repo: "acme/storefront",
         number: 95,
         title: "Product images load slowly on mobile",
-        author: "jamie-q",
+        author: "jq",
         hours: 2,
         labels: [LABELS.perf],
         comments: 1,
       }),
       issue({
-        repo: "acme/design-system",
+        repo: "acme-international/design-system-components",
         number: 61,
-        title: "Button focus ring is invisible in dark mode",
+        title: "Button focus ring is invisible in dark mode, in high contrast mode, and on any surface that uses the brand colour",
         author: "riley",
         hours: 14,
-        labels: [LABELS.bug],
+        labels: [LABELS.design, LABELS.first, LABELS.bug],
       }),
       issue({
         repo: "acme/api",
         number: 236,
         title: "Feature request: bulk export endpoint",
-        author: "taylor-v",
+        author: "taylor-vandenberg-acme",
         hours: 40,
         labels: [LABELS.feature],
         comments: 6,
@@ -306,7 +312,14 @@ export const ALERTS: Record<string, Record<"dependabot" | "code-scanning" | "sec
   "acme/storefront": {
     dependabot: [
       dependabot("acme/storefront", 14, "Prototype pollution in deep-merge utility", "critical", "merge-deep", 30),
-      dependabot("acme/storefront", 13, "Regular expression denial of service in path matcher", "high", "path-to-regexp", 70),
+      dependabot(
+        "acme/storefront",
+        13,
+        "Regular expression denial of service in path matcher",
+        "high",
+        "@acme-international/path-to-regexp",
+        70,
+      ),
     ],
     "code-scanning": [
       {
@@ -316,7 +329,7 @@ export const ALERTS: Record<string, Record<"dependabot" | "code-scanning" | "sec
         created_at: ago(20),
         rule: { id: "js/xss", description: "Client-side cross-site scripting", severity: "error", security_severity_level: "high" },
         tool: { name: "CodeQL" },
-        most_recent_instance: { location: { path: "src/search/results.tsx" } },
+        most_recent_instance: { location: { path: "src/features/search/components/results/highlighted-result.tsx" } },
       },
     ],
     "secret-scanning": [],
@@ -334,12 +347,12 @@ export const ALERTS: Record<string, Record<"dependabot" | "code-scanning" | "sec
       },
     ],
   },
-  "acme/design-system": {
-    dependabot: [dependabot("acme/design-system", 5, "Information exposure in dev server", "low", "vite", 240)],
+  "acme-international/design-system-components": {
+    dependabot: [dependabot("acme-international/design-system-components", 5, "Information exposure in dev server", "low", "vite", 240)],
     "code-scanning": null,
     "secret-scanning": [],
   },
-  "demo/dotfiles": { dependabot: [], "code-scanning": null, "secret-scanning": [] },
+  [`${VIEWER}/dotfiles`]: { dependabot: [], "code-scanning": null, "secret-scanning": [] },
 };
 
 /** Stale branches: `hours` since the last commit; a PR closed an hour after it, if any. */
@@ -364,9 +377,12 @@ export function branches() {
     viewer: {
       repositories: {
         nodes: [
-          repo("acme/storefront", [ref("feat/cart-drawer", 30, { number: 412, state: "MERGED" }), ref("spike/edge-cache", 24 * 40)]),
+          repo("acme/storefront", [
+            ref("feat/PROJ-10423-cart-drawer-with-recommendations-and-saved-items", 30, { number: 412, state: "MERGED" }),
+            ref("spike/edge-cache", 24 * 40),
+          ]),
           repo("acme/api", [ref("fix/rate-limit-headers", 50, { number: 88, state: "CLOSED" }, "acme/api")]),
-          repo("demo/dotfiles", []),
+          repo(`${VIEWER}/dotfiles`, []),
         ],
       },
     },
@@ -383,14 +399,14 @@ export function activity() {
         totalCount: 2,
         pageInfo: { hasNextPage: false, endCursor: null },
         edges: [
-          { cursor: "Y3Vyc29yOjE=", node: person("jamie-q") },
-          { cursor: "Y3Vyc29yOjI=", node: person("morgan-ng") },
+          { cursor: "Y3Vyc29yOjE=", node: person("jq") },
+          { cursor: "Y3Vyc29yOjI=", node: person("morgan-nguyen-contractor") },
         ],
       },
       repositories: {
         nodes: [
           {
-            nameWithOwner: "demo/dotfiles",
+            nameWithOwner: `${VIEWER}/dotfiles`,
             stargazerCount: 3,
             stargazers: {
               edges: [
@@ -418,13 +434,19 @@ export function repoCounts() {
   return [
     repo("acme/storefront", 9, 4),
     repo("acme/api", 5, 3),
-    repo("acme/design-system", 3, 1),
-    repo("demo/dotfiles", 0, 1),
+    repo("acme-international/design-system-components", 3, 1),
+    repo(`${VIEWER}/dotfiles`, 0, 1),
     repo("acme/billing", 7),
     repo("acme/mobile", 4, 0, "FAILURE"),
-    ...["acme/docs", "acme/infra", "acme/status-page", "acme/email-templates", "demo/notes", "demo/advent", "demo/website"].map((r) =>
-      repo(r),
-    ),
+    ...[
+      "acme/docs",
+      "acme/infra",
+      "acme/status-page",
+      "acme/email-templates",
+      `${VIEWER}/notes`,
+      `${VIEWER}/advent`,
+      `${VIEWER}/website`,
+    ].map((r) => repo(r)),
   ];
 }
 
@@ -437,7 +459,7 @@ const BODIES: Record<string, string> = {
   "acme/storefront#88": "Lets signed-in customers pay with a saved card. The card form only shows if they have none, or ask for it.",
   "acme/storefront#95":
     "On a mid-range phone over 4G, product images take several seconds to appear. They're served at full desktop size.\n\nSteps: open any category page on a phone, scroll down.",
-  "acme/design-system#61":
+  "acme-international/design-system-components#61":
     "In dark mode the focus ring on buttons has the same colour as the surface behind it, so you can't see where you are.",
   "acme/api#236":
     "We copy a few thousand orders into our own reports each night, one request per order. An export of a date range would replace that.",
@@ -566,7 +588,7 @@ export function alertDetail(alert: Record<string, unknown>) {
       ...alert,
       most_recent_instance: {
         message: { text: "The search term is written to the page without escaping." },
-        location: { path: "src/search/results.tsx", start_line: 48 },
+        location: { path: "src/features/search/components/results/highlighted-result.tsx", start_line: 48 },
       },
     };
   return { ...alert, validity: "active" };
