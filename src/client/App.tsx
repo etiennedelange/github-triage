@@ -1,6 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
+import { CommandButton } from "@/components/triage/command-bar";
 import { Account, ApiBudgets, Dashboard, ViewTabs } from "@/components/triage/dashboard";
 import { LiveAnnouncer, LiveStatus, NewVersion } from "@/components/triage/live";
 import { NotificationsToggle } from "@/components/triage/notifications";
@@ -12,7 +13,7 @@ export function App() {
   return (
     <RefreshFx>
       {/* At least a screen tall, so the status bar sits at the bottom even when the board is short. */}
-      <div className="mx-auto flex min-h-dvh max-w-[1400px] flex-col gap-6 px-4 pt-4 sm:px-8">
+      <div className="mx-auto flex min-h-dvh max-w-[1800px] flex-col gap-4 px-4 pt-4 sm:px-8">
         <a
           href="#panels"
           className="sr-only rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50"
@@ -21,10 +22,11 @@ export function App() {
         </a>
         <header className="flex flex-wrap items-center gap-x-2 gap-y-3">
           <ShieldCheck aria-hidden className="size-5" />
-          <p className="text-base font-semibold tracking-tight whitespace-nowrap">GitHub Triage</p>
+          <p className="type-wide text-base font-bold tracking-tight whitespace-nowrap">GitHub Triage</p>
           {/* Phones: a line of its own, under the name and the controls. */}
           <ViewTabs className="order-last w-full md:order-none md:ml-4 md:w-auto" />
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <CommandButton />
             <NewVersion />
             <LiveStatus />
             <RefreshButton />

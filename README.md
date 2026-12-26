@@ -6,13 +6,13 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **Light**
 
-![The To do view in light mode: security alerts, pull requests to fix, reviews, merges and assigned issues in order, with repos and everything that can wait beside them](docs/screenshots/dashboard-light.png)
+![The To do view in light mode: security alerts, pull requests to fix, reviews, merges and assigned issues in order, one line each, with everything that can wait in the second column](docs/screenshots/dashboard-light.png)
 
 **Dark**
 
-![The By repo view in dark mode: a repo per row, what to do per column](docs/screenshots/repos-dark.png)
+![The By repo view in dark mode: a block of one-line rows per repo, packed into columns](docs/screenshots/repos-dark.png)
 
-**To do** lists everything that needs you, grouped by what you'd do about it and in that order. Each row says in words why it's there; open its details for the rest.
+**To do** lists everything that needs you, grouped by what you'd do about it and in that order, one line per item: what it is, why it's there in words, its repo and its age. The author, comments, labels and size show when there's room.
 
 | Group       | What's in it                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Merge**   | Approved PRs with no failing or running checks and no conflicts: yours, and others' on your repos |
 | **Work on** | Open issues assigned to you                                                                       |
 
-**Can wait**, beside it, keeps one line per list until you open it:
+**Can wait** follows, the first 8 rows of each list. Everything flows down two even columns, so neither is left half empty:
 
 | List                             | What's in it                                                                                         |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -34,9 +34,9 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Branches to clean up**         | Branches on your repos whose PR was merged or closed, or that have no PR and no commits for 14+ days |
 | **Stars and followers**          | New stars and watchers on repos you own, and your newest followers                                   |
 
-**Across your repos** shows one square per open item in each repo, filled when it needs you. **By repo** (`?view=repos`) lays the same items out with a repo per row and a column per group, to show where the work is.
+The counts on top say why things need you; click one to see only those (`?show=`). The repo line on top has all your repos (up to 100, without forks and archived ones), busiest first: how many items need you, then how many can wait, counting open ones the lists don't hold, such as Dependabot's older PRs. **By repo** (`?view=repos`) shows the same items as a block per repo, and names the repos with nothing open. The dot says how a repo is doing, in words when you hover and in By repo: red for a failing default branch, critical alerts or failing checks on your PRs, orange for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, hollow when they weren't.
 
-Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). Items untouched for 14+ days are marked stale. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group or list, `/` for the repo filter, `r` to refresh) and what each colour means.
+Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). The age of items untouched for 14+ days turns orange. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group, list or repo, `/` or Cmd/Ctrl+K to search repos, pull requests, issues, alerts and branches, `r` to refresh) and what each colour means.
 
 The app only reads from GitHub, with one exception: **Fix with Claude** posts the comment you write (below).
 
@@ -52,7 +52,7 @@ pnpm dev                           # http://localhost:5173
 
 ### Security alert coverage
 
-Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the coverage line under **Lower alerts** counts only the repos it ran on; if the token lacks permission (HTTP 403) or a scan failed, the **Secure** group says so, so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.
+Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the coverage note behind the info button on **Lower alerts** counts only the repos it ran on; if the token lacks permission (HTTP 403) or a scan failed, the **Secure** group says so, so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.
 
 The scan runs in the background in small batches, never inside a page request: see [Security scans](#security-scans) below.
 
@@ -88,7 +88,7 @@ They come from webhooks, so they need the deployed app (local mode gets no webho
 
 ### Caching
 
-The Hub Durable Object is the only cache. It keeps the PR/issue inbox (one GraphQL request per list, and one for Dependabot's PRs, sent together) for about a minute, the last security scan for 15 minutes, stars & followers for five minutes, and stale branches for 15. **Refresh** refetches the inbox, stars & followers and stale branches; webhook events also expire it, so the next page load is fresh. If GitHub fails (it drops queries that take about 10 seconds with a 502), a request is retried once; after that you see the last good inbox with a note saying how old it is, and the page keeps trying. The stale-branch list works the same way. Opening the dashboard shows the stored inbox at once, however old, while a new one loads; the header says "Updating" until it's in. The Worker logs how long each GraphQL query took, by name, and GitHub's message when one fails. In the browser, TanStack Query shares each response across components.
+The Hub Durable Object is the only cache. It keeps the PR/issue inbox (one GraphQL request per list, one for Dependabot's PRs and one for your repos and their open counts, sent together) for about a minute, the last security scan for 15 minutes, stars & followers for five minutes, and stale branches for 15. **Refresh** refetches the inbox, stars & followers and stale branches; webhook events also expire it, so the next page load is fresh. If GitHub fails (it drops queries that take about 10 seconds with a 502), a request is retried once; after that you see the last good inbox with a note saying how old it is, and the page keeps trying. The stale-branch list works the same way. Opening the dashboard shows the stored inbox at once, however old, while a new one loads; the header says "Updating" until it's in. The Worker logs how long each GraphQL query took, by name, and GitHub's message when one fails. In the browser, TanStack Query shares each response across components.
 
 ## Deploying to Cloudflare
 

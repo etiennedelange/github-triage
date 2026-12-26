@@ -4,10 +4,11 @@
 import { z } from "zod";
 
 import type { Snapshot } from "@/lib/snapshot";
-import { issueNode, pullRequestNode, type InboxSection } from "@/lib/triage";
+import { checkState, issueNode, pullRequestNode, type ChecksState, type InboxSection } from "@/lib/triage";
 
 import { ITEM_FRAGMENTS } from "./fragments";
 import { graphql, rest, type GitHubAuth } from "./http";
+import { fetchOwnRepos } from "./repos";
 
 /**
  * One list per request, sent side by side: GitHub drops a query with a 502 at about 10 seconds,
@@ -32,7 +33,48 @@ const inboxResponse = z.object({
   untriaged: searchOf(issueNode),
 });
 
-export type Inbox = z.output<typeof inboxResponse> & Snapshot & { queries: Record<InboxSection, string> };
+export type Inbox = z.output<typeof inboxResponse> &
+  Snapshot & {
+    queries: Record<InboxSection, string>;
+    /** Your repos, including those with nothing open. Missing from an inbox stored before this was added. */
+    repos?: RepoOpen[];
+  };
+
+const count = z.object({ totalCount: z.number() });
+const repoCounts = z.object({
+  nameWithOwner: z.string(),
+  pullRequests: count,
+  issues: count,
+  defaultBranchRef: z
+    .object({ name: z.string(), target: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish() })
+    .nullish(),
+});
+
+/** A repo of yours: how its default branch's checks stand, and how many of its open PRs and issues are in none of the lists. */
+export type RepoOpen = {
+  repo: string;
+  branch?: { name: string; checks: ChecksState };
+  unlisted: { prs: number; issues: number };
+};
+
+/**
+ * The lists stop at 50 (25 for Dependabot) and leave out issues assigned to others. Counted
+ * against what was fetched, not what's on screen, so live updates to the lists don't shift it.
+ */
+export function unlistedByRepo(repos: z.output<typeof repoCounts>[], prs: Listed[], issues: Listed[]): RepoOpen[] {
+  const listed = (items: Listed[], repo: string) => new Set(items.filter((i) => i.repo === repo).map((i) => i.url)).size;
+  return repos.map((r) => ({
+    repo: r.nameWithOwner,
+    branch: r.defaultBranchRef
+      ? { name: r.defaultBranchRef.name, checks: checkState(r.defaultBranchRef.target?.statusCheckRollup?.state) }
+      : undefined,
+    unlisted: {
+      prs: Math.max(0, r.pullRequests.totalCount - listed(prs, r.nameWithOwner)),
+      issues: Math.max(0, r.issues.totalCount - listed(issues, r.nameWithOwner)),
+    },
+  }));
+}
+type Listed = { url: string; repo: string };
 
 /**
  * Dependabot's PRs are asked for on their own, and fewer of them: they can run into the hundreds,
@@ -54,11 +96,23 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     untriaged: `${open} is:issue no:assignee ${users}`,
   };
   const ask = (query: string, q: string) => graphql<Record<string, unknown>>(auth, query, { q });
-  const [dependabot, ...lists] = await Promise.all([
+  const [dependabot, lists, repos] = await Promise.all([
     ask(listQuery("incoming", "dependabot", DEPENDABOT_PRS), `${queries.incoming} ${DEPENDABOT}`),
-    ...Object.entries(queries).map(([section, q]) =>
-      ask(listQuery(section as InboxSection), section === "incoming" ? `${q} -${DEPENDABOT}` : q),
+    Promise.all(
+      Object.entries(queries).map(([section, q]) =>
+        ask(listQuery(section as InboxSection), section === "incoming" ? `${q} -${DEPENDABOT}` : q),
+      ),
     ),
+    // Last: a Durable Object opens six connections at once, and this small one can wait for a free one.
+    fetchOwnRepos(auth, {
+      name: "Inbox_repos",
+      fields: `pullRequests(states: OPEN) { totalCount } issues(states: OPEN) { totalCount }
+        defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }`,
+      partial: true, // checks can be off limits on a repo without the App
+      node: repoCounts,
+      owners,
+      max: 100,
+    }),
   ]);
   const data = inboxResponse.parse(Object.assign({}, ...lists));
   const bots = inboxResponse.shape.incoming.parse(dependabot.incoming);
@@ -68,7 +122,9 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
   const fetched = [...data.incoming.items, ...bots.items].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const incoming = fetched.filter((pr) => !reviewUrls.has(pr.url));
   data.incoming = { total: data.incoming.total + bots.total - (fetched.length - incoming.length), items: incoming };
-  return { ...data, queries, fetchedAt };
+  const prs = [...fetched, ...data.review.items, ...data.mine.items];
+  const issues = [...data.assigned.items, ...data.untriaged.items];
+  return { ...data, queries, repos: unlistedByRepo(repos, prs, issues), fetchedAt };
 }
 
 export async function fetchViewerLogin(auth: GitHubAuth): Promise<string> {

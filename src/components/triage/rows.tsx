@@ -15,9 +15,10 @@ import {
   Star,
   UserPlus,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, use, type ReactNode } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { STATS, type LaterItem, type Stat, type Task } from "@/lib/board";
 import type { ActivityEvent } from "@/lib/github/activity";
 import type { StaleBranch, StaleReason } from "@/lib/github/branches";
 import {
@@ -57,6 +58,15 @@ export const TEXT: Record<Tone, string> = {
   muted: "text-muted-foreground",
 };
 
+/** The strip on top and the edge of each row under it, in the same colours. */
+export const URGENT: Record<Exclude<Tone, "info">, string> = {
+  danger: "bg-urgent-danger",
+  orange: "bg-urgent-orange",
+  warning: "bg-urgent-warning",
+  success: "bg-urgent-success",
+  muted: "bg-urgent-muted",
+};
+
 export function Pill({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   return (
     <span
@@ -74,71 +84,118 @@ export function Pill({ tone, children, className }: { tone: Tone; children: Reac
 /** `live`: arrived or changed via a live update; the row flashes once (see [data-live] in globals.css). */
 type LiveProp = { live?: boolean };
 
-/** A row in the "Can wait" lists: the title over everything else about it. */
+/** Whose repos go without their owner's name in rows: yours. Everyone else's say whose they are. */
+export const ViewerContext = createContext<string | undefined>(undefined);
+
+/**
+ * One line per item, everywhere on the board: what it is, then why it's here, where and how old.
+ * Those last three line up down the list. What `meta` holds shows as far as there's room.
+ */
 function Row({
   icon,
   title,
   url,
   number,
   meta,
-  trailing,
+  reason,
+  repo,
+  age,
+  quiet,
+  edge,
   live,
 }: LiveProp & {
   icon: ReactNode;
   title: string;
   url: string;
   number?: number;
-  meta: ReactNode;
-  trailing?: ReactNode;
+  meta?: ReactNode;
+  reason?: ReactNode;
+  /** Left out where the whole list is about one repo. */
+  repo?: string;
+  age: ReactNode;
+  /** Can wait: a lighter title. */
+  quiet?: boolean;
+  /** Needs you: why, as in the strip on top. */
+  edge?: Stat;
 }) {
   return (
-    <li data-live={live || undefined} className="group/row -mx-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 rounded-lg px-2 py-2">
-      <span className="mt-0.5">{icon}</span>
-      <div className="min-w-0">
+    <li
+      data-live={live || undefined}
+      className="group/row relative -mx-2 flex flex-wrap items-center gap-x-2.5 rounded-md px-2 text-sm hover:bg-card max-sm:py-1.5 sm:min-h-7.5 sm:flex-nowrap"
+    >
+      {edge && <span aria-hidden className={cn("absolute inset-y-px left-0 w-[3px]", URGENT[STATS[edge].tone])} />}
+      <span className="shrink-0">{icon}</span>
+      <div className="flex min-w-0 flex-1 items-center gap-x-2.5 max-sm:basis-[calc(100%-2rem)]">
         <a
           href={url}
           target="_blank"
           rel="noreferrer"
           data-row-link
-          // -my-1/py-1 grow the hit target to 24px tall on single-line titles without pushing the row's layout.
-          className="-my-1 line-clamp-2 py-1 text-sm leading-snug font-medium break-words hover:underline focus-visible:outline-offset-0"
+          title={title}
+          className={cn(
+            "max-w-full py-1 leading-snug hover:underline focus-visible:outline-offset-0 max-sm:line-clamp-2 max-sm:break-words sm:shrink-0 sm:truncate",
+            !quiet && "font-medium",
+          )}
         >
           {title}
           {number !== undefined && <span className="ml-1 font-normal text-muted-foreground">#{number}</span>}
         </a>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {trailing}
-          {meta}
-        </div>
+        {meta && (
+          // Wraps into its own hidden second line, so a detail shows whole or not at all.
+          <div className="hidden h-6 min-w-0 flex-1 flex-wrap items-center gap-x-2.5 type-narrow overflow-hidden text-xs leading-6 text-muted-foreground sm:flex">
+            {/* Nothing wraps off the front of a line, so without this the first detail could be cut in half. */}
+            <span aria-hidden className="-mr-2.5 h-6 w-0" />
+            {meta}
+          </div>
+        )}
+      </div>
+      <div className="type-narrow flex shrink-0 items-center gap-x-2.5 text-xs text-muted-foreground max-sm:pl-6.5">
+        {reason}
+        {repo && <RepoLink repo={repo} />}
+        <span className="shrink-0 whitespace-nowrap tabular-nums sm:w-8 sm:text-right">{age}</span>
       </div>
     </li>
   );
 }
 
+/** Why a row is where it is, in words. */
+function Reason({ tone, hint, children }: { tone: Tone; hint?: string; children: ReactNode }) {
+  return (
+    <span title={hint} className={cn("font-medium whitespace-nowrap", TEXT[tone])}>
+      {children}
+    </span>
+  );
+}
+
 function RepoLink({ repo }: { repo: string }) {
+  const viewer = use(ViewerContext);
+  const [owner, name] = repo.split("/");
   return (
     <AppLink
       href={boardHref({ repo })}
-      // -my-1.5/py-1.5 grow the hit target to 24px tall without pushing the row's layout.
-      className="-my-1.5 max-w-48 shrink-0 truncate py-1.5 font-mono hover:text-foreground hover:underline"
+      className="truncate py-1 hover:text-foreground hover:underline max-sm:max-w-40 sm:w-32"
       title={`Show only ${repo}`}
     >
-      {repo}
+      {owner === viewer ? name : repo}
     </AppLink>
   );
 }
 
-export function Age({ iso, verb = "updated", flagStale = true }: { iso: string; verb?: string; flagStale?: boolean }) {
+function Age({ iso, verb = "updated", flagStale = true }: { iso: string; verb?: string; flagStale?: boolean }) {
   const stale = flagStale && isStale(iso);
   return (
-    <time dateTime={iso} title={`${verb} ${new Date(iso).toLocaleString()}`} className={cn(stale && "text-orange-text")}>
+    <time
+      dateTime={iso}
+      title={`${verb} ${new Date(iso).toLocaleString()}${stale ? ", stale" : ""}`}
+      className={cn(stale && "text-orange-text")}
+    >
       {relativeAge(iso)}
-      {stale && " · stale"}
+      {stale && <span className="sr-only"> stale</span>}
     </time>
   );
 }
 
-export function Labels({ labels }: { labels: { name: string; color: string }[] }) {
+function Labels({ labels }: { labels: { name: string; color: string }[] }) {
   return labels.slice(0, 3).map((l) => (
     <span key={l.name} className="inline-flex items-center gap-1">
       <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
@@ -150,9 +207,7 @@ export function Labels({ labels }: { labels: { name: string; color: string }[] }
 function CommonMeta({ item }: { item: PullRequest | Issue }) {
   return (
     <>
-      <RepoLink repo={item.repo} />
       <span>{item.author}</span>
-      <Age iso={item.updatedAt} />
       {item.comments > 0 && <Comments item={item} />}
       <Labels labels={item.labels} />
     </>
@@ -160,7 +215,7 @@ function CommonMeta({ item }: { item: PullRequest | Issue }) {
 }
 
 /** The comment count, and who commented last: a bot's deploy preview or your @claude shows up here. */
-export function Comments({ item }: { item: PullRequest | Issue }) {
+function Comments({ item }: { item: PullRequest | Issue }) {
   const last = item.latestComment;
   const count = (
     <>
@@ -199,15 +254,15 @@ export function Comments({ item }: { item: PullRequest | Issue }) {
   );
 }
 
-export function DiffStat({ pr }: { pr: PullRequest }) {
+function DiffStat({ pr }: { pr: PullRequest }) {
   return (
-    <span className="font-mono">
+    <span className="tabular-nums">
       <span className="text-success-text">+{pr.additions}</span> <span className="text-destructive">−{pr.deletions}</span>
     </span>
   );
 }
 
-export const CHECKS: Record<ChecksState, { icon: typeof CircleCheck; className: string; label: string } | null> = {
+const CHECKS: Record<ChecksState, { icon: typeof CircleCheck; className: string; label: string } | null> = {
   passing: { icon: CircleCheck, className: "text-success", label: "Checks passing" },
   failing: { icon: CircleX, className: "text-destructive", label: "Checks failing" },
   pending: { icon: CircleDashed, className: "text-warning", label: "Checks running" },
@@ -244,14 +299,31 @@ const REVIEW: Record<NonNullable<PullRequest["review"]>, { label: string; tone: 
   REVIEW_REQUIRED: { label: "Needs review", tone: "muted" },
 };
 
+type ItemRowProps = LiveProp & { showRepo?: boolean; reason?: ReactNode; quiet?: boolean; edge?: Stat };
+
 /**
- * `perspective` picks what matters: as the author you want your next step;
- * as a reviewer/maintainer you want size and the current review state.
+ * `perspective` picks what matters when nothing else gives a `reason`: as the author you want
+ * your next step; as a reviewer or maintainer, the current review state.
  */
-export function PrRow({ pr, perspective, live }: LiveProp & { pr: PullRequest; perspective: "author" | "reviewer" }) {
+function PrRow({
+  pr,
+  perspective,
+  reason,
+  showRepo = true,
+  quiet,
+  edge,
+  live,
+}: ItemRowProps & { pr: PullRequest; perspective: "author" | "reviewer" }) {
   const Icon = pr.isDraft ? GitPullRequestDraft : GitPullRequest;
-  const step = NEXT_STEP[prNextStep(pr)];
   const review = pr.review && REVIEW[pr.review];
+  const state =
+    perspective === "author"
+      ? NEXT_STEP[prNextStep(pr)]
+      : pr.isDraft
+        ? NEXT_STEP.draft
+        : pr.conflicting
+          ? NEXT_STEP["resolve-conflicts"]
+          : review;
   return (
     <Row
       icon={
@@ -264,32 +336,28 @@ export function PrRow({ pr, perspective, live }: LiveProp & { pr: PullRequest; p
       url={pr.url}
       number={pr.number}
       live={live}
+      quiet={quiet}
+      edge={edge}
+      repo={showRepo ? pr.repo : undefined}
+      age={<Age iso={pr.updatedAt} />}
       meta={
         <>
           <CommonMeta item={pr} />
           <DiffStat pr={pr} />
         </>
       }
-      trailing={
+      reason={
         <>
           {pr.claude && <ClaudeStatusPill status={pr.claude} />}
           <Checks state={pr.checks} />
-          {perspective === "author" ? (
-            <Pill tone={step.tone}>{step.label}</Pill>
-          ) : pr.isDraft ? (
-            <Pill tone="muted">Draft</Pill>
-          ) : pr.conflicting ? (
-            <Pill tone="orange">Conflicts</Pill>
-          ) : (
-            review && <Pill tone={review.tone}>{review.label}</Pill>
-          )}
+          {reason ?? (state && <Reason tone={state.tone}>{state.label}</Reason>)}
         </>
       }
     />
   );
 }
 
-export function IssueRow({ issue, live }: LiveProp & { issue: Issue }) {
+function IssueRow({ issue, reason, showRepo = true, quiet, edge, live }: ItemRowProps & { issue: Issue }) {
   return (
     <Row
       icon={<CircleDot aria-label="Issue" className="size-4 text-success" />}
@@ -297,18 +365,38 @@ export function IssueRow({ issue, live }: LiveProp & { issue: Issue }) {
       url={issue.url}
       number={issue.number}
       live={live}
-      meta={
+      quiet={quiet}
+      edge={edge}
+      repo={showRepo ? issue.repo : undefined}
+      age={<Age iso={issue.updatedAt} />}
+      meta={<CommonMeta item={issue} />}
+      reason={
         <>
-          <CommonMeta item={issue} />
-          {/* Last: Ask @claude stays invisible until you hover or focus the row, and mustn't leave a gap. */}
           <ClaudeAction issue={issue} />
+          {reason}
         </>
       }
     />
   );
 }
 
-export const SEVERITY_TONE: Record<Severity, Tone> = {
+/** Something that needs you, with why. */
+export function TaskRow({ task, showRepo, live }: LiveProp & { task: Task; showRepo?: boolean }) {
+  const reason = <Reason tone={task.tone}>{task.reason}</Reason>;
+  if (task.kind === "pr")
+    return <PrRow pr={task.item} perspective="author" reason={reason} edge={task.stat} showRepo={showRepo} live={live} />;
+  if (task.kind === "issue") return <IssueRow issue={task.item} reason={reason} edge={task.stat} showRepo={showRepo} live={live} />;
+  return <AlertRow alert={task.item} reason={reason} edge={task.stat} showRepo={showRepo} live={live} />;
+}
+
+/** Something that can wait. */
+export function LaterRow({ item, showRepo, live }: LiveProp & { item: LaterItem; showRepo?: boolean }) {
+  if ("severity" in item) return <AlertRow alert={item} showRepo={showRepo} live={live} quiet />;
+  if (item.kind === "issue") return <IssueRow issue={item} showRepo={showRepo} live={live} quiet />;
+  return <PrRow pr={item} perspective={item.mine ? "author" : "reviewer"} showRepo={showRepo} live={live} quiet />;
+}
+
+const SEVERITY_TONE: Record<Severity, Tone> = {
   critical: "danger",
   high: "orange",
   medium: "warning",
@@ -322,7 +410,7 @@ export const SOURCE: Record<AlertSource, { icon: typeof Package; label: string }
   "secret-scanning": { icon: KeyRound, label: "Secret scanning" },
 };
 
-export function AlertRow({ alert, live }: LiveProp & { alert: SecurityAlert }) {
+function AlertRow({ alert, reason, showRepo = true, quiet, edge, live }: ItemRowProps & { alert: SecurityAlert }) {
   const source = SOURCE[alert.source];
   return (
     <Row
@@ -330,18 +418,22 @@ export function AlertRow({ alert, live }: LiveProp & { alert: SecurityAlert }) {
       title={alert.title}
       url={alert.url}
       live={live}
+      quiet={quiet}
+      edge={edge}
+      repo={showRepo ? alert.repo : undefined}
+      age={<Age iso={alert.createdAt} verb="opened" flagStale={false} />}
       meta={
         <>
-          <RepoLink repo={alert.repo} />
           <span>{source.label}</span>
-          {alert.detail && <span className="max-w-64 truncate font-mono">{alert.detail}</span>}
-          <Age iso={alert.createdAt} verb="opened" flagStale={false} />
+          {alert.detail && <span>{alert.detail}</span>}
         </>
       }
-      trailing={
-        <Pill tone={SEVERITY_TONE[alert.severity]} className="capitalize">
-          {alert.severity}
-        </Pill>
+      reason={
+        reason ?? (
+          <Reason tone={SEVERITY_TONE[alert.severity]}>
+            <span className="capitalize">{alert.severity}</span>
+          </Reason>
+        )
       }
     />
   );
@@ -361,22 +453,23 @@ export function BranchRow({ branch }: { branch: StaleBranch }) {
       icon={<GitBranch aria-hidden className="size-4 text-muted-foreground" />}
       title={branch.name}
       url={branch.url}
+      quiet
+      repo={branch.repo}
+      age={<Age iso={branch.committedAt} verb="last commit" flagStale={false} />}
       meta={
         <>
-          <RepoLink repo={branch.repo} />
-          <span>{branch.author}</span>
-          <Age iso={branch.committedAt} verb="last commit" flagStale={false} />
           {branch.pr && (
-            <a href={branch.pr.url} target="_blank" rel="noreferrer" className="-my-1.5 py-1.5 hover:text-foreground hover:underline">
+            <a href={branch.pr.url} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
               #{branch.pr.number}
             </a>
           )}
+          <span>{branch.author}</span>
         </>
       }
-      trailing={
-        <Pill tone={reason.tone}>
-          <span title={reason.hint}>{reason.label}</span>
-        </Pill>
+      reason={
+        <Reason tone={reason.tone} hint={reason.hint}>
+          {reason.label}
+        </Reason>
       }
     />
   );
@@ -391,14 +484,11 @@ export function ActivityRow({ event }: { event: ActivityEvent }) {
       icon={<img src={event.user.avatarUrl} alt="" width={16} height={16} className="size-4 rounded-full" />}
       title={`${event.user.login} ${verb}`}
       url={event.user.url}
-      meta={
-        <>
-          <Icon aria-hidden className={cn("size-3", className)} />
-          {event.kind !== "follow" && <RepoLink repo={event.repo} />}
-          <Age iso={event.at} verb={firstSeen ? "first seen" : verb} flagStale={false} />
-          {firstSeen && <span>(first seen)</span>}
-        </>
-      }
+      quiet
+      repo={event.kind === "follow" ? undefined : event.repo}
+      age={<Age iso={event.at} verb={firstSeen ? "first seen" : verb} flagStale={false} />}
+      meta={firstSeen && <span>first seen</span>}
+      reason={<Icon aria-hidden className={cn("size-3.5", className)} />}
     />
   );
 }

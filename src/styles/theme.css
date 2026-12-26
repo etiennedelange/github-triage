@@ -1,0 +1,117 @@
+/* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
+   Hue means urgency. The one exception is violet: what you can act on, and what's new. */
+
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* Metric-matched fallback: text barely moves when the web font swaps in. */
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 98%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --font-sans: "Archivo Variable", "Archivo Fallback", ui-sans-serif, system-ui, sans-serif;
+  /* Only for commands and code. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 5px;
+
+  /* The strip and the row edges: the same in both themes, always with black on top. */
+  --urgent-danger: #ff625a;
+  --urgent-orange: #ff9d42;
+  --urgent-warning: #ffd23f;
+  --urgent-success: #45d98a;
+  --urgent-ink: #000000;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-elevated: #f4f4f7;
+  --bg-highlight: #e8e8ee;
+  --line: #dadae2;
+  --line-strong: #a9a9b8;
+  --fg: #08080c;
+  --fg-subtle: #585868;
+  --violet: #5230e0;
+  --on-violet: #ffffff;
+  --success: #0c8a4a;
+  --success-text: #08703b;
+  --warning: #b58900;
+  --warning-text: #735600;
+  --orange: #d96a00;
+  --orange-text: #9c4600;
+  --danger-text: #c01724;
+  --urgent-muted: #d3d3dc;
+  --selection: rgb(82 48 224 / 0.18);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elevated: #131318;
+  --bg-highlight: #22222b;
+  --line: #2c2c37;
+  --line-strong: #565666;
+  --fg: #f5f5f8;
+  --fg-subtle: #a3a3b3;
+  --violet: #a194ff;
+  --on-violet: #000000;
+  --success: #45d98a;
+  --success-text: #45d98a;
+  --warning: #ffd23f;
+  --warning-text: #ffd23f;
+  --orange: #ff9d42;
+  --orange-text: #ff9d42;
+  --danger-text: #ff7d76;
+  --urgent-muted: #9c9cab;
+  --selection: rgb(161 148 255 / 0.35);
+}
+
+@theme inline {
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-orange: var(--orange);
+  --color-orange-text: var(--orange-text);
+  --color-urgent-danger: var(--urgent-danger);
+  --color-urgent-orange: var(--urgent-orange);
+  --color-urgent-warning: var(--urgent-warning);
+  --color-urgent-success: var(--urgent-success);
+  --color-urgent-muted: var(--urgent-muted);
+  --color-urgent-ink: var(--urgent-ink);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+/* Archivo's width is part of the scale: headings run wide, rows a little narrow, details narrower. */
+@utility type-wide {
+  font-stretch: 116%;
+}
+@utility type-narrow {
+  font-stretch: 88%;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-stretch: 96%;
+  line-height: 1.5;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+:where(h1, h2, h3, h4) {
+  text-wrap: balance;
+}
+:where(p, li, dd) {
+  text-wrap: pretty;
+}

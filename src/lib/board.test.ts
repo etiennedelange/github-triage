@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { allTasks, buildBoard, filterBoard, repoLoads, type BoardInput } from "./board";
+import {
+  allTasks,
+  buildBoard,
+  filterBoard,
+  isQuiet,
+  NONE_UNLISTED,
+  onlyStat,
+  repoHealth,
+  repoLoads,
+  statCounts,
+  type BoardInput,
+} from "./board";
 import type { Issue, PullRequest, SecurityAlert, Severity } from "./triage";
 
 let n = 0;
@@ -122,9 +133,50 @@ describe("filterBoard and repoLoads", () => {
 
   it("ranks repos by what needs you, then by what can wait", () => {
     expect(repoLoads(board)).toEqual([
-      { repo: "o/b", now: 2, later: 0 },
-      { repo: "o/a", now: 1, later: 1 },
-      { repo: "o/c", now: 0, later: 1 },
+      { repo: "o/b", now: 2, later: 0, unlisted: NONE_UNLISTED },
+      { repo: "o/a", now: 1, later: 1, unlisted: NONE_UNLISTED },
+      { repo: "o/c", now: 0, later: 1, unlisted: NONE_UNLISTED },
     ]);
+  });
+
+  it("lists every repo of yours, by what's open even if no list holds it, quiet ones last", () => {
+    const repos = [
+      { repo: "o/quiet", unlisted: NONE_UNLISTED },
+      { repo: "o/a", unlisted: NONE_UNLISTED },
+      { repo: "o/bots", unlisted: { prs: 7, issues: 0 } },
+    ];
+    const loads = repoLoads(board, repos);
+    expect(loads.map((l) => l.repo)).toEqual(["o/b", "o/a", "o/bots", "o/c", "o/quiet"]);
+    expect(loads.filter(isQuiet).map((l) => l.repo)).toEqual(["o/quiet"]);
+  });
+});
+
+describe("stats and health", () => {
+  const board = buildBoard(
+    input({ mine: [pr({ checks: "failing", repo: "o/a" }), pr({ conflicting: true, repo: "o/b" })], assigned: [issue("o/c")] }),
+  );
+  const load = (repo: string, checks: "passing" | "failing" = "passing") => ({
+    repo,
+    now: 0,
+    later: 0,
+    unlisted: NONE_UNLISTED,
+    branch: { name: "main", checks },
+  });
+
+  it("counts by reason, and narrows to one", () => {
+    expect([...statCounts(board)]).toEqual([
+      ["checks", 1],
+      ["conflicts", 1],
+      ["work", 1],
+    ]);
+    const only = onlyStat(board, "conflicts");
+    expect(allTasks(only).map((t) => t.repo)).toEqual(["o/b"]);
+  });
+
+  it("says what's wrong, worst first, and never calls an unchecked repo good", () => {
+    expect(repoHealth(load("o/a", "failing"), board, true)).toEqual({ state: "bad", words: "main is failing, 1 with failing checks" });
+    expect(repoHealth(load("o/b"), board, true)).toEqual({ state: "warn", words: "1 with conflicts" });
+    expect(repoHealth(load("o/c"), board, true).state).toBe("good");
+    expect(repoHealth(load("o/c"), board, false).state).toBe("unknown");
   });
 });

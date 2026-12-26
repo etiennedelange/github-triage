@@ -1,8 +1,9 @@
 // What the board's two views have in common.
 
 import { ExternalLink } from "lucide-react";
+import type { ReactNode } from "react";
 
-import type { Action } from "@/lib/board";
+import type { Action, RepoLoad } from "@/lib/board";
 import type { Failure } from "@/lib/github/result";
 
 /** A list that has its own request: what it holds, or why it can't say yet. */
@@ -43,6 +44,31 @@ export const ACTION_LABEL: Record<Action, { verb: string; what: string }> = {
   merge: { verb: "Merge", what: "Ready to go" },
   work: { verb: "Work on", what: "Assigned to you" },
 };
+
+/** Open items on a repo that no list here holds (Dependabot's older PRs, mostly), with where to see them. */
+export function Unlisted({ repo, unlisted: { prs, issues } }: Pick<RepoLoad, "repo" | "unlisted">) {
+  const link = (n: number, one: string, path: string) =>
+    n > 0 && (
+      <a
+        href={`https://github.com/${repo}/${path}`}
+        target="_blank"
+        rel="noreferrer"
+        className="block w-fit underline underline-offset-4 hover:text-foreground"
+      >
+        {n} more {one}
+        {n > 1 && "s"} on GitHub
+      </a>
+    );
+  return (
+    <>
+      {link(prs, "pull request", "pulls")}
+      {link(issues, "issue", "issues")}
+    </>
+  );
+}
+
+/** A group or list with what the layout needs to know to balance the columns. */
+export type BoardSection = { id: string; later: boolean; rows: number; node: ReactNode };
 
 export type More = Record<"review" | "mine" | "assigned" | "incoming" | "untriaged", Truncated | undefined>;
 

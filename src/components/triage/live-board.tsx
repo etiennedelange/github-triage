@@ -2,14 +2,18 @@ import type { ReactNode } from "react";
 
 import { useBranches, useSecurity } from "@/client/api";
 import type { View } from "@/client/url";
-import { allTasks, buildBoard, filterBoard, repoLoads } from "@/lib/board";
+import { allTasks, buildBoard, filterBoard, NONE_UNLISTED, onlyStat, repoHealth, repoLoads, type Stat } from "@/lib/board";
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
 import { overlayAlerts, overlayItems } from "@/lib/live";
 import type { InboxSection, Issue, PullRequest } from "@/lib/triage";
 
+import { CommandBar } from "./command-bar";
 import { useLive, useLiveConnection } from "./live";
+import { Overview } from "./overview";
+import { RepoFilter } from "./repo-filter";
 import { RepoMap } from "./repo-map";
+import { ViewerContext } from "./rows";
 import { securityNotice } from "./security-notes";
 import { loaded, type Loaded, type RowNews, type Truncated } from "./shared";
 import { StaleNotice } from "./states";
@@ -23,12 +27,14 @@ export function LiveBoard({
   inbox,
   repo,
   view,
+  show,
   oauth,
   contextLine,
 }: {
   inbox: Inbox;
   repo?: string;
   view: View;
+  show?: Stat;
   oauth: boolean;
   contextLine: ReactNode;
 }) {
@@ -71,9 +77,10 @@ export function LiveBoard({
     alerts: alerts?.items ?? [],
     branches: branches.state === "ok" ? branches.data.branches : [],
   });
-  const board = filterBoard(everything, repo);
-  const loads = repoLoads(everything);
-  const count = allTasks(board).length;
+  const scoped = filterBoard(everything, repo);
+  const board = show ? onlyStat(scoped, show) : scoped;
+  const loads = repoLoads(everything, inbox.repos);
+  const unlisted = loads.find((l) => l.repo === repo)?.unlisted ?? NONE_UNLISTED;
   const more = {
     review: truncated("review", review),
     mine: truncated("mine", mine),
@@ -83,53 +90,55 @@ export function LiveBoard({
   };
   // Set while the alerts may not be the whole picture: no all-clear then.
   const notice = securityNotice(security, repo, oauth);
-  const headline = (
-    <Headline
-      count={count}
-      atLeast={!!(more.review || more.mine || more.assigned || more.incoming)}
-      repo={repo}
-      complete={!notice && !inbox.stale && !inbox.outdated}
-    />
+  const load = loads.find((l) => l.repo === repo);
+
+  // At least one scanner ran on it, and none failed; one that's switched off has nothing to say.
+  const statuses = (r: SecurityReport["repos"][number]) => Object.values(r.scanners).map((s) => s.status);
+  const checked = new Set(
+    security.state === "ok"
+      ? security.data.repos
+          .filter((r) => statuses(r).includes("ok") && statuses(r).every((s) => s === "ok" || s === "disabled"))
+          .map((r) => r.repo)
+      : [],
   );
+  const health = new Map(loads.map((l) => [l.repo, repoHealth(l, everything, checked.has(l.repo))]));
+  // Narrowed to one reason, only the repos that have it.
+  const mapped = show ? repoLoads(board) : repo ? (load ? [load] : []) : loads;
+  const shownNotice = !show || show === "critical" || show === "high" ? notice : null;
 
   return (
-    <div id="panels" tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
-      {inbox.stale && <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />}
-      {contextLine}
-      {view === "repos" ? (
-        <RepoMap
-          headline={headline}
-          board={board}
-          loads={repo ? loads.filter((l) => l.repo === repo) : loads}
-          notice={notice}
-          news={news}
-        />
-      ) : (
-        <Todo
-          headline={headline}
-          board={board}
-          loads={loads}
-          more={more}
-          notice={notice}
-          security={security}
-          branches={branches}
+    <ViewerContext value={inbox.viewer.login}>
+      <div id="panels" tabIndex={-1} className="scroll-mt-4 space-y-3.5 outline-none">
+        {inbox.stale && <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />}
+        {contextLine}
+        <Overview
+          board={scoped}
+          atLeast={!!(more.review || more.mine || more.assigned || more.incoming || unlisted.prs)}
+          complete={!notice && !inbox.stale && !inbox.outdated && !unlisted.prs && !unlisted.issues}
           repo={repo}
-          oauth={oauth}
-          news={news}
+          show={show}
+          view={view}
         />
-      )}
-    </div>
+        <RepoFilter loads={loads} health={health} active={repo} view={view} />
+        {show && !allTasks(board).length && <p className="text-muted-foreground">Nothing left here.</p>}
+        {view === "repos" ? (
+          <RepoMap board={board} loads={mapped} health={health} notice={shownNotice} news={news} />
+        ) : (
+          <Todo
+            board={board}
+            load={load}
+            more={more}
+            notice={shownNotice}
+            onlyNow={!!show}
+            security={security}
+            branches={branches}
+            repo={repo}
+            oauth={oauth}
+            news={news}
+          />
+        )}
+      </div>
+      <CommandBar board={everything} loads={loads} />
+    </ViewerContext>
   );
-}
-
-/** Never claims the all-clear while the security scan is missing or partial, or the inbox is old. */
-function Headline({ count, atLeast, repo, complete }: { count: number; atLeast: boolean; repo?: string; complete: boolean }) {
-  const where = repo ? ` in ${repo}` : "";
-  const text =
-    count === 0
-      ? complete
-        ? `Nothing needs you${where}`
-        : `Nothing needs you so far${where}`
-      : `${count}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "thing needs" : "things need"} you${where}`;
-  return <h1 className="text-3xl leading-[1.1] font-semibold tracking-tight break-words sm:text-[2.5rem]">{text}</h1>;
 }
