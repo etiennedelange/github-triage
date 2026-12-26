@@ -343,6 +343,7 @@ export function branches() {
     },
   });
   const repo = (nameWithOwner: string, refs: ReturnType<typeof ref>[]) => ({
+    id: nameWithOwner,
     nameWithOwner,
     url: `https://github.com/${nameWithOwner}`,
     defaultBranchRef: { name: "main" },

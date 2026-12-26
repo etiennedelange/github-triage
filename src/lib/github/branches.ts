@@ -1,32 +1,48 @@
-// Stale branches on your repos, in one GraphQL round trip: branches left behind after their
+// Stale branches on your repos: branches left behind after their
 // PR merged or closed, and branches nobody has pushed to in STALE_DAYS with no PR at all.
 // Branches with an open PR are skipped; the PR panels already show them.
 
 import { z } from "zod";
 
+import type { Snapshot } from "@/lib/snapshot";
 import { isStale } from "@/lib/triage";
 
-import { graphql, type GitHubAuth } from "./http";
+import { graphql, mapLimit, type GitHubAuth } from "./http";
 
 /** Branches read per repo. A repo with more says so in `truncated`. */
 const BRANCHES_PER_REPO = 100;
 
-const QUERY = `
-query Branches($repos: Int!, $affiliations: [RepositoryAffiliation], $branches: Int!) {
+/**
+ * Every repo's branches in one query took 5 to 9 seconds, and GitHub drops one at about 10. So the
+ * repos are listed first, then read a few per request, with few enough at once to leave
+ * connections for the inbox (a Durable Object gets six).
+ */
+const REPOS_PER_REQUEST = 5;
+const REQUESTS_AT_ONCE = 4;
+
+const REPOS_QUERY = `
+query BranchRepos($repos: Int!, $affiliations: [RepositoryAffiliation]) {
   viewer {
     repositories(ownerAffiliations: $affiliations, isFork: false, isArchived: false, first: $repos, orderBy: { field: PUSHED_AT, direction: DESC }) {
-      nodes {
-        nameWithOwner
-        url
-        defaultBranchRef { name }
-        refs(refPrefix: "refs/heads/", first: $branches) {
-          totalCount
-          nodes {
-            name
-            target { ... on Commit { committedDate author { name user { login } } } }
-            associatedPullRequests(first: 1, orderBy: { field: UPDATED_AT, direction: DESC }) {
-              nodes { number url state closedAt }
-            }
+      nodes { id nameWithOwner }
+    }
+  }
+}`;
+
+const BRANCHES_QUERY = `
+query Branches($ids: [ID!]!, $branches: Int!) {
+  nodes(ids: $ids) {
+    ... on Repository {
+      nameWithOwner
+      url
+      defaultBranchRef { name }
+      refs(refPrefix: "refs/heads/", first: $branches) {
+        totalCount
+        nodes {
+          name
+          target { ... on Commit { committedDate author { name user { login } } } }
+          associatedPullRequests(first: 1, orderBy: { field: UPDATED_AT, direction: DESC }) {
+            nodes { number url state closedAt }
           }
         }
       }
@@ -64,7 +80,10 @@ const repoNode = z.object({
 });
 export type RepoNode = z.infer<typeof repoNode>;
 
-const response = z.object({ viewer: z.object({ repositories: z.object({ nodes: z.array(repoNode.nullable()) }) }) });
+const reposResponse = z.object({
+  viewer: z.object({ repositories: z.object({ nodes: z.array(z.object({ id: z.string(), nameWithOwner: z.string() }).nullable()) }) }),
+});
+const branchesResponse = z.object({ nodes: z.array(repoNode.nullable()) });
 
 /**
  * Why a branch is listed. `merged`/`closed`: its PR is done and it has had no commits since,
@@ -83,13 +102,12 @@ export type StaleBranch = {
   pr?: { number: number; url: string };
 };
 
-export type BranchReport = {
+export type BranchReport = Snapshot & {
   branches: StaleBranch[];
   /** Repos checked. */
   repos: number;
   /** Repos with more branches than were read. */
   truncated: string[];
-  fetchedAt: string;
 };
 
 const REASON_RANK: Record<StaleReason, number> = { merged: 0, closed: 1, idle: 2 };
@@ -125,16 +143,20 @@ export function staleBranches(repos: RepoNode[], now = Date.now()): StaleBranch[
 export async function fetchBranches(auth: GitHubAuth, owners: string[], max: number): Promise<BranchReport> {
   const fetchedAt = new Date().toISOString();
   const wanted = new Set(owners.map((o) => o.toLowerCase()));
-  const data = response.parse(
-    await graphql(auth, QUERY, {
+  const listed = reposResponse.parse(
+    await graphql(auth, REPOS_QUERY, {
       repos: Math.min(max, 100),
       affiliations: wanted.size > 1 ? ["OWNER", "ORGANIZATION_MEMBER"] : ["OWNER"],
-      branches: BRANCHES_PER_REPO,
     }),
   );
-  const repos = data.viewer.repositories.nodes.filter(
-    (r): r is RepoNode => r !== null && wanted.has(r.nameWithOwner.split("/")[0].toLowerCase()),
+  const ids = listed.viewer.repositories.nodes.flatMap((r) => (r && wanted.has(r.nameWithOwner.split("/")[0].toLowerCase()) ? [r.id] : []));
+  const batches = Array.from({ length: Math.ceil(ids.length / REPOS_PER_REQUEST) }, (_, i) =>
+    ids.slice(i * REPOS_PER_REQUEST, (i + 1) * REPOS_PER_REQUEST),
   );
+  const answers = await mapLimit(batches, REQUESTS_AT_ONCE, async (batch) =>
+    branchesResponse.parse(await graphql(auth, BRANCHES_QUERY, { ids: batch, branches: BRANCHES_PER_REPO })),
+  );
+  const repos = answers.flatMap((a) => a.nodes).filter((r) => r !== null);
   return {
     branches: staleBranches(repos, Date.parse(fetchedAt)),
     repos: repos.length,

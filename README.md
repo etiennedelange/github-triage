@@ -62,7 +62,7 @@ The scan runs in the background in small batches, never inside a page request: s
 
 ### Stale branches
 
-**Branches to clean up** checks up to `TRIAGE_MAX_REPOS` of your most recently pushed repos (you plus `TRIAGE_OWNERS`) in one GraphQL request, reading up to 100 branches each. The default branch and any branch with an open PR are skipped. A branch is listed as _Merged_ or _PR closed_ when its latest PR is done and nothing was pushed to it afterwards, so it's safe to delete, and as _No PR_ when it never had one and its last commit is 14+ days old. A branch pushed to after its PR closed counts as having no PR. The list is kept for 15 minutes; Refresh, and Push or closed Pull request webhooks, refetch it.
+**Branches to clean up** checks up to `TRIAGE_MAX_REPOS` of your most recently pushed repos (you plus `TRIAGE_OWNERS`) five repos per GraphQL request, reading up to 100 branches each. The default branch and any branch with an open PR are skipped. A branch is listed as _Merged_ or _PR closed_ when its latest PR is done and nothing was pushed to it afterwards, so it's safe to delete, and as _No PR_ when it never had one and its last commit is 14+ days old. A branch pushed to after its PR closed counts as having no PR. The list is kept for 15 minutes; Refresh, and Push or closed Pull request webhooks, refetch it. The old list stays up while a new one loads, or if GitHub fails.
 
 ### Fix with Claude
 
@@ -88,7 +88,7 @@ They come from webhooks, so they need the deployed app (local mode gets no webho
 
 ### Caching
 
-The Hub Durable Object is the only cache. It keeps the PR/issue inbox (one GraphQL request per list, and one for Dependabot's PRs, sent together) for about a minute, the last security scan for 15 minutes, stars & followers for five minutes, and stale branches for 15. **Refresh** refetches the inbox, stars & followers and stale branches; webhook events also expire it, so the next page load is fresh. If GitHub fails (it drops queries that take about 10 seconds with a 502), a request is retried once; after that you see the last good inbox with a note saying how old it is, and the page keeps trying. Opening the dashboard shows the stored inbox at once, however old, while a new one loads; the header says "Updating" until it's in. The Worker logs how long each GraphQL query took, by name, and GitHub's message when one fails. In the browser, TanStack Query shares each response across components.
+The Hub Durable Object is the only cache. It keeps the PR/issue inbox (one GraphQL request per list, and one for Dependabot's PRs, sent together) for about a minute, the last security scan for 15 minutes, stars & followers for five minutes, and stale branches for 15. **Refresh** refetches the inbox, stars & followers and stale branches; webhook events also expire it, so the next page load is fresh. If GitHub fails (it drops queries that take about 10 seconds with a 502), a request is retried once; after that you see the last good inbox with a note saying how old it is, and the page keeps trying. The stale-branch list works the same way. Opening the dashboard shows the stored inbox at once, however old, while a new one loads; the header says "Updating" until it's in. The Worker logs how long each GraphQL query took, by name, and GitHub's message when one fails. In the browser, TanStack Query shares each response across components.
 
 ## Deploying to Cloudflare
 

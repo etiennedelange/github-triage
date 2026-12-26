@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { GitHubError } from "./http";
-import { fetchInbox, isFresh, lastGood, newest, type Inbox } from "./inbox";
-import { MissingTokenError } from "./result";
+import { fetchInbox } from "./inbox";
 
 const auth = { token: "t", api: "http://github.test" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -93,31 +91,5 @@ describe("fetchInbox", () => {
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(calls));
     }
     expect(logged.mock.calls.flat().join()).toMatch(/Inbox_mine failed \(403\) after \d+ms: no/);
-  });
-});
-
-describe("stored inbox", () => {
-  const inbox = { fetchedAt: "2026-01-01T00:00:00Z" } as Inbox;
-  const at = Date.parse(inbox.fetchedAt);
-
-  it("is current for a minute, or until GitHub reports a change", () => {
-    expect(isFresh(inbox, 0, at + 59_000)).toBe(true);
-    expect(isFresh(inbox, 0, at + 60_000)).toBe(false);
-    expect(isFresh(inbox, at + 1, at + 2)).toBe(false);
-  });
-
-  it("never gives way to an older one", () => {
-    const old = { ok: true as const, data: inbox };
-    const fresh = { ok: true as const, data: { ...inbox, fetchedAt: "2026-01-01T00:05:00Z" } };
-    expect(newest(fresh, old)).toBe(fresh);
-    expect(newest(old, fresh)).toBe(fresh);
-    expect(newest(undefined, old)).toBe(old);
-  });
-
-  it("stands in when GitHub fails, but not when you need to sign in", () => {
-    expect(lastGood(inbox, new GitHubError("Bad gateway", 502))).toMatchObject({ fetchedAt: inbox.fetchedAt, stale: { status: 502 } });
-    expect(() => lastGood(undefined, new GitHubError("Bad gateway", 502))).toThrow("Bad gateway");
-    expect(() => lastGood(inbox, new GitHubError("Bad credentials", 401))).toThrow("Bad credentials");
-    expect(() => lastGood(inbox, new MissingTokenError())).toThrow();
   });
 });

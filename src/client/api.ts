@@ -5,8 +5,10 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { hc, type ClientResponse } from "hono/client";
 
-import { newest, type Inbox } from "@/lib/github/inbox";
+import type { BranchReport } from "@/lib/github/branches";
+import type { Inbox } from "@/lib/github/inbox";
 import type { Result } from "@/lib/github/result";
+import { newest, type Snapshot } from "@/lib/snapshot";
 import type { ApiType } from "@/worker";
 
 export const api = hc<ApiType>("/api");
@@ -44,26 +46,27 @@ export const useDeployedBuild = () =>
     staleTime: 0,
   });
 
-const currentInbox = () => queryClient.getQueryData<Result<Inbox>>(["inbox"]);
+const current = <T extends Snapshot>(key: string) => queryClient.getQueryData<Result<T>>([key]);
 
 /**
- * The first load shows the Hub's stored inbox at once, however old, then waits for GitHub's
- * answer (5 to 10 seconds) with that on screen. Later loads just wait: there's a board up already.
+ * The first load shows what the Hub has stored at once, however old, then waits for GitHub's
+ * answer (seconds) with that on screen. Later loads just wait: there's something up already.
  */
-async function loadInbox(): Promise<Result<Inbox>> {
-  if (!currentInbox()?.ok) {
-    const first: Result<Inbox> = await json(await api.inbox.$get({ query: { stored: "1" } }));
+async function loadSnapshot<T extends Snapshot>(key: string, get: (query: { stored?: "1" }) => Promise<Result<T>>): Promise<Result<T>> {
+  if (!current<T>(key)?.ok) {
+    const first = await get({ stored: "1" });
     if (!first.ok || !first.data.outdated) return first;
-    queryClient.setQueryData(["inbox"], first);
+    queryClient.setQueryData([key], first);
   }
   try {
-    return newest(currentInbox(), await json(await api.inbox.$get({ query: {} })));
+    const next = await get({});
+    return newest(current<T>(key), next);
   } catch (err) {
-    // Our own server didn't answer: keep the board, and say it's old.
-    const shown = currentInbox();
+    // Our own server didn't answer: keep what's shown, and say it's old.
+    const shown = current<T>(key);
     if (!shown?.ok) throw err;
-    const { outdated: _, ...data } = shown.data;
-    return { ok: true, data: { ...data, stale: { kind: "unexpected", message: err instanceof Error ? err.message : String(err) } } };
+    const stale = { kind: "unexpected" as const, message: err instanceof Error ? err.message : String(err) };
+    return { ok: true, data: { ...shown.data, outdated: undefined, stale } };
   }
 }
 
@@ -71,7 +74,7 @@ async function loadInbox(): Promise<Result<Inbox>> {
 export const useInbox = () =>
   useQuery({
     queryKey: ["inbox"],
-    queryFn: loadInbox,
+    queryFn: () => loadSnapshot<Inbox>("inbox", async (query) => json(await api.inbox.$get({ query }))),
     refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 30_000 : false),
   });
 
@@ -80,7 +83,12 @@ export const useActivity = () =>
   useQuery({ queryKey: ["activity"], queryFn: async () => json(await api.activity.$get()), refetchInterval: 5 * 60_000 });
 
 /** Push and PR-closed webhooks invalidate this over the live socket. */
-export const useBranches = () => useQuery({ queryKey: ["branches"], queryFn: async () => json(await api.branches.$get()) });
+export const useBranches = () =>
+  useQuery({
+    queryKey: ["branches"],
+    queryFn: () => loadSnapshot<BranchReport>("branches", async (query) => json(await api.branches.$get({ query }))),
+    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 60_000 : false),
+  });
 
 export const useRateLimits = () =>
   useQuery({ queryKey: ["rate-limits"], queryFn: async () => json(await api["rate-limits"].$get()), refetchInterval: 60_000 });
@@ -104,9 +112,9 @@ export async function refreshAll(): Promise<void> {
     api.activity.$post().then(json),
     api.branches.$post().then(json),
   ]);
-  queryClient.setQueryData(["inbox"], newest(currentInbox(), inbox));
+  queryClient.setQueryData(["inbox"], newest(current<Inbox>("inbox"), inbox));
   queryClient.setQueryData(["activity"], activity);
-  queryClient.setQueryData(["branches"], branches);
+  queryClient.setQueryData(["branches"], newest(current<BranchReport>("branches"), branches));
   await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "rate-limits" || q.queryKey[0] === "security" });
 }
 

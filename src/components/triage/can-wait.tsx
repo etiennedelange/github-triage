@@ -178,13 +178,14 @@ function List({
   );
 }
 
-function BranchesNote({ data: { repos, fetchedAt, truncated } }: { data: BranchReport }) {
+function BranchesNote({ data: { repos, fetchedAt, truncated, stale, outdated } }: { data: BranchReport }) {
   return (
     <>
       <p>
         Branches whose pull request was merged or closed, or with no pull request and no commits for {STALE_DAYS}+ days. {repos}{" "}
-        {repos === 1 ? "repo" : "repos"} checked {ago(fetchedAt)}.
+        {repos === 1 ? "repo" : "repos"} checked {ago(fetchedAt)}.{outdated && " Updating."}
       </p>
+      {stale && <p role="status">GitHub didn't answer just now, so this list may be out of date. It tries again every minute.</p>}
       {truncated.length > 0 && <p>Only the first 100 branches were checked for {truncated.join(", ")}.</p>}
     </>
   );
