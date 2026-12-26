@@ -7,6 +7,13 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 /** Answers whichever list the query asks for, with nothing in it. */
 const empty = (init?: RequestInit) => {
   const { query } = JSON.parse(init?.body as string) as { query: string };
+  if (query.includes("Inbox_repos")) {
+    const nodes = [
+      { nameWithOwner: "me/app", pullRequests: { totalCount: 9 }, issues: { totalCount: 1 } },
+      { nameWithOwner: "me/quiet", pullRequests: { totalCount: 0 }, issues: { totalCount: 0 } },
+    ];
+    return reply({ data: { viewer: { repositories: { nodes } } } });
+  }
   const section = query.match(/(\w+): search/)![1];
   return reply({ data: { viewer: { login: "me", avatarUrl: "a" }, [section]: { issueCount: 0, nodes: [] } } });
 };
@@ -22,7 +29,7 @@ describe("fetchInbox", () => {
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => empty(init));
     vi.stubGlobal("fetch", fetch);
     const inbox = await fetchInbox(auth, ["me"]);
-    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(fetch).toHaveBeenCalledTimes(7);
     expect(inbox).toMatchObject({ viewer: { login: "me" }, review: { total: 0 }, untriaged: { total: 0, items: [] } });
   });
 
@@ -58,10 +65,15 @@ describe("fetchInbox", () => {
         : { issueCount: 1, nodes: [pr(3, "ann", "2026-01-02T00:00:00Z")] };
       return reply({ data: { viewer: { login: "me", avatarUrl: "a" }, incoming } });
     });
-    const { incoming, queries } = await fetchInbox(auth, ["me"]);
+    const { incoming, queries, repos } = await fetchInbox(auth, ["me"]);
     expect(searches).toHaveLength(2);
     expect(incoming.total).toBe(104);
     expect(incoming.items.map((p) => p.number)).toEqual([2, 3, 1]);
+    // Every repo is listed, with what the lists left out: 9 PRs open, 3 fetched.
+    expect(repos).toEqual([
+      { repo: "me/app", unlisted: { prs: 6, issues: 1 } },
+      { repo: "me/quiet", unlisted: { prs: 0, issues: 0 } },
+    ]);
     expect(queries.incoming).not.toContain("dependabot"); // the "See all on GitHub" link still covers both
   });
 
@@ -75,15 +87,15 @@ describe("fetchInbox", () => {
     });
     vi.stubGlobal("fetch", fetch);
     await expect(fetchInbox(auth, ["me"])).resolves.toMatchObject({ mine: { total: 0 } });
-    expect(fetch).toHaveBeenCalledTimes(7);
+    expect(fetch).toHaveBeenCalledTimes(8);
   });
 
   it("gives up after the second 502, and never retries a refusal", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const [status, calls] of [
-      [502, 12],
-      [403, 6],
+      [502, 14],
+      [403, 7],
     ]) {
       const fetch = vi.fn(async () => reply({ message: "no" }, status));
       vi.stubGlobal("fetch", fetch);

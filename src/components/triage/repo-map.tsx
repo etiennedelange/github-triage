@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
 import { AppLink, boardHref } from "@/client/url";
-import { ACTIONS, type Board, type RepoLoad, type Task } from "@/lib/board";
+import { ACTIONS, isQuiet, type Board, type RepoLoad, type Task } from "@/lib/board";
 import { cn } from "@/lib/utils";
 
 import { TEXT } from "./rows";
-import { ACTION_LABEL, type RowNews } from "./shared";
+import { ACTION_LABEL, Unlisted, type RowNews } from "./shared";
 
 /** Tasks per cell before the rest becomes a link to the repo's own list. */
 const PER_CELL = 4;
@@ -35,11 +35,14 @@ export function RepoMap({
   notice: ReactNode;
   news: RowNews;
 }) {
+  // Repos with nothing open get a line instead of a row, unless you picked one.
+  const quiet = loads.length > 1 ? loads.filter(isQuiet) : [];
+  const rows = loads.filter((l) => !quiet.includes(l));
   return (
     <div className="space-y-5">
       {headline}
       {notice && <div className="max-w-2xl">{notice}</div>}
-      {loads.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-muted-foreground">No open items on your repos.</p>
       ) : (
         // `relative`: the sr-only text inside is absolutely positioned, and must scroll with the table.
@@ -61,18 +64,39 @@ export function RepoMap({
               </tr>
             </thead>
             <tbody>
-              {loads.map((load) => (
+              {rows.map((load) => (
                 <RepoRow key={load.repo} load={load} board={board} news={news} />
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {quiet.length > 0 && (
+        <section aria-labelledby="quiet-title" className="border-t pt-3 text-sm">
+          <h2 id="quiet-title" className="font-semibold">
+            Nothing open
+          </h2>
+          <ul className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground">
+            {quiet.map(({ repo }) => (
+              <li key={repo}>
+                <a
+                  href={`https://github.com/${repo}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block py-1.5 break-words hover:underline"
+                >
+                  {repo}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
 
-function RepoRow({ load: { repo, now }, board, news }: { load: RepoLoad; board: Board; news: RowNews }) {
+function RepoRow({ load: { repo, now, unlisted }, board, news }: { load: RepoLoad; board: Board; news: RowNews }) {
   const [owner, name] = repo.split("/");
   const later = (Object.keys(LATER) as (keyof typeof LATER)[])
     .map((key) => ({ key, n: board.later[key].filter((i) => i.repo === repo).length }))
@@ -84,7 +108,9 @@ function RepoRow({ load: { repo, now }, board, news }: { load: RepoLoad; board: 
           <span className="block font-semibold text-foreground">{name}</span>
           <span className="block">{owner}</span>
         </AppLink>
-        <span className="mt-1.5 block">{now === 0 ? "Nothing needs you" : now === 1 ? "1 needs you" : `${now} need you`}</span>
+        <span className="mt-1.5 block">
+          {now === 0 ? (unlisted.prs ? "Nothing needs you so far" : "Nothing needs you") : now === 1 ? "1 needs you" : `${now} need you`}
+        </span>
       </th>
       {ACTIONS.map((a) => (
         <td key={a} className={cell}>
@@ -99,6 +125,9 @@ function RepoRow({ load: { repo, now }, board, news }: { load: RepoLoad; board: 
             </li>
           ))}
         </ul>
+        <div className="mt-1 space-y-1">
+          <Unlisted repo={repo} unlisted={unlisted} short />
+        </div>
       </td>
     </tr>
   );

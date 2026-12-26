@@ -2,8 +2,9 @@
 
 import { ExternalLink } from "lucide-react";
 
-import type { Action } from "@/lib/board";
+import type { Action, RepoLoad } from "@/lib/board";
 import type { Failure } from "@/lib/github/result";
+import { cn } from "@/lib/utils";
 
 /** A list that has its own request: what it holds, or why it can't say yet. */
 export type Loaded<T> = { state: "pending" } | { state: "ok"; data: T } | { state: "failed"; error: Failure; retry: () => void };
@@ -43,6 +44,29 @@ export const ACTION_LABEL: Record<Action, { verb: string; what: string }> = {
   merge: { verb: "Merge", what: "Ready to go" },
   work: { verb: "Work on", what: "Assigned to you" },
 };
+
+/** Open items on a repo that no list here holds (Dependabot's older PRs, mostly), with where to see them. */
+export function Unlisted({ repo, unlisted: { prs, issues }, short }: Pick<RepoLoad, "repo" | "unlisted"> & { short?: boolean }) {
+  const link = (n: number, one: string, path: string) =>
+    n > 0 && (
+      <a
+        href={`https://github.com/${repo}/${path}`}
+        target="_blank"
+        rel="noreferrer"
+        className="block w-fit underline underline-offset-4 hover:text-foreground"
+      >
+        {n} more {one}
+        {n > 1 && "s"}
+        <span className={cn(short && "sr-only")}> on GitHub</span>
+      </a>
+    );
+  return (
+    <>
+      {link(prs, "pull request", "pulls")}
+      {link(issues, "issue", "issues")}
+    </>
+  );
+}
 
 export type More = Record<"review" | "mine" | "assigned" | "incoming" | "untriaged", Truncated | undefined>;
 

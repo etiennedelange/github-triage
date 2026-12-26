@@ -8,6 +8,7 @@ import type { Snapshot } from "@/lib/snapshot";
 import { isStale } from "@/lib/triage";
 
 import { graphql, mapLimit, type GitHubAuth } from "./http";
+import { fetchOwnRepos } from "./repos";
 
 /** Branches read per repo. A repo with more says so in `truncated`. */
 const BRANCHES_PER_REPO = 100;
@@ -19,15 +20,6 @@ const BRANCHES_PER_REPO = 100;
  */
 const REPOS_PER_REQUEST = 5;
 const REQUESTS_AT_ONCE = 4;
-
-const REPOS_QUERY = `
-query BranchRepos($repos: Int!, $affiliations: [RepositoryAffiliation]) {
-  viewer {
-    repositories(ownerAffiliations: $affiliations, isFork: false, isArchived: false, first: $repos, orderBy: { field: PUSHED_AT, direction: DESC }) {
-      nodes { id nameWithOwner }
-    }
-  }
-}`;
 
 const BRANCHES_QUERY = `
 query Branches($ids: [ID!]!, $branches: Int!) {
@@ -80,9 +72,6 @@ const repoNode = z.object({
 });
 export type RepoNode = z.infer<typeof repoNode>;
 
-const reposResponse = z.object({
-  viewer: z.object({ repositories: z.object({ nodes: z.array(z.object({ id: z.string(), nameWithOwner: z.string() }).nullable()) }) }),
-});
 const branchesResponse = z.object({ nodes: z.array(repoNode.nullable()) });
 
 /**
@@ -142,14 +131,14 @@ export function staleBranches(repos: RepoNode[], now = Date.now()): StaleBranch[
 /** `owners`: you plus TRIAGE_OWNERS. Up to `max` repos, most recently pushed first. */
 export async function fetchBranches(auth: GitHubAuth, owners: string[], max: number): Promise<BranchReport> {
   const fetchedAt = new Date().toISOString();
-  const wanted = new Set(owners.map((o) => o.toLowerCase()));
-  const listed = reposResponse.parse(
-    await graphql(auth, REPOS_QUERY, {
-      repos: Math.min(max, 100),
-      affiliations: wanted.size > 1 ? ["OWNER", "ORGANIZATION_MEMBER"] : ["OWNER"],
-    }),
-  );
-  const ids = listed.viewer.repositories.nodes.flatMap((r) => (r && wanted.has(r.nameWithOwner.split("/")[0].toLowerCase()) ? [r.id] : []));
+  const listed = await fetchOwnRepos(auth, {
+    name: "BranchRepos",
+    fields: "id",
+    node: z.object({ nameWithOwner: z.string(), id: z.string() }),
+    owners,
+    max,
+  });
+  const ids = listed.map((r) => r.id);
   const batches = Array.from({ length: Math.ceil(ids.length / REPOS_PER_REQUEST) }, (_, i) =>
     ids.slice(i * REPOS_PER_REQUEST, (i + 1) * REPOS_PER_REQUEST),
   );

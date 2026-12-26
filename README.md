@@ -34,7 +34,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Branches to clean up**         | Branches on your repos whose PR was merged or closed, or that have no PR and no commits for 14+ days |
 | **Stars and followers**          | New stars and watchers on repos you own, and your newest followers                                   |
 
-**Across your repos** shows one square per open item in each repo, filled when it needs you. **By repo** (`?view=repos`) lays the same items out with a repo per row and a column per group, to show where the work is.
+**Across your repos** lists all your repos (up to 100, without forks and archived ones), with one square per open item in each, filled when it needs you; a number counts open items the lists don't hold, such as Dependabot's older PRs. **By repo** (`?view=repos`) lays the same items out with a repo per row and a column per group, to show where the work is.
 
 Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). Items untouched for 14+ days are marked stale. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group or list, `/` for the repo filter, `r` to refresh) and what each colour means.
 
@@ -88,7 +88,7 @@ They come from webhooks, so they need the deployed app (local mode gets no webho
 
 ### Caching
 
-The Hub Durable Object is the only cache. It keeps the PR/issue inbox (one GraphQL request per list, and one for Dependabot's PRs, sent together) for about a minute, the last security scan for 15 minutes, stars & followers for five minutes, and stale branches for 15. **Refresh** refetches the inbox, stars & followers and stale branches; webhook events also expire it, so the next page load is fresh. If GitHub fails (it drops queries that take about 10 seconds with a 502), a request is retried once; after that you see the last good inbox with a note saying how old it is, and the page keeps trying. The stale-branch list works the same way. Opening the dashboard shows the stored inbox at once, however old, while a new one loads; the header says "Updating" until it's in. The Worker logs how long each GraphQL query took, by name, and GitHub's message when one fails. In the browser, TanStack Query shares each response across components.
+The Hub Durable Object is the only cache. It keeps the PR/issue inbox (one GraphQL request per list, one for Dependabot's PRs and one for your repos and their open counts, sent together) for about a minute, the last security scan for 15 minutes, stars & followers for five minutes, and stale branches for 15. **Refresh** refetches the inbox, stars & followers and stale branches; webhook events also expire it, so the next page load is fresh. If GitHub fails (it drops queries that take about 10 seconds with a 502), a request is retried once; after that you see the last good inbox with a note saying how old it is, and the page keeps trying. The stale-branch list works the same way. Opening the dashboard shows the stored inbox at once, however old, while a new one loads; the header says "Updating" until it's in. The Worker logs how long each GraphQL query took, by name, and GitHub's message when one fails. In the browser, TanStack Query shares each response across components.
 
 ## Deploying to Cloudflare
 

@@ -3,11 +3,12 @@
 
 import { createServer, type Server } from "node:http";
 
-import { activity, ALERTS, branches, inbox, rateLimit, userRepos, VIEWER } from "./fixtures.ts";
+import { activity, ALERTS, branches, repoCounts, inbox, rateLimit, userRepos, VIEWER } from "./fixtures.ts";
 
 const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="8" fill="#6366f1"/><text x="8" y="11.5" font-family="system-ui" font-size="9" font-weight="600" fill="#fff" text-anchor="middle">D</text></svg>`;
 
 function graphql(query: string, variables: { ids?: string[] }): unknown {
+  if (query.includes("Inbox_repos")) return { viewer: { repositories: { nodes: repoCounts() } } };
   if (query.includes("query Inbox")) {
     // Dependabot's PRs are asked for on their own (see fetchInbox).
     const data = inbox();

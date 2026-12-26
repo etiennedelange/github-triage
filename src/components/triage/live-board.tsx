@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { useBranches, useSecurity } from "@/client/api";
 import type { View } from "@/client/url";
-import { allTasks, buildBoard, filterBoard, repoLoads } from "@/lib/board";
+import { allTasks, buildBoard, filterBoard, NONE_UNLISTED, repoLoads } from "@/lib/board";
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
 import { overlayAlerts, overlayItems } from "@/lib/live";
@@ -72,7 +72,8 @@ export function LiveBoard({
     branches: branches.state === "ok" ? branches.data.branches : [],
   });
   const board = filterBoard(everything, repo);
-  const loads = repoLoads(everything);
+  const loads = repoLoads(everything, inbox.repos);
+  const unlisted = loads.find((l) => l.repo === repo)?.unlisted ?? NONE_UNLISTED;
   const count = allTasks(board).length;
   const more = {
     review: truncated("review", review),
@@ -86,9 +87,9 @@ export function LiveBoard({
   const headline = (
     <Headline
       count={count}
-      atLeast={!!(more.review || more.mine || more.assigned || more.incoming)}
+      atLeast={!!(more.review || more.mine || more.assigned || more.incoming || unlisted.prs)}
       repo={repo}
-      complete={!notice && !inbox.stale && !inbox.outdated}
+      complete={!notice && !inbox.stale && !inbox.outdated && !unlisted.prs && !unlisted.issues}
     />
   );
 

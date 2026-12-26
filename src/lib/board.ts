@@ -2,6 +2,7 @@
 // verb for it) or something that can wait. Pure, so both views and the tests share it.
 
 import type { StaleBranch } from "./github/branches";
+import type { RepoOpen } from "./github/inbox";
 import { filterByRepo, prNextStep, sortAlerts, sortByNextStep, type Issue, type PullRequest, type SecurityAlert } from "./triage";
 
 export type BoardInput = {
@@ -137,17 +138,22 @@ export function filterBoard({ now, later }: Board, repo: string | undefined): Bo
 /** Everything to do, in order. */
 export const allTasks = (board: Board): Task[] => ACTIONS.flatMap((a) => board.now[a]);
 
-export type RepoLoad = { repo: string; now: number; later: number };
+export type RepoLoad = RepoOpen & { now: number; later: number };
 
-/** How much each repo holds: the ones that need you most first. */
-export function repoLoads(board: Board): RepoLoad[] {
-  const loads = new Map<string, RepoLoad>();
+export const NONE_UNLISTED = { prs: 0, issues: 0 };
+const waiting = (l: RepoLoad) => l.later + l.unlisted.prs + l.unlisted.issues;
+/** Nothing open at all. */
+export const isQuiet = (l: RepoLoad) => l.now + waiting(l) === 0;
+
+/** How much each repo holds, the ones that need you most first. `repos`: all of yours, so quiet ones are listed too. */
+export function repoLoads(board: Board, repos: RepoOpen[] = []): RepoLoad[] {
+  const loads = new Map<string, RepoLoad>(repos.map((r) => [r.repo, { ...r, now: 0, later: 0 }]));
   const add = (repo: string, key: "now" | "later") => {
-    const load = loads.get(repo) ?? { repo, now: 0, later: 0 };
+    const load = loads.get(repo) ?? { repo, now: 0, later: 0, unlisted: NONE_UNLISTED };
     load[key]++;
     loads.set(repo, load);
   };
   for (const t of allTasks(board)) add(t.repo, "now");
   for (const list of Object.values(board.later)) for (const i of list) add(i.repo, "later");
-  return [...loads.values()].sort((a, b) => b.now - a.now || b.later - a.later || a.repo.localeCompare(b.repo));
+  return [...loads.values()].sort((a, b) => b.now - a.now || waiting(b) - waiting(a) || a.repo.localeCompare(b.repo));
 }

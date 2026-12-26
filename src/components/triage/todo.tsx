@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AppLink, boardHref } from "@/client/url";
-import { ACTIONS, allTasks, type Action, type Board, type RepoLoad, type Task } from "@/lib/board";
+import { ACTIONS, allTasks, NONE_UNLISTED, type Action, type Board, type RepoLoad, type Task } from "@/lib/board";
 import type { BranchReport } from "@/lib/github/branches";
 import type { SecurityReport } from "@/lib/github/security";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { CanWait } from "./can-wait";
 import { FxText } from "./refresh-fx";
 import { Age, CHECKS, Comments, DiffStat, Labels, SOURCE, TEXT } from "./rows";
-import { ACTION_LABEL, MoreOnGitHub, type Loaded, type More, type RowNews } from "./shared";
+import { ACTION_LABEL, MoreOnGitHub, Unlisted, type Loaded, type More, type RowNews } from "./shared";
 
 /** What to do next, in order, with everything that can wait beside it. */
 export function Todo({
@@ -41,6 +41,7 @@ export function Todo({
   // Kept here, not in the row: a live update remounts its row to replay the glow.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const first: Task | undefined = allTasks(board)[0];
+  const load = loads.find((l) => l.repo === repo);
   const groups = ACTIONS.filter((a) => board.now[a].length > 0 || (a === "secure" && notice));
 
   return (
@@ -81,6 +82,11 @@ export function Todo({
           <MoreOnGitHub more={more.review} what="review requests" />
           <MoreOnGitHub more={more.mine} what="your pull requests" />
           <MoreOnGitHub more={more.assigned} what="issues assigned to you" />
+          {load && (
+            <div className="space-y-1 text-muted-foreground">
+              <Unlisted repo={load.repo} unlisted={load.unlisted} />
+            </div>
+          )}
         </div>
       </div>
       <div className="min-w-0 space-y-9 lg:w-80 lg:shrink-0">
@@ -206,17 +212,19 @@ function Details({ task }: { task: Task }) {
 
 // ---------- Repos ----------
 
+/** Before "Show all": enough to see where the work is, and the lists below stay near. */
 const REPOS_SHOWN = 12;
 /** Squares per repo before the rest becomes a number. */
 const SQUARES = 30;
 
 /** One square per open item, so you see where the work is; each repo filters the board. */
 function Repos({ loads, active }: { loads: RepoLoad[]; active?: string }) {
-  const top = loads.slice(0, REPOS_SHOWN);
+  const [all, setAll] = useState(false);
+  const top = all ? loads : loads.slice(0, REPOS_SHOWN);
   // The filtered repo is always listed, so there's a way back out of it.
   const shown =
     active && !top.some((l) => l.repo === active)
-      ? [loads.find((l) => l.repo === active) ?? { repo: active, now: 0, later: 0 }, ...top]
+      ? [loads.find((l) => l.repo === active) ?? { repo: active, now: 0, later: 0, unlisted: NONE_UNLISTED }, ...top]
       : top;
   if (shown.length < 2 && !active) return null;
   const square = "size-3.5 rounded-[3px]";
@@ -231,16 +239,17 @@ function Repos({ loads, active }: { loads: RepoLoad[]; active?: string }) {
           <span aria-hidden className="size-2.5 rounded-[2px] border-[1.5px] border-muted-foreground" /> Can wait
         </span>
       </p>
-      {shown.map(({ repo, now, later }) => {
+      {shown.map(({ repo, now, later, unlisted }) => {
         const filled = Math.min(now, SQUARES);
         const outlined = Math.min(later, SQUARES - filled);
-        const rest = now + later - filled - outlined;
+        const onGitHub = unlisted.prs + unlisted.issues;
+        const rest = now + later + onGitHub - filled - outlined;
         return (
           <AppLink
             key={repo}
             href={active === repo ? "/" : boardHref({ repo })}
             aria-current={active === repo ? "true" : undefined}
-            aria-label={`${repo}: ${now} ${now === 1 ? "needs" : "need"} you, ${later} can wait`}
+            aria-label={`${repo}: ${now} ${now === 1 ? "needs" : "need"} you, ${later} can wait${onGitHub ? `, ${onGitHub} more on GitHub` : ""}`}
             className={cn(
               "-mx-2.5 block rounded-lg px-2.5 py-2 transition-colors hover:bg-card",
               active === repo && "bg-muted hover:bg-muted",
@@ -254,14 +263,28 @@ function Repos({ loads, active }: { loads: RepoLoad[]; active?: string }) {
               {Array.from({ length: outlined }, (_, i) => (
                 <span key={`l${i}`} className={cn(square, "border-[1.5px] border-muted-foreground")} />
               ))}
-              {rest > 0 && <span className="text-xs text-muted-foreground">+{rest}</span>}
+              {(rest > 0 || filled + outlined === 0) && (
+                <span className="text-xs text-muted-foreground">
+                  {filled + outlined ? `+${rest}` : rest ? `${rest} open` : "Nothing open"}
+                </span>
+              )}
             </span>
           </AppLink>
         );
       })}
+      {loads.length > REPOS_SHOWN && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+          className="mt-1 mr-4 inline-flex h-9 cursor-pointer items-center text-sm font-medium text-primary hover:underline"
+        >
+          {all ? "Show fewer" : `List all ${loads.length} repos`}
+        </button>
+      )}
       {active && (
         <AppLink href="/" className="mt-1 inline-flex h-9 items-center text-sm font-medium text-primary hover:underline">
-          Show all repos
+          Clear filter
         </AppLink>
       )}
     </nav>

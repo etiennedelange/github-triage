@@ -395,3 +395,23 @@ export function activity() {
     },
   };
 }
+
+/** Open PRs and issues per repo: a few more than the lists hold, and some repos with nothing open. */
+export function repoCounts() {
+  const repo = (nameWithOwner: string, prs = 0, issues = 0) => ({
+    nameWithOwner,
+    pullRequests: { totalCount: prs },
+    issues: { totalCount: issues },
+  });
+  return [
+    repo("acme/storefront", 9, 4),
+    repo("acme/api", 5, 3),
+    repo("acme/design-system", 3, 1),
+    repo("demo/dotfiles", 0, 1),
+    repo("acme/billing", 7),
+    repo("acme/mobile", 4),
+    ...["acme/docs", "acme/infra", "acme/status-page", "acme/email-templates", "demo/notes", "demo/advent", "demo/website"].map((r) =>
+      repo(r),
+    ),
+  ];
+}
