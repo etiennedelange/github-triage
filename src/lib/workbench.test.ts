@@ -200,6 +200,15 @@ describe("groupItems", () => {
       ["bots", 2, true],
     ]);
   });
+
+  it("keeps your drafts apart from your open PRs", () => {
+    const [draft, open] = [pr({ isDraft: true }), pr()];
+    const [group] = groupItems(items({ mine: [draft, open] }));
+    expect(group.sections.map((s) => [s.id, s.label, s.items.map((i) => i.id)])).toEqual([
+      ["open", undefined, [open.url]],
+      ["drafts", "Drafts", [draft.url]],
+    ]);
+  });
 });
 
 describe("repos", () => {

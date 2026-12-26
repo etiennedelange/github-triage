@@ -21,14 +21,14 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | -------------------------- | --------------------------------------------------------------------------------------------------- | ------------ |
 | **Emergency alerts**       | Leaked secrets and critical alerts                                                                  | yes          |
 | **Needs review**           | Open PRs where your review is requested                                                             | yes          |
-| **Your action items**      | Your PRs with failing checks, conflicts or requested changes                                        | yes          |
+| **Your PRs to fix**        | Your PRs with failing checks, conflicts or requested changes                                        | yes          |
 | **Ready to merge**         | Approved PRs with no failing or running checks and no conflicts: yours, and others' on your repos   | yes          |
 | **Unassigned intake**      | Open issues on your repos with no assignee                                                          | yes          |
 | **Stale & branch hygiene** | Branches whose PR was merged or closed, and ones with no PR and no commits for 14+ days             | yes          |
 | **Assigned issues**        | Open issues assigned to you                                                                         |              |
 | **Security alerts**        | High, medium and low alerts, and any with no severity                                               |              |
+| **Your open PRs**          | The rest of your open PRs: nothing for you to do yet, drafts last                                   |              |
 | **Incoming & bot PRs**     | Other people's PRs, and Dependabot's 25 latest, that aren't ready to merge. Bots fold into one line |              |
-| **Drafts & waiting**       | Your drafts, and your PRs with nothing for you to do yet                                            |              |
 | **Starred activity**       | New stars, watchers and followers. Only here and under Recent activity, never in the inbox          |              |
 | **Snoozed & triaged**      | What you put aside. Shown in the rail only while it holds something                                 |              |
 

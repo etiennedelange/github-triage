@@ -38,8 +38,8 @@ export const QUEUES = {
     empty: "Nobody is waiting for your review.",
   },
   action: {
-    label: "Your action items",
-    title: "Your work: action required",
+    label: "Your PRs to fix",
+    title: "Your pull requests to fix",
     tone: "amber",
     actionable: true,
     empty: "None of your pull requests need fixing.",
@@ -79,19 +79,19 @@ export const QUEUES = {
     actionable: false,
     empty: "No alerts below critical.",
   },
+  waiting: {
+    label: "Your open PRs",
+    title: "Your open pull requests",
+    tone: "slate",
+    actionable: false,
+    empty: "You have no other open pull requests.",
+  },
   incoming: {
     label: "Incoming & bot PRs",
     title: "Incoming & bot pull requests",
     tone: "slate",
     actionable: false,
     empty: "No open pull requests from other people or bots.",
-  },
-  waiting: {
-    label: "Drafts & waiting",
-    title: "Your drafts & pull requests in review",
-    tone: "slate",
-    actionable: false,
-    empty: "None of your pull requests are drafts or waiting for review.",
   },
   activity: {
     label: "Starred activity",
@@ -112,11 +112,11 @@ export const RAIL_QUEUES: QueueId[] = [
   "review",
   "action",
   "merge",
+  "waiting",
   "incoming",
   "assigned",
   "intake",
   "alerts",
-  "waiting",
   "hygiene",
   "activity",
 ];
@@ -289,12 +289,12 @@ export function workItems(input: WorkInput, marks: Marks = {}, now = Date.now())
         a.severity === "high" ? "amber" : "slate",
       );
   const late = (pr: PullRequest): Tone => (isStale(pr.updatedAt, now) ? "amber" : "slate");
+  for (const pr of step("wait")) addPr(pr, "waiting", "low", late(pr), true);
+  for (const pr of step("draft")) addPr(pr, "waiting", "low", "slate", true);
   const rest = input.incoming.filter((pr) => !mergeable(pr));
   // Bots last, where the stream folds them into a group.
   for (const pr of rest.filter((p) => !isBot(p.author))) addPr(pr, "incoming", "low", late(pr));
   for (const pr of rest.filter((p) => isBot(p.author))) addPr(pr, "incoming", "low", "slate");
-  for (const pr of step("wait")) addPr(pr, "waiting", "low", late(pr), true);
-  for (const pr of step("draft")) addPr(pr, "waiting", "low", "slate", true);
   for (const e of input.events) {
     const repo = e.kind === "follow" ? "" : e.repo;
     add(
@@ -415,7 +415,12 @@ function sectionsOf(queue: QueueId, items: WorkItem[]): Section[] {
             { id: "people", items: items.filter((i) => !i.bot) },
             { id: "bots", label: "Bot updates", items: items.filter((i) => i.bot), fold: true },
           ]
-        : [{ id: queue, items }];
+        : queue === "waiting"
+          ? [
+              { id: "open", items: items.filter((i) => i.kind === "pr" && !i.pr.isDraft) },
+              { id: "drafts", label: "Drafts", items: items.filter((i) => i.kind === "pr" && i.pr.isDraft) },
+            ]
+          : [{ id: queue, items }];
   return parts.filter((p) => p.items.length > 0);
 }
 
