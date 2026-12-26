@@ -32,7 +32,8 @@ export function LiveBoard({
   oauth: boolean;
   contextLine: ReactNode;
 }) {
-  useLiveConnection(true, inbox.fetchedAt);
+  // Not before the new inbox is in: connecting tells the Hub what we have, and it answers with what we missed since.
+  useLiveConnection(!inbox.outdated, inbox.fetchedAt);
   const { items: patches, alerts: alertPatches, returned } = useLive();
   const security: Loaded<SecurityReport> = loaded(useSecurity());
   const branches = loaded(useBranches());
@@ -87,7 +88,7 @@ export function LiveBoard({
       count={count}
       atLeast={!!(more.review || more.mine || more.assigned || more.incoming)}
       repo={repo}
-      complete={!notice && !inbox.stale}
+      complete={!notice && !inbox.stale && !inbox.outdated}
     />
   );
 

@@ -275,6 +275,13 @@ export function LiveStatus() {
   useTick(status !== "live" && currentAt !== undefined);
   const since = currentAt === undefined ? undefined : ago(new Date(currentAt).toISOString());
 
+  if (inbox.data?.ok && inbox.data.data.outdated) {
+    return (
+      <span role="status" className="text-xs text-muted-foreground">
+        Updating<span className="hidden sm:inline"> your list from {since}</span>
+      </span>
+    );
+  }
   if (status === "off") {
     return since ? <span className="text-xs text-muted-foreground">Synced {since}</span> : null;
   }

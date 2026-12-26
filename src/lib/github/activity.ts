@@ -42,7 +42,7 @@ export type Activity = {
 };
 
 const QUERY = `
-query ($after: String, $withRepos: Boolean!, $stars: Int!, $watchers: Int!) {
+query Activity($after: String, $withRepos: Boolean!, $stars: Int!, $watchers: Int!) {
   viewer {
     login
     followers(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } edges { cursor node { login avatarUrl url } } }
