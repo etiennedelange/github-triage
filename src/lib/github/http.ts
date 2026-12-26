@@ -41,8 +41,12 @@ export async function rest<T>({ token, api }: GitHubAuth, path: string, body?: u
   return res.json() as Promise<T>;
 }
 
+/** GitHub's own "try again": it gave up on a query (at about 10 seconds) or was briefly unavailable. */
+const TRANSIENT = new Set([502, 503, 504]);
+const RETRY_DELAY_MS = 500;
+
 /**
- * `partial`: return whatever data came back alongside errors, for batched lookups where one
+ * Queries only, so a transient failure is retried once. `partial`: return whatever data came back alongside errors, for batched lookups where one
  * missing repo or item (deleted, no access) shouldn't sink the rest.
  */
 export async function graphql<T>(
@@ -51,12 +55,23 @@ export async function graphql<T>(
   variables: Record<string, unknown>,
   { partial = false, onErrors }: { partial?: boolean; onErrors?: (errors: GraphQLErrorEntry[]) => void } = {},
 ): Promise<T> {
-  const res = await fetch(`${base(api)}/graphql`, {
-    method: "POST",
-    headers: headers(token),
-    body: JSON.stringify({ query, variables }),
-    cache: "no-store",
-  });
+  const send = () =>
+    fetch(`${base(api)}/graphql`, {
+      method: "POST",
+      headers: headers(token),
+      body: JSON.stringify({ query, variables }),
+      cache: "no-store",
+    });
+  const started = Date.now();
+  let res = await send();
+  if (TRANSIENT.has(res.status)) {
+    // The query's name only: variables and tokens stay out of the logs.
+    const name = query.match(/query\s+(\w+)/)?.[1] ?? "unnamed";
+    console.warn(`github: ${name} got ${res.status} after ${Date.now() - started}ms, retrying once`);
+    await res.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    res = await send();
+  }
   const body = (await res.json().catch(() => ({}))) as {
     data?: T;
     errors?: GraphQLErrorEntry[];

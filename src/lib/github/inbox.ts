@@ -1,4 +1,4 @@
-// The PR & issue inbox (one GraphQL round trip) and API budgets. Runtime-agnostic:
+// The PR & issue inbox (one GraphQL request per list) and API budgets. Runtime-agnostic:
 // the Hub Durable Object calls these with the token it holds.
 
 import { z } from "zod";
@@ -6,16 +6,17 @@ import { z } from "zod";
 import { issueNode, pullRequestNode, type InboxSection } from "@/lib/triage";
 
 import { ITEM_FRAGMENTS } from "./fragments";
-import { graphql, rest, type GitHubAuth } from "./http";
+import { GitHubError, graphql, rest, type GitHubAuth } from "./http";
+import { MissingTokenError, toFailure, type Failure } from "./result";
 
-const INBOX_QUERY = `
-query Inbox($review: String!, $mine: String!, $incoming: String!, $assigned: String!, $untriaged: String!) {
+/**
+ * One list per request, sent side by side: GitHub drops a query with a 502 at about 10 seconds,
+ * and all five lists in one took 6 to 11. Both fragments are used, as GraphQL refuses unused ones.
+ */
+const listQuery = (section: InboxSection) => `
+query Inbox_${section}($q: String!) {
   viewer { login avatarUrl }
-  review: search(query: $review, type: ISSUE, first: 50) { issueCount nodes { ...PR } }
-  mine: search(query: $mine, type: ISSUE, first: 50) { issueCount nodes { ...PR } }
-  incoming: search(query: $incoming, type: ISSUE, first: 50) { issueCount nodes { ...PR } }
-  assigned: search(query: $assigned, type: ISSUE, first: 50) { issueCount nodes { ...Issue } }
-  untriaged: search(query: $untriaged, type: ISSUE, first: 50) { issueCount nodes { ...Issue } }
+  ${section}: search(query: $q, type: ISSUE, first: 50) { issueCount nodes { ...PR ...Issue } }
 }
 ${ITEM_FRAGMENTS}`;
 
@@ -35,7 +36,24 @@ export type Inbox = z.output<typeof inboxResponse> & {
   queries: Record<InboxSection, string>;
   /** When GitHub was asked; live updates older than this are already in the snapshot. */
   fetchedAt: string;
+  /** Why this is the last good snapshot instead of a new one: GitHub failed just now. */
+  stale?: Failure;
 };
+
+/** The stored inbox is served for this long; Refresh and webhook events end it early. */
+const INBOX_MAX_AGE_MS = 60_000;
+
+/** Whether a stored inbox can be served as current. Anything GitHub reported since it was fetched ends that. */
+export function isFresh(inbox: Inbox, lastEventAt = 0, now = Date.now()): boolean {
+  const at = Date.parse(inbox.fetchedAt);
+  return now - at < INBOX_MAX_AGE_MS && at > lastEventAt;
+}
+
+/** The last good inbox, marked with why it's old. Being signed out is for you to fix, so that still throws. */
+export function lastGood(inbox: Inbox | undefined, err: unknown): Inbox {
+  if (!inbox || err instanceof MissingTokenError || (err instanceof GitHubError && err.status === 401)) throw err;
+  return { ...inbox, stale: toFailure(err) };
+}
 
 /** `owners`: whose repos count as yours (you plus TRIAGE_OWNERS), for incoming PRs and untriaged issues. */
 export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<Inbox> {
@@ -49,7 +67,10 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     assigned: `${open} is:issue assignee:@me`,
     untriaged: `${open} is:issue no:assignee ${users}`,
   };
-  const data = inboxResponse.parse(await graphql(auth, INBOX_QUERY, queries));
+  const lists = await Promise.all(
+    Object.entries(queries).map(([section, q]) => graphql<Record<string, unknown>>(auth, listQuery(section as InboxSection), { q })),
+  );
+  const data = inboxResponse.parse(Object.assign({}, ...lists));
 
   // A PR where your review is requested belongs in "review", not also in "incoming".
   const reviewUrls = new Set(data.review.items.map((pr) => pr.url));

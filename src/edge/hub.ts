@@ -5,7 +5,7 @@ import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/git
 import { GitHubError, mapLimit, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { fetchBranches, type BranchReport } from "@/lib/github/branches";
-import { fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
+import { fetchInbox, fetchRateLimits, fetchViewerLogin, isFresh, lastGood, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
@@ -27,8 +27,6 @@ const POLL_MS = 120_000;
 /** Search indexing lags; overlap windows so nothing slips between polls. Duplicates are harmless. */
 const POLL_OVERLAP_MS = 5 * 60_000;
 const TEAMS_TTL_MS = 24 * 3_600_000;
-/** The stored inbox is served for this long; Refresh and webhook events end it early. */
-const INBOX_MAX_AGE_MS = 60_000;
 const DELIVERIES_KEPT = 200;
 /** Stars arrive by webhook; follows don't, so this is how late a new follower can show up. */
 const ACTIVITY_MAX_AGE_MS = 5 * 60_000;
@@ -145,9 +143,8 @@ export class Hub extends DurableObject<EdgeEnv> {
     const changes = changesFor(event, payload);
     if (!changes.length) return;
     const at = Date.now();
+    // Also marks the stored inbox out of date (isFresh). It's kept, for when GitHub can't answer.
     await this.ctx.storage.put("lastEventAt", at);
-    // The stored inbox may now be out of date: the next page load refetches it.
-    await this.ctx.storage.delete("inbox");
     const stars = changes.flatMap((c) => (c.kind === "star" ? [c] : []));
     const activity = stars.length > 0;
     if (activity) {
@@ -194,16 +191,22 @@ export class Hub extends DurableObject<EdgeEnv> {
   /**
    * The inbox, from storage while it's under a minute old; `force` (Refresh) refetches.
    * Concurrent callers may each refetch: sharing one in-flight promise across requests is
-   * exactly what hangs on Workers, and a duplicate GraphQL call is cheap.
+   * exactly what hangs on Workers, and a duplicate GraphQL call is cheap. When GitHub fails,
+   * the last good inbox comes back marked `stale` rather than nothing.
    */
   getInbox(force = false): Promise<Result<Inbox>> {
     return asResult(async () => {
       const cached = await this.ctx.storage.get<Inbox>("inbox");
-      if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < INBOX_MAX_AGE_MS) return cached;
+      if (!force && cached && isFresh(cached, await this.ctx.storage.get<number>("lastEventAt"))) return cached;
       const viewer = await this.viewerLogin();
-      const inbox = await this.withAuth((auth) => fetchInbox(auth, [viewer, ...splitList(this.env.TRIAGE_OWNERS)]));
-      await this.ctx.storage.put("inbox", inbox);
-      return inbox;
+      try {
+        const inbox = await this.withAuth((auth) => fetchInbox(auth, [viewer, ...splitList(this.env.TRIAGE_OWNERS)]));
+        await this.ctx.storage.put("inbox", inbox);
+        return inbox;
+      } catch (err) {
+        console.error("hub: inbox failed", err);
+        return lastGood(cached, err);
+      }
     });
   }
 
