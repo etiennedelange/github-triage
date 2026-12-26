@@ -176,6 +176,17 @@ export function inbox() {
     incoming: search([
       pr({
         repo: "acme/storefront",
+        number: 96,
+        title: "chore(deps): bump merge-deep from 3.0.2 to 3.0.3",
+        author: "dependabot[bot]",
+        hours: 29,
+        review: "REVIEW_REQUIRED",
+        add: 4,
+        del: 4,
+        labels: [LABELS.deps, LABELS.security],
+      }),
+      pr({
+        repo: "acme/storefront",
         number: 94,
         title: "chore(deps): bump vite from 8.2.0 to 8.3.1",
         author: "dependabot[bot]",
@@ -415,4 +426,148 @@ export function repoCounts() {
       repo(r),
     ),
   ];
+}
+
+// ---------- What the inspector asks for ----------
+
+const BODIES: Record<string, string> = {
+  "oss-lab/parser#412":
+    "Files over about 200 MB ran the parser out of memory, because it read them whole before the first token.\n\nThis reads 64 KB at a time and keeps only the unfinished token between chunks. Peak memory on the 1 GB sample is now flat.",
+  "acme/api#233": "Adds a sliding-window limit per API key to every public endpoint. Internal calls are not limited.",
+  "acme/storefront#88": "Lets signed-in customers pay with a saved card. The card form only shows if they have none, or ask for it.",
+  "acme/storefront#95":
+    "On a mid-range phone over 4G, product images take several seconds to appear. They're served at full desktop size.\n\nSteps: open any category page on a phone, scroll down.",
+  "acme/design-system#61":
+    "In dark mode the focus ring on buttons has the same colour as the surface behind it, so you can't see where you are.",
+  "acme/api#236":
+    "We copy a few thousand orders into our own reports each night, one request per order. An export of a date range would replace that.",
+  "acme/storefront#87": "Changing a filter clears the list before the new results arrive, so the page jumps.",
+};
+export const bodyOf = (key: string) => BODIES[key] ?? "";
+
+type File = { filename: string; status: string; additions: number; deletions: number; patch: string };
+const file = (filename: string, patch: string): File => {
+  const lines = patch.split("\n");
+  return {
+    filename,
+    status: "modified",
+    additions: lines.filter((l) => l.startsWith("+")).length,
+    deletions: lines.filter((l) => l.startsWith("-")).length,
+    patch,
+  };
+};
+const FILES: Record<string, File[]> = {
+  "oss-lab/parser#412": [
+    file(
+      "src/parser/stream.ts",
+      `@@ -8,9 +8,14 @@ export async function* tokens(path: string) {
+-  const text = await readFile(path, "utf8");
+-  yield* tokenize(text);
++  let rest = "";
++  for await (const chunk of createReadStream(path, "utf8")) {
++    const { done, open } = split(rest + chunk);
++    yield* tokenize(done);
++    rest = open;
++  }
++  if (rest) yield* tokenize(rest);
+ }`,
+    ),
+  ],
+  "acme/api#233": [
+    file(
+      "src/middleware/rate-limit.ts",
+      `@@ -1,3 +1,9 @@
+ import { store } from "../store";
++
++export async function rateLimit(key: string, max = 100) {
++  const used = await store.increment(key, { windowSeconds: 60 });
++  if (used > max) throw new HttpError(429, "Too many requests");
++}`,
+    ),
+  ],
+  "acme/storefront#88": [
+    file(
+      "src/checkout/payment.tsx",
+      `@@ -21,6 +21,9 @@ export function Payment({ customer }: Props) {
+   const [adding, setAdding] = useState(false);
+-  return <CardForm onDone={pay} />;
++  const saved = useSavedCards(customer.id);
++  if (!saved.length || adding) return <CardForm onDone={pay} />;
++  return <CardList cards={saved} onPick={pay} onAdd={() => setAdding(true)} />;
+ }`,
+    ),
+  ],
+  "acme/api#229": [
+    file(
+      "src/products/lookup.ts",
+      `@@ -4,5 +4,6 @@
+ export async function product(id: string) {
+-  return db.products.find(id);
++  return cache.remember(\`product:\${id}\`, 60, () => db.products.find(id));
+ }`,
+    ),
+  ],
+  "acme/storefront#96": [
+    file(
+      "package.json",
+      `@@ -31,5 +31,5 @@
+     "hono": "^4.13.0",
+-    "merge-deep": "3.0.2",
++    "merge-deep": "3.0.3",
+     "react": "^19.2.0",`,
+    ),
+  ],
+};
+export const filesOf = (key: string) => FILES[key] ?? [];
+
+/** Checks that agree with the PR's overall state. */
+export function checksOf(state: string | undefined) {
+  if (!state) return [];
+  const run = (name: string, conclusion: string | null) => ({
+    __typename: "CheckRun",
+    name,
+    status: conclusion ? "COMPLETED" : "IN_PROGRESS",
+    conclusion,
+    detailsUrl: "https://github.com/acme/storefront/actions",
+  });
+  const last = state === "FAILURE" ? "FAILURE" : state === "PENDING" ? null : "SUCCESS";
+  return [run("lint", "SUCCESS"), run("types", "SUCCESS"), run("unit tests", "SUCCESS"), run("end-to-end tests", last)];
+}
+
+const ADVISORY: Record<string, { description: string; range: string; fixed: string; cve: string }> = {
+  "merge-deep": {
+    description: "Merging untrusted input can overwrite properties of Object.prototype, which every object in the process then inherits.",
+    range: "< 3.0.3",
+    fixed: "3.0.3",
+    cve: "CVE-2021-26707",
+  },
+};
+/** One alert as its own endpoint returns it: the list's fields and more. */
+export function alertDetail(alert: Record<string, unknown>) {
+  const dep = alert.dependency as { package: { name: string } } | undefined;
+  if (dep) {
+    const known = ADVISORY[dep.package.name];
+    return {
+      ...alert,
+      security_advisory: {
+        ...(alert.security_advisory as object),
+        description: known?.description ?? "A crafted input can make the affected version misbehave.",
+        cve_id: known?.cve ?? null,
+        ghsa_id: null,
+      },
+      security_vulnerability: {
+        vulnerable_version_range: known?.range ?? null,
+        first_patched_version: known ? { identifier: known.fixed } : null,
+      },
+    };
+  }
+  if (alert.rule)
+    return {
+      ...alert,
+      most_recent_instance: {
+        message: { text: "The search term is written to the page without escaping." },
+        location: { path: "src/search/results.tsx", start_line: 48 },
+      },
+    };
+  return { ...alert, validity: "active" };
 }

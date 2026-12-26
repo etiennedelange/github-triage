@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { queryClient, refreshAll, useDeployedBuild, useInbox } from "@/client/api";
 import { Button } from "@/components/ui/button";
 import { serverEnvelope, type ServerMessage } from "@/edge/protocol";
+import type { ActionEffect } from "@/lib/actions";
 import type { AlertPatch, ItemPatch } from "@/lib/live";
 import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
@@ -175,6 +176,18 @@ function receive(msg: ServerMessage) {
   if (gap) resync();
 }
 
+/**
+ * What your own action changed, straight from its answer: it shows at once even while offline.
+ * The live connection sends the same change to every tab; the repeat is ignored.
+ */
+export function applyEffect({ at, item, alertGone }: ActionEffect) {
+  update((s) => ({
+    ...s,
+    items: item ? new Map(s.items).set(item.url, { at, item: item.item, sections: item.sections }) : s.items,
+    alerts: alertGone ? new Map(s.alerts).set(alertGone, { at, alert: null }) : s.alerts,
+  }));
+}
+
 /** Full refetch through the existing Refresh action; the new snapshot supersedes older patches. */
 function resync() {
   if (resyncing) return;
@@ -278,7 +291,7 @@ export function LiveStatus() {
   if (inbox.data?.ok && inbox.data.data.outdated) {
     return (
       <span role="status" className="text-xs text-muted-foreground">
-        Updating<span className="hidden sm:inline"> your list from {since}</span>
+        Updating your list from {since}
       </span>
     );
   }
@@ -289,13 +302,13 @@ export function LiveStatus() {
     <span
       role="status"
       title={status === "offline" && since ? `${LABEL.offline} Last current ${since}.` : LABEL[status]}
-      className={cn("inline-flex items-center gap-1.5 text-xs", status === "offline" ? "text-orange-text" : "text-muted-foreground")}
+      className={cn("inline-flex items-center gap-1.5 text-xs", status === "offline" ? "text-amber" : "text-muted-foreground")}
     >
       <span
         data-status={status}
         className={cn(
           "live-dot relative size-2 rounded-full",
-          status === "live" ? "bg-success" : status === "connecting" ? "bg-muted-foreground" : "bg-orange",
+          status === "live" ? "bg-emerald" : status === "connecting" ? "bg-muted-foreground" : "bg-amber",
         )}
       />
       {status === "live" ? (
@@ -304,7 +317,7 @@ export function LiveStatus() {
         <span>Connecting</span>
       ) : (
         // Offline is always named: it's the one state where the board may be out of date.
-        <span>Offline{since && <span className="hidden sm:inline"> · current as of {since}</span>}</span>
+        <span>Offline{since && `, last current ${since}`}</span>
       )}
     </span>
   );

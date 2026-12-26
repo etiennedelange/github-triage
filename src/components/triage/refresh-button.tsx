@@ -3,29 +3,27 @@ import { Binary, Layers, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { useLive } from "./live";
 import { setEffect, useEffectChoice, useRefreshFx, type Effect } from "./refresh-fx";
 
-/** While live, changes arrive on their own, so Refresh steps back; offline, it's the way to catch up. */
 export function RefreshButton() {
   const { pending, run } = useRefreshFx();
-  const { status } = useLive();
   return (
     <Button
-      variant={status === "live" ? "ghost" : "outline"}
+      variant="ghost"
       size="sm"
       disabled={pending}
       onClick={run}
       title="Refetch everything from GitHub (r)"
-      className={cn(status === "live" && "text-muted-foreground")}
+      aria-label={pending ? "Syncing" : "Sync"}
+      className="text-muted-foreground"
     >
       <RefreshCw data-icon="inline-start" className={cn(pending && "animate-spin motion-reduce:animate-none")} />
       {/* Both labels share one grid cell so the button never changes width (no layout shift). */}
-      <span className="grid">
+      <span className="hidden sm:grid">
         <span aria-hidden className="invisible col-start-1 row-start-1">
-          Refreshing
+          Syncing
         </span>
-        <span className="col-start-1 row-start-1">{pending ? "Refreshing" : "Refresh"}</span>
+        <span className="col-start-1 row-start-1">{pending ? "Syncing" : "Sync"}</span>
       </span>
     </Button>
   );
@@ -36,7 +34,7 @@ const META: Record<Effect, { icon: typeof Layers; label: string; next: Effect }>
   decrypt: { icon: Binary, label: "Decrypt", next: "cascade" },
 };
 
-/** Which refresh animation plays. A preference, not a task, so it lives in the status bar. */
+/** Which refresh animation plays. A preference, not a task, so it lives at the foot of the rail. */
 export function FxToggle() {
   const fx = useEffectChoice();
   const { icon: Icon, label, next } = META[fx];
@@ -45,7 +43,7 @@ export function FxToggle() {
       type="button"
       onClick={() => setEffect(next)}
       aria-label={`Refresh animation: ${label}. Switch to ${META[next].label}`}
-      className="-my-1 inline-flex items-center gap-1 py-1 hover:text-foreground"
+      className="inline-flex items-center gap-1.5 py-1 hover:text-foreground"
     >
       <Icon aria-hidden className="size-3" />
       Refresh animation: {label}

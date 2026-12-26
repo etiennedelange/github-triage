@@ -2,10 +2,9 @@ import { TriangleAlert } from "lucide-react";
 
 import type { SecurityReport } from "@/lib/github/security";
 import { ago, type AlertSource } from "@/lib/triage";
-import { cn } from "@/lib/utils";
 
-import { SOURCE, TONE } from "./rows";
-import type { Loaded } from "./shared";
+import { SOURCE } from "./chips";
+import type { Loaded } from "./loaded";
 import { ErrorCard } from "./states";
 
 const SOURCES = Object.keys(SOURCE) as AlertSource[];
@@ -32,7 +31,7 @@ export function securityNotice(security: Loaded<SecurityReport>, repo: string | 
   return (
     <div className="space-y-2 text-xs">
       {forbidden && (
-        <p role="status" className={cn("flex items-start gap-1.5 rounded-md px-2 py-1.5", TONE.warning)}>
+        <p role="status" className={"flex items-start gap-1.5 text-amber"}>
           <TriangleAlert aria-hidden className="mt-px size-3 shrink-0" />
           <span className="min-w-0">
             Some scanners returned 403, so their results are missing from this list. If you use a gh CLI token locally, run{" "}

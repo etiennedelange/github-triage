@@ -1,11 +1,15 @@
 import { Search } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
-import { boardHref, navigate } from "@/client/url";
-import { allTasks, laterItems, type Board, type RepoLoad } from "@/lib/board";
+import { SNOOZES } from "@/client/marks";
+import { filterHref, navigate, setFilters } from "@/client/url";
 import { search, type Entry } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { QUEUES, RAIL_QUEUES, type Filters, type WorkItem } from "@/lib/workbench";
 
+import { useWorkbench } from "./context";
+import { snooze } from "./inspector";
+import { itemActions } from "./item-actions";
 import { useRefreshFx } from "./refresh-fx";
 
 type Command = Entry & { kind: string; run: () => void };
@@ -17,62 +21,78 @@ export function openCommandBar() {
   if (dialog && !dialog.open) dialog.showModal();
 }
 
-/** In the header, for anyone who doesn't know about the shortcut. */
-export function CommandButton() {
-  return (
-    <button
-      type="button"
-      onClick={openCommandBar}
-      aria-label="Search repos, pull requests, issues and alerts"
-      className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground lg:w-64"
-    >
-      <Search aria-hidden className="size-4" />
-      <span className="hidden lg:inline">Search</span>
-      <kbd className="ml-auto hidden font-mono text-[11px] lg:inline">/</kbd>
-    </button>
-  );
-}
+const KIND: Record<WorkItem["kind"], string> = { pr: "Pull request", issue: "Issue", alert: "Alert", branch: "Branch", event: "Activity" };
 
-/** Finds anything on the board, jumps to a repo, or runs a command. Whatever you typed can go to GitHub's search too. */
-export function CommandBar({ board, loads }: { board: Board; loads: RepoLoad[] }) {
+/** Acts on the selected item, switches queue or repo, filters the list, or finds anything in it. */
+export function CommandBar({ filters, repos }: { filters: Filters; repos: string[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
   const { run: refresh, pending } = useRefreshFx();
+  const workbench = useWorkbench();
+  const { active, items, jump } = workbench;
 
   const commands: Command[] = [
-    { id: "todo", kind: "Go to", title: "To do", detail: "view", run: () => navigate(boardHref()) },
-    { id: "repos", kind: "Go to", title: "By repo", detail: "view", run: () => navigate(boardHref({ view: "repos" })) },
-    { id: "refresh", kind: "Run", title: "Refresh from GitHub", detail: "reload update", run: () => !pending && refresh() },
-    ...loads.map(({ repo }) => ({ id: repo, kind: "Repo", title: repo, detail: "", run: () => navigate(boardHref({ repo })) })),
-    ...allTasks(board).map((t) => ({
-      id: `now ${t.url}`,
-      kind: t.kind === "pr" ? "Pull request" : t.kind === "issue" ? "Issue" : "Alert",
-      title: t.title,
-      detail: t.kind === "alert" ? t.reason : `#${t.item.number} ${t.item.author} ${t.reason}`,
-      repo: t.repo,
-      run: () => open(t.url),
+    ...(active
+      ? [
+          ...itemActions(active, workbench).map((a) => ({
+            id: `act ${a.id}`,
+            kind: "Selected",
+            title: a.label,
+            detail: "run action",
+            repo: active.title,
+            run: () => (a.run ? a.run() : open(a.href)),
+          })),
+          { id: "act open", kind: "Selected", title: "Open on GitHub", detail: "", repo: active.title, run: () => open(active.url) },
+          ...(active.kind !== "event" && !active.mark
+            ? SNOOZES.map((s) => ({
+                id: `snooze ${s.label}`,
+                kind: "Selected",
+                title: `Snooze ${s.label[0].toLowerCase()}${s.label.slice(1)}`,
+                detail: "remind later",
+                repo: active.title,
+                run: () => snooze(active, s.until()),
+              }))
+            : []),
+        ]
+      : []),
+    { id: "inbox", kind: "Queue", title: "Triage inbox", detail: "all queues home", run: () => navigate("/") },
+    ...RAIL_QUEUES.map((queue) => ({
+      id: `queue ${queue}`,
+      kind: "Queue",
+      title: QUEUES[queue].label,
+      detail: QUEUES[queue].title,
+      run: () => navigate(filterHref({ queue })),
     })),
-    ...laterItems(board).map((i) => ({
-      id: `later ${i.url}`,
-      kind: "severity" in i ? "Alert" : i.kind === "pr" ? "Pull request" : "Issue",
+    {
+      id: "all",
+      kind: "Filter",
+      title: filters.all ? "Show only what needs action" : "Show everything",
+      detail: "action required",
+      run: () => setFilters({ all: !filters.all, queue: undefined }),
+    },
+    {
+      id: "bots",
+      kind: "Filter",
+      title: filters.hideBots ? "Show bots" : "Hide bots",
+      detail: "dependabot",
+      run: () => setFilters({ hideBots: !filters.hideBots }),
+    },
+    { id: "refresh", kind: "Run", title: "Sync with GitHub", detail: "reload refresh update", run: () => !pending && refresh() },
+    ...repos.map((repo) => ({ id: repo, kind: "Repo", title: repo, detail: "", run: () => setFilters({ repo, queue: undefined }) })),
+    ...[...items.values()].map((i) => ({
+      id: i.id,
+      kind: KIND[i.kind],
       title: i.title,
-      detail: "severity" in i ? i.severity : `#${i.number} ${i.author}`,
+      detail: i.text,
       repo: i.repo,
-      run: () => open(i.url),
-    })),
-    ...board.later.branches.map((b) => ({
-      id: `branch ${b.url}`,
-      kind: "Branch",
-      title: b.name,
-      detail: b.author,
-      repo: b.repo,
-      run: () => open(b.url),
+      run: () => jump(i.id),
     })),
   ];
   const typed = query.trim();
   const results = search(commands, typed);
   if (typed) {
+    results.push({ id: "filter", kind: "Filter", title: `Filter the list by "${typed}"`, detail: "", run: () => setFilters({ q: typed }) });
     results.push({
       id: "github",
       kind: "GitHub",
@@ -127,8 +147,8 @@ export function CommandBar({ board, loads }: { board: Board; loads: RepoLoad[] }
           aria-expanded
           aria-controls="commands"
           aria-activedescendant={results.length ? `command-${at}` : undefined}
-          aria-label="Search repos, pull requests, issues and alerts"
-          placeholder="Search repos, pull requests, issues and alerts"
+          aria-label="Search, filter, or run a command"
+          placeholder="Search, filter, or run a command"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -153,7 +173,7 @@ export function CommandBar({ board, loads }: { board: Board; loads: RepoLoad[] }
           >
             <span className="w-22 shrink-0 text-xs text-muted-foreground">{c.kind}</span>
             <span className="min-w-0 flex-1 truncate">{c.title}</span>
-            {c.repo && <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">{c.repo}</span>}
+            {c.repo && <span className="max-w-56 shrink-0 truncate text-xs text-muted-foreground max-sm:hidden">{c.repo}</span>}
           </div>
         ))}
       </div>

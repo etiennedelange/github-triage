@@ -26,10 +26,11 @@ function headers(token: string): HeadersInit {
 
 const base = (api?: string) => (api ?? DEFAULT_API).replace(/\/$/, "");
 
-/** A GET, or a POST when `body` is given. */
-export async function rest<T>({ token, api }: GitHubAuth, path: string, body?: unknown): Promise<T> {
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+async function request<T>({ token, api }: GitHubAuth, method: Method, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${base(api)}${path}`, {
-    method: body === undefined ? "GET" : "POST",
+    method,
     headers: headers(token),
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
@@ -38,8 +39,18 @@ export async function rest<T>({ token, api }: GitHubAuth, path: string, body?: u
     const body = (await res.json().catch(() => ({}))) as { message?: string };
     throw new GitHubError(body.message ?? res.statusText, res.status);
   }
-  return res.json() as Promise<T>;
+  // A delete answers 204, and some writes an empty 201 or 202.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
+
+/** A GET, or a POST when `body` is given. */
+export const rest = <T>(auth: GitHubAuth, path: string, body?: unknown): Promise<T> =>
+  request<T>(auth, body === undefined ? "GET" : "POST", path, body);
+
+/** A write, never retried. */
+export const write = <T = void>(auth: GitHubAuth, method: Exclude<Method, "GET">, path: string, body?: unknown): Promise<T> =>
+  request<T>(auth, method, path, body);
 
 /** GitHub's own "try again": it gave up on a query (at about 10 seconds) or was briefly unavailable. */
 const TRANSIENT = new Set([502, 503, 504]);

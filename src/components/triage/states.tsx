@@ -2,7 +2,6 @@ import { CircleHelp, RotateCw, TriangleAlert } from "lucide-react";
 
 import { useInbox } from "@/client/api";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { Failure } from "@/lib/github/result";
 import { ago } from "@/lib/triage";
 
@@ -86,7 +85,7 @@ export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: s
   const { refetch, isFetching } = useInbox();
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <TriangleAlert aria-hidden className="size-4 text-orange-text" />
+      <TriangleAlert aria-hidden className="size-4 text-amber" />
       <p title={error.message}>
         {error.kind === "github" ? "GitHub" : "The server"} didn't answer{error.status && error.status >= 500 ? ` (${error.status})` : ""}.
         This list loaded {ago(fetchedAt)}.
@@ -95,24 +94,6 @@ export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: s
         <RotateCw data-icon="inline-start" />
         {isFetching ? "Trying" : "Try again"}
       </Button>
-    </div>
-  );
-}
-
-export function DashboardSkeleton() {
-  return (
-    <div className="space-y-3.5" aria-busy aria-label="Loading">
-      <Skeleton className="h-8 w-72 max-w-full" />
-      <Skeleton className="h-7 w-full max-w-4xl" />
-      <div className="grid gap-x-10 gap-y-3.5 lg:grid-cols-2">
-        {[12, 12].map((rows, i) => (
-          <div key={i} className="space-y-2.5 border-t pt-3">
-            {Array.from({ length: rows }, (_, j) => (
-              <Skeleton key={j} className="h-5" />
-            ))}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

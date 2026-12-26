@@ -2,47 +2,50 @@
 name: github-triage
 description: What needs you across your GitHub repos, most urgent first.
 colors:
-  light:
-    { ground: "#ffffff", raised: "#f4f4f7", highlight: "#e8e8ee", line: "#dadae2", fg: "#08080c", fg-subtle: "#585868", violet: "#5230e0" }
-  dark:
-    { ground: "#000000", raised: "#131318", highlight: "#22222b", line: "#2c2c37", fg: "#f5f5f8", fg-subtle: "#a3a3b3", violet: "#a194ff" }
-  urgency: { danger: "#ff625a", orange: "#ff9d42", warning: "#ffd23f", success: "#45d98a", ink: "#000000" }
+  light: { ground: "#f6f7f9", panel: "#ffffff", highlight: "#e9ecf1", line: "#d8dde5", fg: "#11161d", fg-subtle: "#535e6e" }
+  dark: { ground: "#0d1117", panel: "#131720", highlight: "#1e2530", line: "#252c38", fg: "#e9edf3", fg-subtle: "#98a3b3" }
+  tones-light: { crimson: "#b91c28", amber: "#855000", blue: "#0b5cc4", emerald: "#0d6b3a", violet: "#6438c4", slate: "#535e6e" }
+  tones-dark: { crimson: "#ff7b75", amber: "#eaa94a", blue: "#6bb0ff", emerald: "#4ec583", violet: "#b99bff", slate: "#98a3b3" }
 typography:
-  family: "Archivo (variable width and weight)"
-  headline: { size: "30px", weight: 700, width: "116%" }
-  group: { size: "18px", weight: 700, width: "116%" }
-  row: { size: "14px", weight: 500, width: "96%" }
-  detail: { size: "12px", weight: 400, width: "88%" }
-radius: "5px"
+  sans: "Geist: everything you read"
+  mono: "Geist Mono: numbers, repo slugs, paths, branches, diffs, quotas, keys"
+  title: { size: "15px", weight: 600 }
+  row: { size: "14px", weight: 500 }
+  detail: { size: "12px", weight: 400 }
+radius: "8px"
 ---
 
 # Design system: GitHub Triage
 
 This app's own look. It doesn't follow the personal brand; `src/styles/theme.css` holds every colour and font.
 
-## Choices
+## North star
 
-- **Hue means urgency.** The grounds are plain white and plain black, and the greys barely tinted, so red, orange, yellow and green are the only loud things on the page. The exception is violet: links that act, focus, and rows that just changed.
-- **The strip is the one bold thing.** What needs you runs across the page, each part in its urgency's colour and wider the more there is. Every row it counts has the same colour on its edge. Everything else stays quiet.
-- **One typeface, by width.** Archivo runs wide for the headline, groups and big numbers, and narrow for rows and details, which is what lets a row hold so much. Monospace is only for commands.
-- **Space, not lines.** No boxes and no rules between lists: headings and even spacing separate them.
+An inbox you empty from the top. Three panes: where to look (rail), what needs you (stream), and the one thing you're on with its buttons (inspector). Dark is the default; light is a full second theme, not an inversion.
 
-## Creative North Star
+## Colour means urgency
 
-A to-do list for your GitHub work: it says how many things need you and what to do about each, and everything else waits its turn quietly. It refuses to be a feed, and it never shows an empty list as an all-clear when it couldn't check.
+Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
 
-## Project-specific rules
+| Tone    | Means                                                                            |
+| ------- | -------------------------------------------------------------------------------- |
+| Crimson | Leaked secrets, critical alerts, failing checks. Also buttons that remove things |
+| Amber   | Yours to fix: conflicts, changes requested, high alerts, 14+ days untouched      |
+| Blue    | Waiting for your review; the selected row, focus, and what just changed          |
+| Emerald | Clear to go: ready to merge, checks passing. The filled button is always this    |
+| Violet  | Branch hygiene, and nothing else                                                 |
+| Slate   | Can wait: drafts, lower alerts, bots, stars                                      |
 
-- **Grouped by what you do, not by what GitHub calls it.** The groups are verbs (Secure, Fix, Review, Merge, Work on). Anything that isn't your next step goes under Can wait, with lighter titles.
-- **Reasons are words.** Every row says why it's there ("Checks are failing") in the status colour, with no pill. Only Claude's status is a pill, as it's also a link.
-- **No cards, no grid of empty cells.** The filled surface is for hover and dialogs.
-- **Filled means needs you.** In the repo line a filled count is what needs you and a plain one what can wait, so the two differ without colour.
-- **Health is a dot with words.** A repo's dot is never the only sign: its label, and By repo, say what's wrong. Hollow means not checked, so green is never a guess.
-- **The selected scope is the heading.** With a repo picked, its name takes the headline's place, with the way back to all repos in front of it. A picked filter is filled.
-- **Urgency has four steps.** Danger, orange for "next in line" (changes requested, conflicts, high alerts, 14+ days untouched), yellow for reviews and work in progress, green for clear to go. Grey for the rest.
-- **Text has its own shades.** The strip's colours always carry black text. Status words use `--danger-text`, `--orange-text`, `--warning-text` and `--success-text`, each at least 4.5:1 on the ground, raised and highlight surfaces.
-- **Pills are outlined, not tinted.** Coloured text on a tint of itself loses contrast.
-- **Violet is news and action, never status.**
-- **Theme switching** goes through next-themes with `data-theme` (light or dark); the `dark:` variant targets `[data-theme="dark"]`.
-- **Density:** one line per item, 14px titles, 12px details, rows 30px tall. Reason, repo and age line up on the right; details that don't fit are left out whole, never cut. Two even columns from 1024px, so no side is left half empty. On phones a row takes two lines. The one motion moment is the refresh animation, off under reduced motion.
-- GitHub label colours in row meta are GitHub's data, not categories.
+## Rules
+
+- **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
+- **Say what's left out.** "Action required" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
+- **Checks are their own chip.** "CI: Passing" sits beside the review or merge state, never inside it, and a chip's icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
+- **Colour is never alone.** Every tone comes with words or a labelled icon.
+- **One filled button per item**, the way forward. Everything else is outlined.
+- **An action has one definition** (`item-actions.tsx`), shared by the row, inspector, keyboard and palette. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
+- **Mono is for identifiers**, not for labels or decoration.
+- **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes.
+- **Density:** two lines per row. As the list narrows, extra buttons go first, then the diff size, then the chips move under the title; the inspector always has everything.
+- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over. All off under reduced motion.
+- GitHub label colours in row details are GitHub's data, not categories.

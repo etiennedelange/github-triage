@@ -10,6 +10,7 @@ import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, splitList, type EdgeEnv } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
+import { actionRequest, repoName } from "@/lib/actions";
 
 export { Hub } from "@/edge/hub";
 
@@ -21,7 +22,6 @@ const hub = (c: Context<AppEnv>) => hubFor(c.env, c.get("login"));
 /** Local development runs without a GitHub App: allowed only on this machine, never deployed. */
 const isLocalhost = (url: string) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
 
-const repoName = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
 const claudeRequest = z.object({ repo: repoName, number: z.number().int().positive(), body: z.string().trim().min(1).max(10_000) });
 
 /** Validates with zod; a bad request is a 400 with zod's message. */
@@ -32,12 +32,22 @@ const parse =
     return r.success ? (r.data as z.output<S>) : c.text(z.prettifyError(r.error), 400);
   };
 
+const subjectQuery = parse(z.object({ repo: repoName, number: z.coerce.number().int().positive() }));
+const alertQuery = parse(
+  z.object({
+    repo: repoName,
+    number: z.coerce.number().int().positive(),
+    source: z.enum(["dependabot", "code-scanning", "secret-scanning"]),
+  }),
+);
+const repoQuery = parse(z.object({ repo: repoName }));
+
 /** `?stored=1`: answer with what's stored, however old, rather than wait for GitHub. */
 const storedQuery = parse(z.object({ stored: z.literal("1").optional() }));
 
 // The typed API the browser calls (see src/client/api.ts): each route is one Hub call.
 const api = new Hono<AppEnv>()
-  // Only /api/claude writes to GitHub. SameSite=Lax covers signed-in mode; local mode has no
+  // Only /api/action and /api/claude write to GitHub. SameSite=Lax covers signed-in mode; local mode has no
   // session, so without this any page open in your browser could post a form here.
   .use(csrf())
   .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
@@ -54,10 +64,23 @@ const api = new Hono<AppEnv>()
   .post("/branches", async (c) => c.json(await hub(c).getBranches({ force: true })))
   .get("/rate-limits", async (c) => c.json(await hub(c).getRateLimits()))
   .post("/refresh", async (c) => c.json(await hub(c).getInbox({ force: true })))
+  // One item, for the inspector.
+  .get("/pr", validator("query", subjectQuery), async (c) => {
+    const { repo, number } = c.req.valid("query");
+    return c.json(await hub(c).getPrDetail(repo, number));
+  })
+  .get("/issue", validator("query", subjectQuery), async (c) => {
+    const { repo, number } = c.req.valid("query");
+    return c.json(await hub(c).getIssueDetail(repo, number));
+  })
+  .get("/alert", validator("query", alertQuery), async (c) => {
+    const { repo, source, number } = c.req.valid("query");
+    return c.json(await hub(c).getAlertDetail(repo, source, number));
+  })
+  .get("/assignees", validator("query", repoQuery), async (c) => c.json(await hub(c).getAssignees(c.req.valid("query").repo)))
+  .post("/action", validator("json", parse(actionRequest)), async (c) => c.json(await hub(c).act(c.req.valid("json"))))
   .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
-  .get("/claude/setup", validator("query", parse(z.object({ repo: repoName }))), async (c) =>
-    c.json(await hub(c).claudeSetup(c.req.valid("query").repo)),
-  )
+  .get("/claude/setup", validator("query", repoQuery), async (c) => c.json(await hub(c).claudeSetup(c.req.valid("query").repo)))
   .post("/claude", validator("json", parse(claudeRequest)), async (c) => {
     const { repo, number, body } = c.req.valid("json");
     return c.json(await hub(c).requestClaude(repo, number, body));

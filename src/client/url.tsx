@@ -1,8 +1,9 @@
-// URL state without a router: the app is one screen whose only state is `?repo=`, `?view=` and `?show=`.
+// URL state without a router: the app is one screen, and its filters are the query string, so a
+// filtered view can be bookmarked, shared between tabs and left with Back.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes } from "react";
 
-import { isStat, type Stat } from "@/lib/board";
+import { isPriority, isQueue, type Filters } from "@/lib/workbench";
 
 const listeners = new Set<() => void>();
 
@@ -16,50 +17,52 @@ function subscribe(listener: () => void) {
 }
 
 export function navigate(href: string) {
+  if (href === `${location.pathname}${location.search}`) return;
   history.pushState(null, "", href);
   listeners.forEach((l) => l());
 }
 
-/** The `?repo=owner/name` filter, if valid. */
-export function useRepoFilter(): string | undefined {
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => new URLSearchParams(location.search).get("repo"),
-    () => null,
-  );
-  return raw && /^[\w.-]+\/[\w.-]+$/.test(raw) ? raw : undefined;
+/** The filters in a query string; anything invalid is left out. */
+export function parseFilters(search: string): Filters {
+  const params = new URLSearchParams(search);
+  const repo = params.get("repo");
+  const queue = params.get("queue");
+  const priority = params.get("priority");
+  return {
+    repo: repo && /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : undefined,
+    queue: isQueue(queue) ? queue : undefined,
+    priority: isPriority(priority) ? priority : undefined,
+    q: params.get("q")?.trim() || undefined,
+    all: params.get("show") === "all",
+    hideBots: params.get("bots") === "hide",
+  };
 }
 
-/** `todo`: what to do next, in order. `repos`: the same items laid out by repo. */
-export type View = "todo" | "repos";
-
-export function useView(): View {
-  return useSyncExternalStore(
-    subscribe,
-    () => (new URLSearchParams(location.search).get("view") === "repos" ? "repos" : "todo"),
-    () => "todo",
-  );
-}
-
-/** `?show=`: only what needs you for one reason. */
-export function useShow(): Stat | undefined {
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => new URLSearchParams(location.search).get("show"),
-    () => null,
-  );
-  return isStat(raw) ? raw : undefined;
-}
-
-/** A link to the board; `todo` and no repo are the defaults, so they stay out of the URL. */
-export function boardHref({ view = "todo", repo, show }: { view?: View; repo?: string; show?: Stat } = {}): string {
+/** A link to these filters. The defaults stay out of the URL. */
+export function filterHref({ repo, queue, priority, q, all, hideBots }: Filters): string {
   const params = new URLSearchParams();
-  if (view !== "todo") params.set("view", view);
   if (repo) params.set("repo", repo);
-  if (show) params.set("show", show);
+  if (queue) params.set("queue", queue);
+  if (priority) params.set("priority", priority);
+  if (q) params.set("q", q);
+  if (all) params.set("show", "all");
+  if (hideBots) params.set("bots", "hide");
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
+
+export function useFilters(): Filters {
+  return parseFilters(
+    useSyncExternalStore(
+      subscribe,
+      () => location.search,
+      () => "",
+    ),
+  );
+}
+
+/** Changes some filters and keeps the rest. */
+export const setFilters = (change: Partial<Filters>) => navigate(filterHref({ ...parseFilters(location.search), ...change }));
 
 /** An in-app link: a real `<a href>` (so middle-click and copy-link work) that navigates without a reload. */
 export function AppLink({ href, onClick, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {

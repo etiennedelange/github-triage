@@ -9,6 +9,7 @@ import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { Result } from "@/lib/github/result";
 import { newest, type Snapshot } from "@/lib/snapshot";
+import type { SecurityAlert } from "@/lib/triage";
 import type { ApiType } from "@/worker";
 
 export const api = hc<ApiType>("/api");
@@ -21,7 +22,7 @@ export const queryClient = new QueryClient({
 });
 
 /** A 401 means the session ended: go sign in again rather than render an error. */
-async function json<T>(res: ClientResponse<T>): Promise<T> {
+export async function json<T>(res: ClientResponse<T>): Promise<T> {
   if (res.status === 401) {
     window.location.assign("/auth/login");
     return new Promise<never>(() => {});
@@ -117,6 +118,50 @@ export async function refreshAll(): Promise<void> {
   queryClient.setQueryData(["branches"], newest(current<BranchReport>("branches"), branches));
   await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "rate-limits" || q.queryKey[0] === "security" });
 }
+
+// ---------- One item, for the inspector ----------
+
+/** Asked again once the item changes (`version`), and kept while you move up and down the list. */
+const detail = <T>(id: string, version: string, enabled: boolean, get: () => Promise<T>) => ({
+  queryKey: ["detail", id, version],
+  queryFn: get,
+  enabled,
+  staleTime: 5 * 60_000,
+});
+
+export const usePrDetail = (pr: { url: string; repo: string; number: number; updatedAt: string; checks: string }, enabled: boolean) =>
+  useQuery(
+    detail(pr.url, `${pr.updatedAt} ${pr.checks}`, enabled, async () =>
+      json(await api.pr.$get({ query: { repo: pr.repo, number: String(pr.number) } })),
+    ),
+  );
+
+export const useIssueDetail = (issue: { url: string; repo: string; number: number; updatedAt: string }, enabled: boolean) =>
+  useQuery(
+    detail(issue.url, issue.updatedAt, enabled, async () =>
+      json(await api.issue.$get({ query: { repo: issue.repo, number: String(issue.number) } })),
+    ),
+  );
+
+export const useAlertDetail = (alert: SecurityAlert, enabled: boolean) =>
+  useQuery(
+    detail(alert.url, "", enabled, async () =>
+      json(await api.alert.$get({ query: { repo: alert.repo, source: alert.source, number: String(alert.number) } })),
+    ),
+  );
+
+export const useAssignees = (repo: string) =>
+  useQuery({
+    queryKey: ["assignees", repo],
+    queryFn: async () => json(await api.assignees.$get({ query: { repo } })),
+    staleTime: Infinity,
+  });
+
+/** A branch you just deleted, gone from the list without asking for all of it again. */
+export const dropBranch = (repo: string, name: string) =>
+  queryClient.setQueryData<Result<BranchReport>>(["branches"], (now) =>
+    now?.ok ? { ok: true, data: { ...now.data, branches: now.data.branches.filter((b) => b.repo !== repo || b.name !== name) } } : now,
+  );
 
 // ---------- Fix with Claude ----------
 

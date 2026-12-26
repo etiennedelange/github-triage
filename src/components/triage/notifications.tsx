@@ -6,7 +6,7 @@ import { disablePush, enablePush, initPush, usePush } from "@/client/push";
 const LABEL = { on: "On", off: "Off", busy: "…", blocked: "Blocked", unsupported: "" } as const;
 
 /**
- * Desktop notifications, in the status bar with the other preferences. They arrive with the tab
+ * Desktop notifications, at the foot of the rail with the other preferences. They arrive with the tab
  * closed, as long as Chrome is running; a focused tab doesn't get them, it has the live board.
  */
 export function NotificationsToggle() {
@@ -28,7 +28,7 @@ export function NotificationsToggle() {
       onClick={() => void (status === "on" ? disablePush() : enablePush())}
       title={hint}
       aria-label={`Desktop notifications: ${LABEL[status]}. ${hint}`}
-      className="-my-1 inline-flex items-center gap-1 py-1 hover:text-foreground disabled:hover:text-muted-foreground"
+      className="inline-flex items-center gap-1.5 py-1 hover:text-foreground disabled:hover:text-muted-foreground"
     >
       <Icon aria-hidden className="size-3" />
       Notifications: {LABEL[status]}

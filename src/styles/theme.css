@@ -1,107 +1,113 @@
 /* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
-   Hue means urgency. The one exception is violet: what you can act on, and what's new. */
+   Surfaces are neutral slate; a hue always means something (--tone, set by data-tone). */
 
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
 
 /* Metric-matched fallback: text barely moves when the web font swaps in. */
 @font-face {
-  font-family: "Archivo Fallback";
+  font-family: "Geist Fallback";
   src: local("Arial"), local("Liberation Sans");
-  size-adjust: 98%;
-  ascent-override: 90%;
+  size-adjust: 104%;
+  ascent-override: 92%;
   descent-override: 22%;
   line-gap-override: 0%;
 }
 
 :root {
-  --font-sans: "Archivo Variable", "Archivo Fallback", ui-sans-serif, system-ui, sans-serif;
-  /* Only for commands and code. */
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --radius: 5px;
-
-  /* The strip and the row edges: the same in both themes, always with black on top. */
-  --urgent-danger: #ff625a;
-  --urgent-orange: #ff9d42;
-  --urgent-warning: #ffd23f;
-  --urgent-success: #45d98a;
-  --urgent-ink: #000000;
+  --font-sans: "Geist Variable", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+  /* Numbers, slugs, paths, branches, diffs, quotas and keys. */
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 8px;
 }
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #ffffff;
-  --bg-elevated: #f4f4f7;
-  --bg-highlight: #e8e8ee;
-  --line: #dadae2;
-  --line-strong: #a9a9b8;
-  --fg: #08080c;
-  --fg-subtle: #585868;
-  --violet: #5230e0;
-  --on-violet: #ffffff;
-  --success: #0c8a4a;
-  --success-text: #08703b;
-  --warning: #b58900;
-  --warning-text: #735600;
-  --orange: #d96a00;
-  --orange-text: #9c4600;
-  --danger-text: #c01724;
-  --urgent-muted: #d3d3dc;
-  --selection: rgb(82 48 224 / 0.18);
+  --bg: #f6f7f9;
+  --bg-elevated: #ffffff;
+  --bg-highlight: #e9ecf1;
+  --line: #d8dde5;
+  --line-strong: #a3adbb;
+  --fg: #11161d;
+  --fg-subtle: #535e6e;
+  --crimson: #b91c28;
+  --amber: #855000;
+  --blue: #0b5cc4;
+  --emerald: #0d6b3a;
+  --violet: #6438c4;
+  --slate: #535e6e;
+  --emerald-solid: #1a7f43;
+  --on-emerald: #ffffff;
+  --tint: 7%;
+  --selection: rgb(11 92 196 / 0.18);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #000000;
-  --bg-elevated: #131318;
-  --bg-highlight: #22222b;
-  --line: #2c2c37;
-  --line-strong: #565666;
-  --fg: #f5f5f8;
-  --fg-subtle: #a3a3b3;
-  --violet: #a194ff;
-  --on-violet: #000000;
-  --success: #45d98a;
-  --success-text: #45d98a;
-  --warning: #ffd23f;
-  --warning-text: #ffd23f;
-  --orange: #ff9d42;
-  --orange-text: #ff9d42;
-  --danger-text: #ff7d76;
-  --urgent-muted: #9c9cab;
-  --selection: rgb(161 148 255 / 0.35);
+  --bg: #0d1117;
+  --bg-elevated: #131720;
+  --bg-highlight: #1e2530;
+  --line: #252c38;
+  --line-strong: #465163;
+  --fg: #e9edf3;
+  --fg-subtle: #98a3b3;
+  --crimson: #ff7b75;
+  --amber: #eaa94a;
+  --blue: #6bb0ff;
+  --emerald: #4ec583;
+  --violet: #b99bff;
+  --slate: #98a3b3;
+  --emerald-solid: #1f7f42;
+  --on-emerald: #ffffff;
+  --tint: 10%;
+  --selection: rgb(107 176 255 / 0.3);
+}
+
+/* What `tone`, `tone-tint` and the like stand for inside an element. */
+[data-tone="crimson"] {
+  --tone: var(--crimson);
+}
+[data-tone="amber"] {
+  --tone: var(--amber);
+}
+[data-tone="blue"] {
+  --tone: var(--blue);
+}
+[data-tone="emerald"] {
+  --tone: var(--emerald);
+}
+[data-tone="violet"] {
+  --tone: var(--violet);
+}
+[data-tone="slate"] {
+  --tone: var(--slate);
 }
 
 @theme inline {
-  --color-success: var(--success);
-  --color-success-text: var(--success-text);
-  --color-warning: var(--warning);
-  --color-warning-text: var(--warning-text);
-  --color-orange: var(--orange);
-  --color-orange-text: var(--orange-text);
-  --color-urgent-danger: var(--urgent-danger);
-  --color-urgent-orange: var(--urgent-orange);
-  --color-urgent-warning: var(--urgent-warning);
-  --color-urgent-success: var(--urgent-success);
-  --color-urgent-muted: var(--urgent-muted);
-  --color-urgent-ink: var(--urgent-ink);
+  --color-tone: var(--tone);
+  --color-crimson: var(--crimson);
+  --color-amber: var(--amber);
+  --color-blue: var(--blue);
+  --color-emerald: var(--emerald);
+  --color-violet: var(--violet);
+  --color-line-strong: var(--line-strong);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }
 
-/* Archivo's width is part of the scale: headings run wide, rows a little narrow, details narrower. */
-@utility type-wide {
-  font-stretch: 116%;
+/* A wash of the tone over whatever is behind it. */
+@utility tone-tint {
+  background-color: color-mix(in srgb, var(--tone) var(--tint), transparent);
 }
-@utility type-narrow {
-  font-stretch: 88%;
+@utility tone-edge {
+  border-color: color-mix(in srgb, var(--tone) 38%, transparent);
 }
 
 html {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-stretch: 96%;
   line-height: 1.5;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;

@@ -1,14 +1,18 @@
 import { Keyboard, X } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { boardHref, navigate } from "@/client/url";
+import { filterHref, navigate, parseFilters } from "@/client/url";
+import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { Tone } from "@/lib/workbench";
 
+import { Chip, Kbd } from "./chips";
 import { openCommandBar } from "./command-bar";
+import { overlay, useWorkbench } from "./context";
+import { itemActions } from "./item-actions";
 import { useRefreshFx } from "./refresh-fx";
-import { TONE, type Tone } from "./rows";
 
 /*
  * Keyboard shortcuts. Single keys, so they can be switched off (WCAG 2.1.4); Cmd/Ctrl+K for
@@ -47,28 +51,19 @@ function useEnabled(): boolean {
 
 // ---------- Moving around ----------
 
-const rowLinks = () => [...document.querySelectorAll<HTMLAnchorElement>("[data-row-link]")];
-const panels = () => [...document.querySelectorAll<HTMLElement>("#panels section[id]")];
-
-function focusRow(delta: 1 | -1) {
-  const rows = rowLinks();
-  if (!rows.length) return;
-  const at = rows.indexOf(document.activeElement as HTMLAnchorElement);
-  // Nothing focused yet: j starts at the top, k at the bottom.
-  const next = at === -1 ? (delta === 1 ? 0 : rows.length - 1) : Math.min(Math.max(at + delta, 0), rows.length - 1);
-  rows[next].focus();
-  rows[next].scrollIntoView({ block: "nearest" });
-}
-
-/** The nth section's first row, a button in its heading, or the section itself. */
-function focusPanel(n: number) {
-  const panel = panels()[n];
-  if (!panel) return;
-  const target = panel.querySelector<HTMLElement>("[data-row-link]") ?? panel.querySelector<HTMLElement>("button") ?? panel;
-  if (target === panel) panel.tabIndex = -1;
+/** The nth group's first row, or its fold. */
+function focusGroup(n: number) {
+  const group = document.querySelectorAll<HTMLElement>("#stream section[id]")[n];
+  const target = group?.querySelector<HTMLElement>("[data-row-link], h2 + button");
+  if (!target) return;
+  if (target.matches("[data-row-link]")) target.click();
   target.focus({ preventScroll: true });
-  panel.scrollIntoView({ block: "start" });
+  group.scrollIntoView({ block: "nearest" });
 }
+
+/** Arrow keys and Enter belong to whatever has focus, unless that's the list or nothing. */
+const inList = (el: EventTarget | null) =>
+  el === document.body || (el instanceof HTMLElement && (el.id === "stream" || el.matches("[data-row-link]")));
 
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
@@ -76,11 +71,13 @@ const typing = (el: EventTarget | null) =>
     el.tagName === "TEXTAREA" ||
     el.tagName === "SELECT" ||
     el.isContentEditable ||
-    !!el.closest("[role=dialog], dialog"));
+    !!el.closest("[role=dialog], [role=menu], dialog"));
 
 // ---------- Keys ----------
 
-export function Shortcuts() {
+/** `step`: moves the selection, once there's a list. */
+export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
+  const workbench = useWorkbench();
   const enabled = useEnabled();
   const { resolvedTheme, setTheme } = useTheme();
   const { run: refresh, pending } = useRefreshFx();
@@ -102,38 +99,44 @@ export function Shortcuts() {
       }
       if (!enabled || e.metaKey || e.ctrlKey || e.altKey) return;
 
-      const actions: Record<string, () => void> = {
-        j: () => focusRow(1),
-        k: () => focusRow(-1),
-        o: () => {
-          const at = document.activeElement as HTMLElement | null;
-          (at?.matches("[data-row-link]") ? at : at?.closest("li")?.querySelector<HTMLElement>("[data-row-link]"))?.click();
-        },
-        v: () => {
-          const params = new URLSearchParams(location.search);
-          navigate(boardHref({ view: params.get("view") === "repos" ? "todo" : "repos", repo: params.get("repo") ?? undefined }));
-        },
+      const { active } = workbench;
+      const openActive = () => void (active && window.open(active.url, "_blank", "noreferrer"));
+      /** Runs the selected item's action with this key, or says why nothing happened. */
+      const perform = (shortcut: "a" | "m" | "d", otherwise: string) => () => {
+        const action = active && itemActions(active, workbench).find((a) => a.shortcut === shortcut);
+        if (action?.run) action.run();
+        else toast({ tone: "error", text: otherwise });
+      };
+      const actions: Record<string, (() => void) | undefined> = {
+        j: () => step?.(1),
+        k: () => step?.(-1),
+        arrowdown: inList(e.target) ? () => step?.(1) : undefined,
+        arrowup: inList(e.target) ? () => step?.(-1) : undefined,
+        o: openActive,
+        enter: inList(e.target) ? openActive : undefined,
+        i: () => overlay.set("inspector"),
+        a: perform("a", "Select an issue that isn't yours to assign it to yourself."),
+        m: perform("m", "Select a pull request that's ready to merge."),
+        d: perform("d", "Select a branch to delete."),
         r: () => !pending && refresh(),
         "/": openCommandBar,
-        d: toggleTheme,
         "?": () => dialog.current?.showModal(),
-        escape: () =>
-          /[?&](repo|show)=/.test(location.search) &&
-          navigate(boardHref({ view: new URLSearchParams(location.search).get("view") === "repos" ? "repos" : "todo" })),
+        // Clears the filters, but not a view you chose of the whole inbox.
+        escape: () => navigate(filterHref({ all: parseFilters(location.search).all })),
       };
-      const action = /^[1-9]$/.test(key) ? () => focusPanel(Number(key) - 1) : actions[key];
+      const action = /^[1-9]$/.test(key) ? () => focusGroup(Number(key) - 1) : actions[key];
       if (!action) return;
       e.preventDefault();
       action();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, resolvedTheme, setTheme, refresh, pending]);
+  }, [enabled, resolvedTheme, setTheme, refresh, pending, step, workbench]);
 
   return <ShortcutsDialog ref={dialog} enabled={enabled} />;
 }
 
-/** Opens the help dialog: the status-bar link, for anyone who doesn't know about `?`. */
+/** Opens the help dialog: the button in the header, for anyone who doesn't know about `?`. */
 export function openShortcuts() {
   document.querySelector<HTMLDialogElement>("dialog#shortcuts")?.showModal();
 }
@@ -141,33 +144,27 @@ export function openShortcuts() {
 // ---------- Help ----------
 
 const KEYS: [keys: string[], what: string][] = [
-  [["j"], "Next row"],
-  [["k"], "Previous row"],
-  [["o"], "Open the focused row on GitHub"],
-  [["v"], "Switch between To do and By repo"],
-  [["1", "–", "9"], "Jump to a group, list or repo"],
-  [["/"], "Search, or jump to a repository"],
-  [["Esc"], "Show everything again"],
-  [["r"], "Refresh from GitHub"],
-  [["d"], "Dark / light theme"],
+  [["j", "↓"], "Next item"],
+  [["k", "↑"], "Previous item"],
+  [["Enter", "o"], "Open it on GitHub"],
+  [["a"], "Assign the issue to yourself"],
+  [["m"], "Merge the pull request (asks first)"],
+  [["d"], "Delete the branch (asks first)"],
+  [["i"], "Show its details, on small screens"],
+  [["1", "–", "9"], "Jump to a group"],
+  [["r"], "Sync with GitHub"],
+  [["Esc"], "Clear the filters"],
   [["?"], "This help"],
 ];
 
 const LEGEND: [tone: Tone, label: string, meaning: string][] = [
-  ["danger", "Red", "Failing checks, critical alerts"],
-  ["orange", "Orange", "Next in line: changes requested, conflicts, high alerts, 14+ days stale"],
-  ["warning", "Amber", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
-  ["success", "Green", "Clear to go: checks passing, approved, ready to merge"],
-  ["muted", "Grey", "For information: low alerts, drafts, awaiting review"],
+  ["crimson", "Red", "Leaked secrets, critical alerts, failing checks"],
+  ["amber", "Amber", "Yours to fix: conflicts, changes requested, high alerts, 14+ days untouched"],
+  ["blue", "Blue", "Waiting for your review, what's selected, and what just changed"],
+  ["emerald", "Green", "Clear to go: ready to merge, checks passing"],
+  ["violet", "Violet", "Branches to clean up"],
+  ["slate", "Grey", "Can wait: drafts, low alerts, bot updates, stars"],
 ];
-
-function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border bg-muted px-1 font-mono text-[11px] text-foreground">
-      {children}
-    </kbd>
-  );
-}
 
 function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; enabled: boolean }) {
   return (
@@ -206,7 +203,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
             ))}
           </dl>
           <label className="flex items-center gap-2 pt-1">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-foreground" />
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-blue" />
             Single-key shortcuts
           </label>
           <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -224,20 +221,12 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
           <ul className="space-y-1.5">
             {LEGEND.map(([tone, label, meaning]) => (
               <li key={tone} className="flex items-start gap-2">
-                <span
-                  className={cn("inline-flex h-5 w-14 shrink-0 items-center justify-center rounded-md text-[11px] font-medium", TONE[tone])}
-                >
+                <Chip tone={tone} className="w-14 justify-center">
                   {label}
-                </span>
+                </Chip>
                 <span className="text-muted-foreground">{meaning}</span>
               </li>
             ))}
-            <li className="flex items-start gap-2">
-              <span className="inline-flex h-5 w-14 shrink-0 items-center justify-center rounded-md border border-info/45 text-[11px] font-medium text-info">
-                Glow
-              </span>
-              <span className="text-muted-foreground">A row that just changed on GitHub. Violet is news, and what you can act on.</span>
-            </li>
           </ul>
         </section>
 
@@ -247,7 +236,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
           </h3>
           <p className="text-muted-foreground">
             Repos with the GitHub App installed update within seconds. Others are checked every 2 minutes while a tab is open. Checks on PRs
-            from forks, and older commit statuses, update on the next Refresh. Security alerts come from a scan that reruns once it's 15
+            from forks, and older commit statuses, update on the next sync. Security alerts come from a scan that reruns once it's 15
             minutes old.
           </p>
         </section>

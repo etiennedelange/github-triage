@@ -1,0 +1,469 @@
+import { Dialog } from "radix-ui";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+
+import { useActivity, useBranches, useInbox, useSecurity, useSession } from "@/client/api";
+import { useMarks } from "@/client/marks";
+import { createStore } from "@/client/store";
+import { filterHref, navigate, useFilters } from "@/client/url";
+import type { Activity } from "@/lib/github/activity";
+import type { BranchReport } from "@/lib/github/branches";
+import type { Inbox } from "@/lib/github/inbox";
+import type { SecurityReport } from "@/lib/github/security";
+import { overlayAlerts, overlayItems } from "@/lib/live";
+import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
+import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId } from "@/lib/workbench";
+
+import { CommandBar } from "./command-bar";
+import { botsOpen, overlay, WorkbenchContext, type Workbench as WorkbenchValue } from "./context";
+import { ActionDialog, Toasts } from "./dialogs";
+import { ApiBudgets, Header, useLowBudgets } from "./header";
+import { Inspector, InspectorSkeleton } from "./inspector";
+import { useLive, useLiveConnection } from "./live";
+import { loaded, type Loaded } from "./loaded";
+import { Rail, RailSkeleton } from "./rail";
+import { rowId } from "./row";
+import { SecurityCoverage, securityNotice } from "./security-notes";
+import { Shortcuts } from "./shortcuts";
+import { ErrorCard, StaleNotice } from "./states";
+import { OnGitHub, Stream, StreamSkeleton, type RowNews } from "./stream";
+
+/** The inbox comes first; alerts, branches and stars are queries of their own that fill in as they land. */
+export function Workbench() {
+  const inbox = useInbox();
+  const oauth = useSession().data?.oauth ?? false;
+  if (inbox.data?.ok) return <Loaded inbox={inbox.data.data} oauth={oauth} />;
+  const error = inbox.data ? inbox.data.error : inbox.isError ? { kind: "unexpected" as const, message: inbox.error.message } : undefined;
+  return (
+    <>
+      <Shell
+        header={<Header />}
+        rail={error ? null : <RailSkeleton />}
+        stream={
+          error ? (
+            <div className="p-6">
+              <ErrorCard error={error} oauth={oauth} onRetry={() => void inbox.refetch()} />
+            </div>
+          ) : (
+            <StreamSkeleton />
+          )
+        }
+        inspector={error ? null : <InspectorSkeleton />}
+      />
+      <Shortcuts />
+    </>
+  );
+}
+
+const WIDE = "(min-width: 80rem)";
+const useWide = () =>
+  useSyncExternalStore(
+    (l) => {
+      const query = matchMedia(WIDE);
+      query.addEventListener("change", l);
+      return () => query.removeEventListener("change", l);
+    },
+    () => matchMedia(WIDE).matches,
+    () => true,
+  );
+
+/** Three panes that scroll on their own. Below 1280px the outer two slide over the list. */
+function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "stream" | "inspector", ReactNode>) {
+  const wide = useWide();
+  const over = overlay.useValue();
+  return (
+    <div className="flex h-dvh flex-col">
+      <a
+        href="#stream"
+        className="sr-only rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50"
+      >
+        Skip to the list
+      </a>
+      {header}
+      <div className="flex min-h-0 flex-1">
+        {wide && (
+          <aside aria-label="Repos and queues" className="flex w-60 shrink-0 flex-col border-r bg-card/60">
+            {rail}
+          </aside>
+        )}
+        <main id="stream" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto outline-none">
+          {stream}
+        </main>
+        {wide && (
+          <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card/60 2xl:w-95">
+            {inspector}
+          </aside>
+        )}
+      </div>
+      {!wide && (
+        <>
+          <Slide open={over === "rail"} side="left" title="Repos and queues">
+            {rail}
+          </Slide>
+          <Slide open={over === "inspector"} side="right" title="Selected item">
+            {inspector}
+          </Slide>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Slide({ open, side, title, children }: { open: boolean; side: "left" | "right"; title: string; children: ReactNode }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !o && overlay.set(null)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 data-open:animate-in data-open:fade-in-0" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className={
+            side === "left"
+              ? "fixed inset-y-0 left-0 z-40 flex w-68 max-w-[85vw] flex-col border-r bg-card outline-none data-open:animate-in data-open:slide-in-from-left motion-reduce:animate-none"
+              : "fixed inset-y-0 right-0 z-40 flex w-100 max-w-[94vw] flex-col border-l bg-card outline-none data-open:animate-in data-open:slide-in-from-right motion-reduce:animate-none"
+          }
+        >
+          <div className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4 text-sm">
+            <Dialog.Title className="font-medium">{title}</Dialog.Title>
+            <Dialog.Close className="cursor-pointer rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+              Close
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** The item you're on, and where it was: when it leaves the list, its place passes to the next one. */
+const selection = createStore<{ id?: string; index: number; view?: string }>({ index: 0 });
+
+/** Ticks each minute, so ages stay true and snoozed items come back on time. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+/** `value` once it has stayed the same for `ms`. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return settled;
+}
+
+/**
+ * The server fetched `inbox`; this only applies live patches newer than it. Everything on screen,
+ * counts included, then comes from the one list of items (src/lib/workbench.ts).
+ */
+function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
+  // Not before the new inbox is in: connecting tells the Hub what we have, and it answers with what we missed since.
+  useLiveConnection(!inbox.outdated, inbox.fetchedAt);
+  const { items: patches, alerts: alertPatches, returned } = useLive();
+  const security: Loaded<SecurityReport> = loaded(useSecurity());
+  const branches: Loaded<BranchReport> = loaded(useBranches());
+  const activity: Loaded<Activity> = loaded(useActivity());
+  const filters = useFilters();
+  const marks = useMarks();
+  const now = useNow();
+  const botsPreference = botsOpen.useValue();
+  const picked = selection.useValue();
+  const wide = useWide();
+  const low = useLowBudgets();
+
+  // ---------- The items ----------
+  const at = Date.parse(inbox.fetchedAt);
+  const section = <T extends PullRequest | Issue>(s: InboxSection) => overlayItems(s, inbox[s].items as T[], patches, at);
+  const lists = {
+    review: section<PullRequest>("review"),
+    mine: section<PullRequest>("mine"),
+    incoming: section<PullRequest>("incoming"),
+    assigned: section<Issue>("assigned"),
+    untriaged: section<Issue>("untriaged"),
+  };
+  const alerts =
+    security.state === "ok" ? overlayAlerts(security.data.alerts, alertPatches, Date.parse(security.data.scannedAt)) : undefined;
+  const live = new Map([...Object.values(lists), alerts].flatMap((o) => (o ? [...o.live] : [])));
+  const news: RowNews = {
+    key: (url) => `${url}@${live.get(url) ?? 0}@${returned.get(url) ?? 0}`,
+    isNew: (url) => live.has(url) || returned.has(url),
+  };
+  const items = workItems(
+    {
+      viewer: inbox.viewer.login,
+      review: lists.review.items,
+      mine: lists.mine.items,
+      incoming: lists.incoming.items,
+      assigned: lists.assigned.items,
+      untriaged: lists.untriaged.items,
+      alerts: alerts?.items ?? [],
+      branches: branches.state === "ok" ? branches.data.branches : [],
+      events: activity.state === "ok" ? activity.data.events : [],
+    },
+    marks,
+    now,
+  );
+
+  // ---------- What's shown ----------
+  const facets = facetsOf(items, filters);
+  const groups = groupItems(facets.visible);
+  // Folding away the only thing there is would leave an empty box.
+  const bots = botsPreference || facets.visible.every((i) => i.bot && i.queue === "incoming");
+  const selectable = groups.flatMap((g) => g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items)));
+  const view = filterHref(filters);
+  const found = selectable.findIndex((i) => i.id === picked.id);
+  const index = found !== -1 ? found : picked.view === view ? Math.min(picked.index, selectable.length - 1) : 0;
+  const active = selectable.at(index === -1 ? 0 : index);
+
+  const select = (id: string) =>
+    selection.set({
+      id,
+      index: Math.max(
+        0,
+        selectable.findIndex((i) => i.id === id),
+      ),
+      view,
+    });
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const reveal = (id: string) =>
+    requestAnimationFrame(() => {
+      const row = document.getElementById(rowId(id));
+      row?.scrollIntoView({ block: "nearest" });
+      row?.querySelector<HTMLElement>("[data-row-link]")?.focus({ preventScroll: true });
+    });
+  const workbench: WorkbenchValue = {
+    viewer: inbox.viewer.login,
+    items: byId,
+    active,
+    open: (id) => {
+      select(id);
+      if (!wide) overlay.set("inspector");
+    },
+    jump: (id) => {
+      const item = byId.get(id);
+      if (!item) return;
+      const to = matches(item, filters) ? filters : { queue: item.queue };
+      if (item.bot && item.queue === "incoming") botsOpen.set(true);
+      navigate(filterHref(to));
+      selection.set({ id, index: 0, view: filterHref(to) });
+      // On small screens you may have come from the open inspector: it now shows this item.
+      if (wide) reveal(id);
+      else overlay.set("inspector");
+    },
+  };
+  const settled = useSettled(active?.id, 200) === active?.id;
+
+  // ---------- Around the list ----------
+  const repos = rankRepos(items, inbox.repos);
+  // At least one scanner ran on it, and none failed; one that's switched off has nothing to say.
+  const statuses = (r: SecurityReport["repos"][number]) => Object.values(r.scanners).map((s) => s.status);
+  const checked = new Set(
+    security.state === "ok"
+      ? security.data.repos
+          .filter((r) => statuses(r).includes("ok") && statuses(r).every((s) => s === "ok" || s === "disabled"))
+          .map((r) => r.repo)
+      : [],
+  );
+  const own = new Map(inbox.repos?.map((r) => [r.repo, r]));
+  const health = new Map(
+    repos.map((repo) => [
+      repo,
+      repoHealth(
+        items.filter((i) => i.repo === repo),
+        own.get(repo)?.branch,
+        checked.has(repo),
+      ),
+    ]),
+  );
+  const unlisted = new Map([...own].map(([repo, { unlisted: u }]) => [repo, u.prs + u.issues]));
+
+  // Set while the alerts may not be the whole picture: no all-clear then.
+  const securityWarning = securityNotice(security, filters.repo, oauth);
+  const aboutAlerts = !filters.queue || filters.queue === "emergency" || filters.queue === "alerts";
+  const show = (...queues: QueueId[]) => !filters.queue || queues.includes(filters.queue);
+  const notices = (
+    <>
+      {inbox.stale && (
+        <Notice>
+          <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />
+        </Notice>
+      )}
+      {low.map(({ name, budget }) => (
+        <Notice key={name}>
+          <p role="status" className="text-sm text-amber">
+            GitHub's {name} quota is running low: {budget.remaining.toLocaleString()} of {budget.limit.toLocaleString()} left until{" "}
+            {new Date(budget.resetAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}. Live updates may pause.
+          </p>
+        </Notice>
+      ))}
+      {aboutAlerts && securityWarning && (
+        <Notice title={security.state === "failed" ? "Security alerts" : undefined}>{securityWarning}</Notice>
+      )}
+      {branches.state === "failed" && show("hygiene") && (
+        <Notice title="Branches">
+          <ErrorCard error={branches.error} compact oauth={oauth} onRetry={branches.retry} />
+        </Notice>
+      )}
+      {branches.state === "ok" && branches.data.stale && show("hygiene") && (
+        <Notice>
+          <p role="status" className="text-sm text-muted-foreground">
+            GitHub didn't answer just now, so the branches are from {ago(branches.data.fetchedAt)}. It tries again every minute.
+          </p>
+        </Notice>
+      )}
+      {filters.queue === "activity" && activity.state === "failed" && (
+        <Notice title="Stars and followers">
+          <ErrorCard error={activity.error} compact oauth={oauth} onRetry={activity.retry} />
+        </Notice>
+      )}
+      {filters.queue === "activity" && activity.state === "ok" && activity.data.warning && (
+        <Notice>
+          <p role="status" className="text-sm break-words text-amber">
+            Partly missing: {activity.data.warning}
+          </p>
+        </Notice>
+      )}
+    </>
+  );
+  const loading = { hygiene: branches, activity, emergency: security, alerts: security } as Partial<Record<QueueId, Loaded<unknown>>>;
+  const complete =
+    !inbox.stale &&
+    !inbox.outdated &&
+    (!filters.queue || loading[filters.queue] === undefined || loading[filters.queue]!.state === "ok") &&
+    (!aboutAlerts || !securityWarning) &&
+    (filters.queue !== undefined || branches.state === "ok");
+
+  const unchecked = new Set<QueueId>([
+    ...(securityWarning ? (["emergency", "alerts"] as const) : []),
+    ...(branches.state === "ok" ? [] : (["hygiene"] as const)),
+    ...(activity.state === "ok" ? [] : (["activity"] as const)),
+  ]);
+
+  const SECTION_OF: Record<InboxSection, { queues: QueueId[]; what: string }> = {
+    review: { queues: ["review"], what: "review requests" },
+    mine: { queues: ["action", "merge", "waiting"], what: "of your pull requests" },
+    incoming: { queues: ["incoming", "merge"], what: "incoming pull requests" },
+    assigned: { queues: ["assigned"], what: "issues assigned to you" },
+    untriaged: { queues: ["intake"], what: "unassigned issues" },
+  };
+  // With a repo filter only what was fetched can be counted; the repo's own remainder says the rest.
+  const more = filters.repo ? (
+    <Unlisted repo={filters.repo} open={own.get(filters.repo)?.unlisted} />
+  ) : (
+    (Object.keys(SECTION_OF) as InboxSection[])
+      .filter((s) => show(...SECTION_OF[s].queues) && inbox[s].total + lists[s].delta > lists[s].items.length)
+      .map((s) => (
+        <OnGitHub
+          key={s}
+          href={`https://github.com/${s === "assigned" || s === "untriaged" ? "issues" : "pulls"}?q=${encodeURIComponent(inbox.queries[s])}`}
+        >
+          Holds the latest {lists[s].items.length} of {inbox[s].total + lists[s].delta} {SECTION_OF[s].what}. See all on GitHub
+        </OnGitHub>
+      ))
+  );
+  const notes =
+    aboutAlerts && filters.queue && security.state === "ok" ? (
+      <SecurityCoverage report={security.data} repo={filters.repo} />
+    ) : filters.queue === "hygiene" && branches.state === "ok" ? (
+      <BranchesNote data={branches.data} />
+    ) : filters.queue === "activity" && activity.state === "ok" ? (
+      <ActivityNote data={activity.data} />
+    ) : undefined;
+
+  const step = (delta: 1 | -1) => {
+    const next = selectable[Math.min(Math.max(index + delta, 0), selectable.length - 1)];
+    // The first press lands on the item that's already open, unless you're on it.
+    if (!next) return;
+    select(next.id);
+    reveal(next.id);
+  };
+  return (
+    <WorkbenchContext value={workbench}>
+      <Shell
+        header={<Header list={{ repos, filters, facets }} />}
+        rail={
+          <Rail filters={filters} facets={facets} repos={repos} health={health} unlisted={unlisted} unchecked={unchecked}>
+            {!wide && <ApiBudgets className="pb-1.5" />}
+          </Rail>
+        }
+        stream={
+          <Stream
+            filters={filters}
+            facets={facets}
+            groups={groups}
+            repos={repos}
+            bots={bots}
+            complete={complete}
+            notices={notices}
+            notes={notes}
+            more={more}
+            news={news}
+          />
+        }
+        inspector={<Inspector settled={settled} activity={activity} />}
+      />
+      <CommandBar filters={filters} repos={repos} />
+      <Shortcuts step={step} />
+      <ActionDialog />
+      <Toasts />
+    </WorkbenchContext>
+  );
+}
+
+const Notice = ({ title, children }: { title?: string; children: ReactNode }) => (
+  <div className="rounded-lg border bg-card px-4 py-2.5">
+    {title && <h2 className="mb-1 text-xs text-muted-foreground">{title}</h2>}
+    {children}
+  </div>
+);
+
+/** Open items on a repo that no list here holds: Dependabot's older pull requests, mostly. */
+function Unlisted({ repo, open }: { repo: string; open?: { prs: number; issues: number } }) {
+  const link = (n: number, one: string, path: string) =>
+    n > 0 && (
+      <OnGitHub href={`https://github.com/${repo}/${path}`}>
+        {n} more {one}
+        {n > 1 && "s"} on GitHub
+      </OnGitHub>
+    );
+  return (
+    <>
+      {link(open?.prs ?? 0, "pull request", "pulls")}
+      {link(open?.issues ?? 0, "issue", "issues")}
+    </>
+  );
+}
+
+function BranchesNote({ data: { repos, fetchedAt, truncated, outdated } }: { data: BranchReport }) {
+  return (
+    <>
+      <p>
+        Branches whose pull request was merged or closed, or with no pull request and no commits for {STALE_DAYS}+ days. {repos}{" "}
+        {repos === 1 ? "repo" : "repos"} checked {ago(fetchedAt)}.{outdated && " Updating."}
+      </p>
+      {truncated.length > 0 && <p>Only the first 100 branches were checked for {truncated.join(", ")}.</p>}
+    </>
+  );
+}
+
+function ActivityNote({ data }: { data: Activity }) {
+  return (
+    <>
+      <p>
+        GitHub keeps no date for watches (or some follows): "first seen" is when this dashboard noticed them. Totals are under Recent
+        activity.
+      </p>
+      {data.starsSince && (
+        <p>
+          GitHub doesn't let the App list who starred your repos, so stars show as they arrive, since{" "}
+          {new Date(data.starsSince).toLocaleDateString()}.
+        </p>
+      )}
+    </>
+  );
+}

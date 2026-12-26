@@ -1,6 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 
+import type { ActionEffect, ActionRequest } from "@/lib/actions";
 import { advanceRun, claudeKey, isActiveRun, pruneRuns, TRIGGER, type ClaudeRun, type ClaudeRuns, type ClaudeSignal } from "@/lib/claude";
+import { fetchAssignees, performAction } from "@/lib/github/actions";
+import { fetchAlertDetail, fetchIssueDetail, fetchPrDetail, type AlertDetail, type IssueDetail, type PrDetail } from "@/lib/github/detail";
 import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/github/claude";
 import { GitHubError, mapLimit, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
@@ -12,7 +15,7 @@ import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
 
 import { HUB_PREFIX, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
-import { changesFor, type SubjectKey } from "./events";
+import { changesFor, subjectKey, type SubjectKey } from "./events";
 import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
 import { generateVapidKeys, sendPush, type PushMessage, type PushSubscriptionJSON, type VapidKeys } from "./push";
@@ -23,6 +26,8 @@ import { TokenKeeper, type StoredTokens } from "./tokens";
 const DEBOUNCE_MS = 1_500;
 /** Mergeability is computed lazily after a push; look again once GitHub has worked it out. */
 const MERGEABLE_RECHECK_MS = 30_000;
+/** Rerun checks take a moment to show as running. */
+const RERUN_RECHECK_MS = 5_000;
 /** Catch-up search for repos without the App, only while a tab is open. */
 const POLL_MS = 120_000;
 /** Search indexing lags; overlap windows so nothing slips between polls. Duplicates are harmless. */
@@ -278,6 +283,74 @@ export class Hub extends DurableObject<EdgeEnv> {
     const fresh: StarLog = { since: new Date().toISOString(), stars: [] };
     await this.ctx.storage.put("starLog", fresh);
     return fresh;
+  }
+
+  // ---------- RPC: one item, for the inspector (uncached: the browser keeps it) ----------
+
+  getPrDetail(repo: string, number: number): Promise<Result<PrDetail>> {
+    return asResult(() => this.withAuth((auth) => fetchPrDetail(auth, repo, number)));
+  }
+
+  getIssueDetail(repo: string, number: number): Promise<Result<IssueDetail>> {
+    return asResult(() => this.withAuth((auth) => fetchIssueDetail(auth, repo, number)));
+  }
+
+  getAlertDetail(repo: string, source: AlertSource, number: number): Promise<Result<AlertDetail>> {
+    return asResult(() => this.withAuth((auth) => fetchAlertDetail(auth, repo, source, number)));
+  }
+
+  getAssignees(repo: string): Promise<Result<string[]>> {
+    return asResult(() => this.withAuth((auth) => fetchAssignees(auth, repo)));
+  }
+
+  // ---------- RPC: writes ----------
+
+  /**
+   * Does what you asked on GitHub, then tells every tab what changed. The item is reread directly
+   * rather than by refetching the inbox: GitHub's search takes a while to notice a change.
+   */
+  act(action: ActionRequest): Promise<Result<ActionEffect>> {
+    return asResult(async () => {
+      const viewer = await this.viewerLogin();
+      await this.withAuth((auth) => performAction(auth, viewer, action));
+      const at = Date.now();
+
+      if (action.type === "delete-branch" || action.type === "archive-branch") {
+        const report = await this.ctx.storage.get<BranchReport>("branches");
+        if (report) {
+          const branches = report.branches.filter((b) => b.repo !== action.repo || b.name !== action.branch);
+          await this.ctx.storage.put("branches", { ...report, branches } satisfies BranchReport);
+        }
+        this.broadcast({ type: "branches", at });
+        return { at, branches: true };
+      }
+      if (action.type === "dismiss-alert") {
+        const alertGone = action.url;
+        const report = await this.ctx.storage.get<SecurityReport>("securityReport");
+        if (report) {
+          const alerts = report.alerts.filter((a) => a.url !== alertGone);
+          await this.ctx.storage.put("securityReport", { ...report, alerts } satisfies SecurityReport);
+        }
+        this.broadcast({ type: "alert-gone", at, url: alertGone });
+        return { at, alertGone };
+      }
+      if (!("number" in action)) return { at };
+
+      // The stored inbox is now out of date for the next page load.
+      await this.ctx.storage.put("lastEventAt", at);
+      const key = subjectKey(action.repo, action.number);
+      if (action.type === "rerun") await this.enqueue([key], RERUN_RECHECK_MS);
+      // It worked, so failing to reread it isn't a failure: a webhook, the poll or Refresh catches up.
+      const reread = async () => {
+        const [items, ctx] = await Promise.all([this.withAuth((auth) => fetchSubjects(auth, [key])), this.sectionContext()]);
+        const item = items.get(key);
+        if (!item) return undefined;
+        const sections = sectionsFor(item, ctx);
+        this.broadcast({ type: "item", at, item, sections });
+        return { url: item.url, item, sections };
+      };
+      return { at, item: await reread().catch(() => undefined) };
+    });
   }
 
   // ---------- RPC: Fix with Claude ----------

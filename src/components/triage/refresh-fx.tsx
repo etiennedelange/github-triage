@@ -147,7 +147,7 @@ export function RefreshFx({ children }: { children: ReactNode }) {
 
   return (
     <FxContext value={{ fx, phase, landing, pending, run }}>
-      <div ref={root} data-fx={fx ?? "none"} data-phase={phase}>
+      <div ref={root} data-fx={fx ?? "none"} data-phase={phase} className="h-full">
         {children}
         {fx === "decrypt" && <ScanlineOverlay phase={phase} landing={landing} />}
       </div>
@@ -242,7 +242,7 @@ export function FxText({ text, className }: { text: string; className?: string }
   return (
     <span className={`relative inline-block ${className ?? ""}`}>
       <span className="invisible">{text}</span>
-      <span ref={out} aria-hidden className="absolute inset-0 overflow-hidden whitespace-nowrap text-success" />
+      <span ref={out} aria-hidden className="absolute inset-0 overflow-hidden whitespace-nowrap text-emerald" />
       <span className="sr-only">{text}</span>
     </span>
   );

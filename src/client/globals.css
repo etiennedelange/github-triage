@@ -44,20 +44,20 @@
   --card-foreground: var(--fg);
   --popover: var(--bg-elevated);
   --popover-foreground: var(--fg);
-  --primary: var(--violet);
-  --primary-foreground: var(--on-violet);
+  --primary: var(--emerald-solid);
+  --primary-foreground: var(--on-emerald);
   --secondary: var(--bg-highlight);
   --secondary-foreground: var(--fg);
   --muted: var(--bg-highlight);
   --muted-foreground: var(--fg-subtle);
   --accent: var(--bg-highlight);
   --accent-foreground: var(--fg);
-  --destructive: var(--danger-text);
+  --destructive: var(--crimson);
   /* "Just changed on GitHub". */
-  --info: var(--violet);
+  --info: var(--blue);
   --border: var(--line);
   --input: var(--line-strong);
-  --ring: var(--violet);
+  --ring: var(--blue);
 }
 
 ::selection {
@@ -71,10 +71,6 @@
   }
   body {
     @apply bg-background text-foreground;
-  }
-  html {
-    /* Keep j/k, focus and anchor jumps clear of the sticky status bar (h-8). */
-    scroll-padding-bottom: 2.5rem;
   }
   /* One focus style for every link, chip, tile and button: a solid ring clear of the element. */
   :focus-visible {
@@ -141,7 +137,7 @@
     position: absolute;
     inset: 0;
     background:
-      repeating-linear-gradient(0deg, color-mix(in oklab, var(--success) 7%, transparent) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(0deg, color-mix(in oklab, var(--emerald) 7%, transparent) 0 1px, transparent 1px 3px),
       radial-gradient(ellipse at center, transparent 55%, color-mix(in oklab, var(--foreground) 10%, transparent));
   }
   .fx-scanline {
@@ -150,18 +146,18 @@
     right: 0;
     top: 0;
     height: 18vh;
-    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--success) 12%, transparent));
-    border-bottom: 2px solid color-mix(in oklab, var(--success) 85%, transparent);
-    box-shadow: 0 4px 18px color-mix(in oklab, var(--success) 55%, transparent);
+    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--emerald) 12%, transparent));
+    border-bottom: 2px solid color-mix(in oklab, var(--emerald) 85%, transparent);
+    box-shadow: 0 4px 18px color-mix(in oklab, var(--emerald) 55%, transparent);
   }
   .fx-scanline-final {
-    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--success) 22%, transparent));
+    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--emerald) 22%, transparent));
   }
   [data-fx="decrypt"][data-phase="landing"] [data-fx-changed] {
     animation: fx-phosphor 800ms calc(var(--fx-d, 0ms) + 60ms) ease-out both;
   }
   [data-fx="decrypt"][data-phase="landing"] [data-fx-changed]::after {
-    background: color-mix(in oklab, var(--success) 16%, transparent);
+    background: color-mix(in oklab, var(--emerald) 16%, transparent);
     animation: fx-flash 650ms calc(var(--fx-d, 0ms) + 60ms) ease-out both;
   }
 }
@@ -234,10 +230,10 @@
 }
 @keyframes fx-phosphor {
   0% {
-    border-color: var(--success);
+    border-color: var(--emerald);
     box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--success) 70%, transparent),
-      0 0 28px color-mix(in oklab, var(--success) 35%, transparent);
+      0 0 0 1px color-mix(in oklab, var(--emerald) 70%, transparent),
+      0 0 28px color-mix(in oklab, var(--emerald) 35%, transparent);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;

@@ -4,6 +4,7 @@ import { fetchOpenPrs, fetchRecentlyUpdated, fetchSubjects, fetchTeams } from "@
 
 import { fetchSnapshot } from "./activity";
 import { fetchBranches } from "./branches";
+import { fetchIssueDetail, fetchPrDetail } from "./detail";
 import { fetchInbox, fetchViewerLogin } from "./inbox";
 
 const auth = { token: "t", api: "http://github.test" };
@@ -13,6 +14,7 @@ beforeEach(() => {
   sent.length = 0;
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    if (!init?.body) return Response.json([]); // a REST read beside the query
     sent.push((JSON.parse(init?.body as string) as { query: string }).query);
     // Enough for fetchBranches to go on to its second query.
     const viewer = { repositories: { nodes: [{ id: "1", nameWithOwner: "me/app" }] } };
@@ -34,6 +36,8 @@ it.each([
   ["Inbox", () => fetchInbox(auth, ["me"])],
   ["Viewer", () => fetchViewerLogin(auth)],
   ["Branch", () => fetchBranches(auth, ["me"], 5)],
+  ["PrDetail", () => fetchPrDetail(auth, "me/app", 1)],
+  ["IssueDetail", () => fetchIssueDetail(auth, "me/app", 1)],
   ["Activity", () => fetchSnapshot(auth)],
 ])("%s uses every fragment it defines", async (name, run) => {
   await Promise.resolve(run()).catch(() => {}); // the empty answer may not parse; only the query matters

@@ -1,0 +1,394 @@
+// The confirmation before an action that others see or that can't be undone, and the toasts after.
+
+import { CircleCheck, CircleX, ExternalLink, X } from "lucide-react";
+import { Dialog } from "radix-ui";
+import { useState, type FormEvent, type ReactNode } from "react";
+
+import { act } from "@/client/act";
+import { useAssignees, usePrDetail } from "@/client/api";
+import { dismissToast, useToasts } from "@/client/toasts";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DISMISS_REASONS, type ActionRequest, type MergeMethod } from "@/lib/actions";
+import { cn } from "@/lib/utils";
+import type { ItemOf } from "@/lib/workbench";
+
+import { CiChip, PrStateChip } from "./chips";
+import { closeDialog, dialog, type DialogRequest } from "./dialogs-store";
+
+export function ActionDialog() {
+  const request = dialog.useValue();
+  return (
+    <Dialog.Root open={request !== null} onOpenChange={(open) => !open && closeDialog()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 data-open:animate-in data-open:fade-in-0" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed top-[18vh] left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border bg-popover p-5 text-sm shadow-2xl outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95"
+        >
+          {request && <Body request={request} />}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Body({ request }: { request: DialogRequest }) {
+  switch (request.type) {
+    case "approve":
+    case "approve-merge":
+    case "merge":
+      return <ReviewForm type={request.type} item={request.item} />;
+    case "request-changes":
+    case "comment":
+      return <TextForm type={request.type} item={request.item as ItemOf<"pr">} />;
+    case "assign":
+      return <AssignForm item={request.item} />;
+    case "delete":
+    case "archive":
+      return <BranchForm type={request.type} item={request.item} />;
+    case "dismiss":
+      return <DismissForm item={request.item} />;
+  }
+}
+
+function Form({
+  title,
+  subject,
+  confirm,
+  danger,
+  disabled,
+  onConfirm,
+  focusConfirm,
+  children,
+}: {
+  title: string;
+  /** What it's about, as "repo#1" or a name. */
+  subject: ReactNode;
+  confirm: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onConfirm: () => void;
+  focusConfirm?: boolean;
+  children?: ReactNode;
+}) {
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (disabled) return;
+    closeDialog();
+    onConfirm();
+  };
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.currentTarget.requestSubmit()}
+      className="space-y-4"
+    >
+      <div>
+        <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
+        <div className="mt-1 break-words text-muted-foreground">{subject}</div>
+      </div>
+      {children}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={closeDialog}>
+          Cancel
+        </Button>
+        {/* Moved here on open, so Enter confirms: you've just asked for it, and Esc backs out. */}
+        <Button
+          type="submit"
+          size="sm"
+          variant={danger ? "outline" : "default"}
+          disabled={disabled}
+          // oxlint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus={focusConfirm}
+          className={cn(danger && "border-destructive/50 text-destructive hover:text-destructive")}
+        >
+          {confirm}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const field =
+  "w-full rounded-md border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
+
+const Subject = ({ item }: { item: ItemOf<"pr"> | ItemOf<"issue"> }) => (
+  <>
+    <span className="font-mono text-xs">
+      {item.repo}#{item.kind === "pr" ? item.pr.number : item.issue.number}
+    </span>{" "}
+    {item.title}
+  </>
+);
+
+const METHOD: Record<MergeMethod, string> = { merge: "Create a merge commit", squash: "Squash and merge", rebase: "Rebase and merge" };
+
+/** Approve, merge or both, of exactly the commit you were shown. */
+function ReviewForm({ type, item }: { type: "approve" | "approve-merge" | "merge"; item: ItemOf<"pr"> }) {
+  const { pr } = item;
+  const query = usePrDetail(pr, true);
+  const detail = query.data?.ok ? query.data.data : undefined;
+  const [picked, setPicked] = useState<MergeMethod>();
+  const method = picked ?? detail?.methods[0];
+  const merging = type !== "approve";
+  const subject = { repo: pr.repo, number: pr.number };
+
+  const confirm = async () => {
+    if (!detail) return;
+    if (type !== "merge" && !(await act(item, { type: "approve", ...subject, sha: detail.sha }, `Approved #${pr.number}.`))) return;
+    if (merging && method) await act(item, { type: "merge", ...subject, sha: detail.sha, method }, `Merged #${pr.number}.`);
+  };
+  const problem =
+    query.isError || (query.data && !query.data.ok) ? "Couldn't read this pull request from GitHub, so it can't be done from here." : null;
+  return (
+    <Form
+      key={detail ? "ready" : "loading"}
+      title={{ approve: "Approve this pull request?", "approve-merge": "Approve and merge?", merge: "Merge this pull request?" }[type]}
+      subject={<Subject item={item} />}
+      confirm={{ approve: "Approve", "approve-merge": "Approve & merge", merge: "Merge" }[type]}
+      disabled={!detail || (merging && !method)}
+      focusConfirm={!!detail}
+      onConfirm={() => void confirm()}
+    >
+      <div className="flex flex-wrap gap-1.5">
+        <PrStateChip pr={pr} mine={item.mine} />
+        <CiChip state={pr.checks} />
+      </div>
+      {problem ? (
+        <p role="alert" className="text-destructive">
+          {problem}{" "}
+          <a href={pr.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+            Open it on GitHub
+          </a>
+        </p>
+      ) : !detail ? (
+        <Skeleton className="h-9" />
+      ) : (
+        <>
+          <p className="text-muted-foreground">
+            {merging ? (
+              <>
+                Merges <code className="font-mono text-xs text-foreground">{detail.head}</code> into{" "}
+                <code className="font-mono text-xs text-foreground">{detail.base}</code>, up to commit{" "}
+                <code className="font-mono text-xs text-foreground">{detail.sha.slice(0, 7)}</code>.
+              </>
+            ) : (
+              <>
+                Your approval is for commit <code className="font-mono text-xs text-foreground">{detail.sha.slice(0, 7)}</code>, and
+                everyone on the pull request sees it.
+              </>
+            )}
+          </p>
+          {merging && detail.methods.length > 0 && (
+            <label className="block space-y-1">
+              <span className="text-xs text-muted-foreground">How to merge</span>
+              <select value={method} onChange={(e) => setPicked(e.target.value as MergeMethod)} className={field}>
+                {detail.methods.map((m) => (
+                  <option key={m} value={m}>
+                    {METHOD[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {merging && !detail.canMerge && <p className="text-amber">GitHub says you can't push to {pr.repo}, so it may refuse this.</p>}
+        </>
+      )}
+    </Form>
+  );
+}
+
+function TextForm({ type, item }: { type: "request-changes" | "comment"; item: ItemOf<"pr"> | ItemOf<"issue"> }) {
+  const [body, setBody] = useState("");
+  const number = item.kind === "pr" ? item.pr.number : item.issue.number;
+  const asking = type === "request-changes";
+  return (
+    <Form
+      title={asking ? "Request changes" : "Comment"}
+      subject={<Subject item={item} />}
+      confirm={asking ? "Request changes" : "Comment"}
+      disabled={!body.trim()}
+      onConfirm={() =>
+        void act(
+          item,
+          { type, repo: item.repo, number, body: body.trim() },
+          asking ? `Requested changes on #${number}.` : `Commented on #${number}.`,
+        )
+      }
+    >
+      <textarea
+        // oxlint-disable-next-line jsx-a11y/no-autofocus
+        autoFocus
+        rows={5}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        aria-label={asking ? "What needs to change" : "Your comment"}
+        placeholder={asking ? "What needs to change?" : "Markdown works"}
+        className={cn(field, "resize-y")}
+      />
+    </Form>
+  );
+}
+
+function AssignForm({ item }: { item: ItemOf<"issue"> }) {
+  const [login, setLogin] = useState("");
+  const people = useAssignees(item.repo);
+  const { number } = item.issue;
+  const name = login.trim().replace(/^@/, "");
+  return (
+    <Form
+      title="Assign to someone"
+      subject={<Subject item={item} />}
+      confirm="Assign"
+      disabled={!name}
+      onConfirm={() => void act(item, { type: "assign", repo: item.repo, number, login: name }, `#${number} is assigned to ${name}.`)}
+    >
+      <input
+        // oxlint-disable-next-line jsx-a11y/no-autofocus
+        autoFocus
+        list="assignees"
+        value={login}
+        onChange={(e) => setLogin(e.target.value)}
+        aria-label="GitHub username"
+        placeholder="GitHub username"
+        autoComplete="off"
+        spellCheck={false}
+        className={field}
+      />
+      <datalist id="assignees">
+        {people.data?.ok &&
+          people.data.data.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+      </datalist>
+    </Form>
+  );
+}
+
+function BranchForm({ type, item }: { type: "delete" | "archive"; item: ItemOf<"branch"> }) {
+  const { branch } = item;
+  const archive = type === "archive";
+  return (
+    <Form
+      title={archive ? "Archive this branch?" : "Delete this branch?"}
+      subject={
+        <span className="font-mono text-xs">
+          {branch.repo} / {branch.name}
+        </span>
+      }
+      confirm={archive ? "Archive" : "Delete branch"}
+      danger={!archive}
+      focusConfirm
+      onConfirm={() =>
+        void act(
+          item,
+          { type: archive ? "archive-branch" : "delete-branch", repo: branch.repo, branch: branch.name, committedAt: branch.committedAt },
+          archive ? `Archived ${branch.name} as the tag archive/${branch.name}.` : `Deleted ${branch.name}.`,
+        )
+      }
+    >
+      <p className="text-muted-foreground">
+        {archive ? (
+          <>
+            Its last commit is kept as the tag <code className="font-mono text-xs text-foreground">archive/{branch.name}</code>, then the
+            branch is deleted.
+          </>
+        ) : branch.pr ? (
+          `Pull request #${branch.pr.number} was ${branch.reason}. You can restore the branch from there.`
+        ) : (
+          "It never had a pull request, so its commits are lost with it. Archive it to keep them."
+        )}{" "}
+        If someone has pushed to it since, nothing happens.
+      </p>
+    </Form>
+  );
+}
+
+function DismissForm({ item }: { item: ItemOf<"alert"> }) {
+  const { alert } = item;
+  const reasons = Object.entries(DISMISS_REASONS[alert.source]);
+  const [reason, setReason] = useState(reasons[0][0]);
+  const secret = alert.source === "secret-scanning";
+  return (
+    <Form
+      title={secret ? "Close this alert?" : "Dismiss this alert?"}
+      subject={
+        <>
+          <span className="font-mono text-xs">{alert.repo}</span> {alert.title}
+        </>
+      }
+      confirm={secret ? "Close alert" : "Dismiss alert"}
+      onConfirm={() =>
+        void act(
+          item,
+          { type: "dismiss-alert", repo: alert.repo, number: alert.number, url: alert.url, source: alert.source, reason } as ActionRequest,
+          `${secret ? "Closed" : "Dismissed"}: ${alert.title}.`,
+        )
+      }
+    >
+      <label className="block space-y-1">
+        <span className="text-xs text-muted-foreground">Why</span>
+        <select value={reason} onChange={(e) => setReason(e.target.value)} className={field}>
+          {reasons.map(([value, words]) => (
+            <option key={value} value={value}>
+              {words}
+            </option>
+          ))}
+        </select>
+      </label>
+      {secret && <p className="text-muted-foreground">This doesn't revoke the key. Do that with its provider first.</p>}
+    </Form>
+  );
+}
+
+export function Toasts() {
+  const toasts = useToasts();
+  return (
+    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-60 flex flex-col items-center gap-2">
+      {toasts.map((t) => {
+        const Icon = t.tone === "ok" ? CircleCheck : CircleX;
+        return (
+          <div
+            key={t.id}
+            role={t.tone === "ok" ? "status" : "alert"}
+            data-tone={t.tone === "ok" ? "emerald" : "crimson"}
+            className="pointer-events-auto flex max-w-[36rem] items-start gap-2.5 rounded-lg border tone-edge bg-popover py-2.5 pr-2 pl-3 text-sm shadow-2xl animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none"
+          >
+            <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-tone" />
+            <p className="min-w-0 break-words">
+              {t.text}
+              {t.href && (
+                <a
+                  href={t.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-2 inline-flex items-center gap-1 whitespace-nowrap underline underline-offset-4"
+                >
+                  Open on GitHub <ExternalLink aria-hidden className="size-3" />
+                </a>
+              )}
+            </p>
+            {t.undo && (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  t.undo?.();
+                  dismissToast(t.id);
+                }}
+              >
+                Undo
+              </Button>
+            )}
+            <Button variant="ghost" size="icon-xs" aria-label="Close" onClick={() => dismissToast(t.id)}>
+              <X />
+            </Button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
