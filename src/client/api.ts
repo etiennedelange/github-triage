@@ -42,7 +42,13 @@ export const useDeployedBuild = () =>
     staleTime: 0,
   });
 
-export const useInbox = () => useQuery({ queryKey: ["inbox"], queryFn: async () => json(await api.inbox.$get()) });
+/** While GitHub is failing you see the last good inbox, so keep asking until there's a new one. */
+export const useInbox = () =>
+  useQuery({
+    queryKey: ["inbox"],
+    queryFn: async () => json(await api.inbox.$get()),
+    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 30_000 : false),
+  });
 
 /** Stars arrive live (a webhook invalidates this); follows have no webhook, so poll for them. */
 export const useActivity = () =>

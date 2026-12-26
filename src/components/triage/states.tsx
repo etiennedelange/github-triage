@@ -1,8 +1,10 @@
 import { CircleHelp, RotateCw, TriangleAlert } from "lucide-react";
 
+import { useInbox } from "@/client/api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Failure } from "@/lib/github/result";
+import { ago } from "@/lib/triage";
 
 /**
  * Inside a list (`compact`) it's plain content, not a card within the card. It says what went
@@ -75,6 +77,23 @@ export function ErrorCard({ error, compact, oauth, onRetry }: { error: Failure; 
           <p className="mt-1 font-mono break-words">{error.message}</p>
         </details>
       </div>
+    </div>
+  );
+}
+
+/** Above a board GitHub couldn't refresh: how old it is. It retries by itself (see useInbox). */
+export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: string }) {
+  const { refetch, isFetching } = useInbox();
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <TriangleAlert aria-hidden className="size-4 text-orange-text" />
+      <p title={error.message}>
+        GitHub didn't answer{error.status && error.status >= 500 ? ` (${error.status})` : ""}. This list loaded {ago(fetchedAt)}.
+      </p>
+      <Button variant="outline" size="xs" disabled={isFetching} onClick={() => void refetch()}>
+        <RotateCw data-icon="inline-start" />
+        {isFetching ? "Trying" : "Try again"}
+      </Button>
     </div>
   );
 }

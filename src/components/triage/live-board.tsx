@@ -12,6 +12,7 @@ import { useLive, useLiveConnection } from "./live";
 import { RepoMap } from "./repo-map";
 import { securityNotice } from "./security-notes";
 import { loaded, type Loaded, type RowNews, type Truncated } from "./shared";
+import { StaleNotice } from "./states";
 import { Todo } from "./todo";
 
 /**
@@ -82,11 +83,17 @@ export function LiveBoard({
   // Set while the alerts may not be the whole picture: no all-clear then.
   const notice = securityNotice(security, repo, oauth);
   const headline = (
-    <Headline count={count} atLeast={!!(more.review || more.mine || more.assigned || more.incoming)} repo={repo} complete={!notice} />
+    <Headline
+      count={count}
+      atLeast={!!(more.review || more.mine || more.assigned || more.incoming)}
+      repo={repo}
+      complete={!notice && !inbox.stale}
+    />
   );
 
   return (
     <div id="panels" tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
+      {inbox.stale && <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />}
       {contextLine}
       {view === "repos" ? (
         <RepoMap
@@ -114,7 +121,7 @@ export function LiveBoard({
   );
 }
 
-/** Never claims the all-clear while the security scan is missing or partial. */
+/** Never claims the all-clear while the security scan is missing or partial, or the inbox is old. */
 function Headline({ count, atLeast, repo, complete }: { count: number; atLeast: boolean; repo?: string; complete: boolean }) {
   const where = repo ? ` in ${repo}` : "";
   const text =
