@@ -168,7 +168,7 @@ The browser overlays these updates on the snapshot it fetched. A row that arrive
 
 To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second GitHub App whose callback is `http://localhost:5173/auth/callback`. After changing bindings in `wrangler.jsonc`, run `pnpm cf-typegen`.
 
-**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets when the preview has been idle for a while. Anyone with the link can open one. Production never sets `MOCK_GITHUB`.
+**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets an hour after your first change. Anyone with the link can open one. Production never sets `MOCK_GITHUB`.
 
 ### What sign-in changes
 
