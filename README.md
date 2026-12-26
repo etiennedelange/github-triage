@@ -6,13 +6,13 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **Light**
 
-![The To do view in light mode: security alerts, pull requests to fix, reviews, merges and assigned issues in order, with repos and everything that can wait beside them](docs/screenshots/dashboard-light.png)
+![The To do view in light mode: security alerts, pull requests to fix, reviews, merges and assigned issues in order, one line each, with everything that can wait in the second column](docs/screenshots/dashboard-light.png)
 
 **Dark**
 
-![The By repo view in dark mode: a repo per row, what to do per column](docs/screenshots/repos-dark.png)
+![The By repo view in dark mode: a block of one-line rows per repo, packed into columns](docs/screenshots/repos-dark.png)
 
-**To do** lists everything that needs you, grouped by what you'd do about it and in that order. Each row says in words why it's there; open its details for the rest.
+**To do** lists everything that needs you, grouped by what you'd do about it and in that order, one line per item: what it is, why it's there in words, its repo and its age. The author, comments, labels and size show when there's room.
 
 | Group       | What's in it                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Merge**   | Approved PRs with no failing or running checks and no conflicts: yours, and others' on your repos |
 | **Work on** | Open issues assigned to you                                                                       |
 
-**Can wait**, beside it, keeps one line per list until you open it:
+**Can wait** follows, the first 8 rows of each list. Everything flows down two even columns, so neither is left half empty:
 
 | List                             | What's in it                                                                                         |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -34,9 +34,9 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Branches to clean up**         | Branches on your repos whose PR was merged or closed, or that have no PR and no commits for 14+ days |
 | **Stars and followers**          | New stars and watchers on repos you own, and your newest followers                                   |
 
-**Across your repos** lists all your repos (up to 100, without forks and archived ones), with one square per open item in each, filled when it needs you; a number counts open items the lists don't hold, such as Dependabot's older PRs. **By repo** (`?view=repos`) lays the same items out with a repo per row and a column per group, to show where the work is.
+The repo line on top has all your repos (up to 100, without forks and archived ones), busiest first: how many items need you, then how many can wait, counting open ones the lists don't hold, such as Dependabot's older PRs. **By repo** (`?view=repos`) shows the same items as a block per repo, and names the repos with nothing open.
 
-Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). Items untouched for 14+ days are marked stale. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group or list, `/` for the repo filter, `r` to refresh) and what each colour means.
+Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). The age of items untouched for 14+ days turns orange. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group, list or repo, `/` for the repo filter, `r` to refresh) and what each colour means.
 
 The app only reads from GitHub, with one exception: **Fix with Claude** posts the comment you write (below).
 
@@ -52,7 +52,7 @@ pnpm dev                           # http://localhost:5173
 
 ### Security alert coverage
 
-Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the coverage line under **Lower alerts** counts only the repos it ran on; if the token lacks permission (HTTP 403) or a scan failed, the **Secure** group says so, so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.
+Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the coverage note behind the info button on **Lower alerts** counts only the repos it ran on; if the token lacks permission (HTTP 403) or a scan failed, the **Secure** group says so, so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.
 
 The scan runs in the background in small batches, never inside a page request: see [Security scans](#security-scans) below.
 

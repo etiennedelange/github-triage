@@ -59,7 +59,7 @@ function focusRow(delta: 1 | -1) {
   rows[next].scrollIntoView({ block: "nearest" });
 }
 
-/** The nth group's or list's first row, the heading of a list that's closed, or the section itself. */
+/** The nth section's first row, a button in its heading, or the section itself. */
 function focusPanel(n: number) {
   const panel = panels()[n];
   if (!panel) return;
@@ -145,7 +145,7 @@ const KEYS: [keys: string[], what: string][] = [
   [["k"], "Previous row"],
   [["o"], "Open the focused row on GitHub"],
   [["v"], "Switch between To do and By repo"],
-  [["1", "–", "9"], "Jump to a group or list in To do"],
+  [["1", "–", "9"], "Jump to a group, list or repo"],
   [["/"], "Filter by repository"],
   [["Esc"], "Clear the repository filter"],
   [["r"], "Refresh from GitHub"],

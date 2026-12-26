@@ -9,7 +9,9 @@ import { overlayAlerts, overlayItems } from "@/lib/live";
 import type { InboxSection, Issue, PullRequest } from "@/lib/triage";
 
 import { useLive, useLiveConnection } from "./live";
+import { RepoFilter } from "./repo-filter";
 import { RepoMap } from "./repo-map";
+import { ViewerContext } from "./rows";
 import { securityNotice } from "./security-notes";
 import { loaded, type Loaded, type RowNews, type Truncated } from "./shared";
 import { StaleNotice } from "./states";
@@ -93,33 +95,32 @@ export function LiveBoard({
     />
   );
 
+  const load = loads.find((l) => l.repo === repo);
+
   return (
-    <div id="panels" tabIndex={-1} className="scroll-mt-4 space-y-4 outline-none">
-      {inbox.stale && <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />}
-      {contextLine}
-      {view === "repos" ? (
-        <RepoMap
-          headline={headline}
-          board={board}
-          loads={repo ? loads.filter((l) => l.repo === repo) : loads}
-          notice={notice}
-          news={news}
-        />
-      ) : (
-        <Todo
-          headline={headline}
-          board={board}
-          loads={loads}
-          more={more}
-          notice={notice}
-          security={security}
-          branches={branches}
-          repo={repo}
-          oauth={oauth}
-          news={news}
-        />
-      )}
-    </div>
+    <ViewerContext value={inbox.viewer.login}>
+      <div id="panels" tabIndex={-1} className="scroll-mt-4 space-y-3.5 outline-none">
+        {inbox.stale && <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />}
+        {contextLine}
+        {headline}
+        <RepoFilter loads={loads} active={repo} view={view} />
+        {view === "repos" ? (
+          <RepoMap board={board} loads={repo ? (load ? [load] : []) : loads} notice={notice} news={news} />
+        ) : (
+          <Todo
+            board={board}
+            load={load}
+            more={more}
+            notice={notice}
+            security={security}
+            branches={branches}
+            repo={repo}
+            oauth={oauth}
+            news={news}
+          />
+        )}
+      </div>
+    </ViewerContext>
   );
 }
 
@@ -132,5 +133,5 @@ function Headline({ count, atLeast, repo, complete }: { count: number; atLeast: 
         ? `Nothing needs you${where}`
         : `Nothing needs you so far${where}`
       : `${count}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "thing needs" : "things need"} you${where}`;
-  return <h1 className="text-3xl leading-[1.1] font-semibold tracking-tight break-words sm:text-[2.5rem]">{text}</h1>;
+  return <h1 className="text-2xl leading-tight font-semibold tracking-tight break-words">{text}</h1>;
 }

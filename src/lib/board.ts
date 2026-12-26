@@ -40,6 +40,18 @@ export type Board = {
   };
 };
 
+/** An issue, pull request or alert that can wait. `mine`: you wrote the pull request. */
+export type LaterItem = Issue | (PullRequest & { mine?: boolean }) | SecurityAlert;
+
+/** What can wait on the board, except branches, newest work first and your own drafts last. */
+export const laterItems = ({ later }: Board): LaterItem[] => [
+  ...later.untriaged,
+  ...later.incoming,
+  ...later.waiting.map((pr) => ({ ...pr, mine: true })),
+  ...later.alerts,
+  ...later.drafts.map((pr) => ({ ...pr, mine: true })),
+];
+
 const prTask = (item: PullRequest, reason: string, tone: TaskTone): Task => ({
   kind: "pr",
   url: item.url,

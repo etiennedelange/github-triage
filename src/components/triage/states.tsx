@@ -101,29 +101,16 @@ export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: s
 
 export function DashboardSkeleton() {
   return (
-    <div className="flex flex-col gap-x-14 gap-y-10 lg:flex-row" aria-busy aria-label="Loading">
-      <div className="min-w-0 flex-1 space-y-7">
-        <div className="space-y-3">
-          <Skeleton className="h-10 w-80 max-w-full" />
-          <Skeleton className="h-5 w-96 max-w-full" />
-        </div>
-        {[4, 3, 2].map((rows, i) => (
-          <div key={i} className="flex flex-col gap-x-6 gap-y-3 border-t pt-4 sm:flex-row">
-            <Skeleton className="h-7 w-24 shrink-0 sm:mr-10" />
-            <div className="flex-1 space-y-4">
-              {Array.from({ length: rows }, (_, j) => (
-                <div key={j} className="space-y-2">
-                  <Skeleton className="h-4 w-4/5" />
-                  <Skeleton className="h-3 w-1/2" />
-                </div>
-              ))}
-            </div>
+    <div className="space-y-3.5" aria-busy aria-label="Loading">
+      <Skeleton className="h-8 w-72 max-w-full" />
+      <Skeleton className="h-7 w-full max-w-4xl" />
+      <div className="grid gap-x-10 gap-y-3.5 lg:grid-cols-2">
+        {[12, 12].map((rows, i) => (
+          <div key={i} className="space-y-2.5 border-t pt-3">
+            {Array.from({ length: rows }, (_, j) => (
+              <Skeleton key={j} className="h-5" />
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="space-y-4 lg:w-80">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-8" />
         ))}
       </div>
     </div>

@@ -12,7 +12,7 @@ export function App() {
   return (
     <RefreshFx>
       {/* At least a screen tall, so the status bar sits at the bottom even when the board is short. */}
-      <div className="mx-auto flex min-h-dvh max-w-[1400px] flex-col gap-6 px-4 pt-4 sm:px-8">
+      <div className="mx-auto flex min-h-dvh max-w-[1800px] flex-col gap-4 px-4 pt-4 sm:px-8">
         <a
           href="#panels"
           className="sr-only rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50"

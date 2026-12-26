@@ -93,16 +93,16 @@ function AskClaude({ issue }: { issue: Issue }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {/* An action, not a status: its own glyph and a label, and on devices with a pointer it
+        {/* An action, not a status: its own glyph, named by its tooltip, and on devices with a pointer it
             stays out of sight until you hover or focus its row (or its popover is open). */}
         <Button
           variant="ghost"
           size="xs"
+          title="Ask @claude to fix this"
           aria-label={`Ask @claude to fix ${issue.repo}#${issue.number}`}
           className="text-muted-foreground hover:text-foreground data-[state=open]:opacity-100 pointer-fine:opacity-0 pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:opacity-100"
         >
-          <MessageSquarePlus data-icon="inline-start" />
-          <span className="hidden sm:inline">Ask @claude</span>
+          <MessageSquarePlus aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="space-y-2">
