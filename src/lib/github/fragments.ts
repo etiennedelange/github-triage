@@ -8,7 +8,8 @@ const ITEM_FIELDS = `
   labels(first: 5) { nodes { name color } }
   comments(last: 3) { totalCount nodes { author { __typename login } url createdAt updatedAt bodyText } }`;
 
-export const ITEM_FRAGMENTS = `
+/** For queries that only read PRs: GitHub refuses a query with a fragment it doesn't use. */
+export const PR_FRAGMENT = `
 fragment PR on PullRequest {
   __typename ${ITEM_FIELDS}
   isDraft reviewDecision mergeable additions deletions
@@ -16,7 +17,9 @@ fragment PR on PullRequest {
   reviewRequests(first: 20) {
     nodes { requestedReviewer { ... on User { login } ... on Team { slug organization { login } } } }
   }
-}
+}`;
+
+export const ITEM_FRAGMENTS = `${PR_FRAGMENT}
 fragment Issue on Issue {
   __typename ${ITEM_FIELDS}
   assignees(first: 3) { nodes { login } }

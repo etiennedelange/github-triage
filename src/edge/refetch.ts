@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { ITEM_FRAGMENTS } from "@/lib/github/fragments";
+import { ITEM_FRAGMENTS, PR_FRAGMENT } from "@/lib/github/fragments";
 import { graphql, rest, type GitHubAuth } from "@/lib/github/http";
 import {
   codeScanningAlert,
@@ -73,7 +73,7 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
           }
         }
       }
-      ${ITEM_FRAGMENTS}
+      ${PR_FRAGMENT}
     `,
     { o: owner, r: name },
   );
