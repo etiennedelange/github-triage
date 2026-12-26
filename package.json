@@ -5,7 +5,7 @@
   "license": "FSL-1.1-MIT",
   "scripts": {
     "dev": "vp dev",
-    "build": "vp build",
+    "build": "vp build && vp build --config scripts/dispatch/vite.config.ts --outDir ../../dist/client/dispatch",
     "preview": "vp build && vp preview",
     "deploy": "vp build && wrangler deploy",
     "lint": "vp lint",

@@ -73,7 +73,7 @@ Approving, merging, requesting changes, commenting, archiving and deleting a bra
 
 ## Another design: GitHub Dispatch
 
-`src/dispatch/` is a second design for the same job, on fictional data only: a front page that reads like a daily briefing, beside a workbench of panels you can move, resize and save. It's a separate page with its own styles and state, it isn't part of the Worker or its build, and nothing in it reaches GitHub.
+`src/dispatch/` is a second design for the same job, on fictional data only: a front page that reads like a daily briefing, beside a workbench of panels you can move, resize and save. It's a separate page with its own styles and state, and nothing in it reaches GitHub. `pnpm build` adds it at `/dispatch/`, so a branch's Cloudflare preview shows it there.
 
 - `pnpm dispatch` serves it on http://127.0.0.1:5198.
 - `pnpm dispatch:build` writes it to `dist/dispatch/index.html`, one file that opens without a server.

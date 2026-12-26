@@ -10,7 +10,8 @@ with a Durable Object (`src/edge/hub.ts`) as the only store and cache. See READM
 - `pnpm demo` runs the app on fictional data (`src/mock/`), without a token.
 - Cloudflare previews run on that same data (`MOCK_GITHUB` in `previews.vars`) and must work with no GitHub App or secrets.
   Previews inherit no vars or bindings: repeat a new binding under `previews`.
-- `src/dispatch/` is a separate design demo on fictional data (`pnpm dispatch`); it has its own CSS and isn't in the Worker build.
+- `src/dispatch/` is a separate design demo on fictional data (`pnpm dispatch`); it has its own CSS, and `pnpm build`
+  adds it to the app's files at `/dispatch/`, so previews show it.
 - `pnpm dev` runs the Worker and Durable Object in workerd via `@cloudflare/vite-plugin`.
 - Don't share an in-flight promise between requests in the Worker or Durable Object: on
   Workers its I/O belongs to the request that started it, and other requests can hang.
