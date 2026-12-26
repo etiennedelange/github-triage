@@ -7,7 +7,7 @@ import { relativeAge, type Issue, type PullRequest } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import { QUEUES, type WorkItem } from "@/lib/workbench";
 
-import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, iconOf, PrStateChip, SeverityChip, SOURCE } from "./chips";
+import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, iconOf, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
 import { ActionButton, itemActions } from "./item-actions";
@@ -63,7 +63,8 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
             {item.title}
           </span>
         </a>
-        <div className="mt-0.5 flex min-w-0 items-center gap-x-3 overflow-hidden text-[13px] whitespace-nowrap text-muted-foreground *:shrink-0">
+        {/* One line: what doesn't fit wraps out of sight whole, rather than being cut mid-word. */}
+        <div className="mt-0.5 flex h-5 min-w-0 flex-wrap items-center gap-x-3 overflow-clip text-[13px] leading-5 whitespace-nowrap text-muted-foreground *:h-5 *:max-w-full">
           <Meta item={item} />
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3 empty:hidden @xl:hidden">
@@ -140,8 +141,16 @@ function PrStateUnlessChecks({ item: { pr, mine } }: { item: Extract<WorkItem, {
   return <PrStateChip pr={pr} mine={mine} />;
 }
 
+const Author = ({ login }: { login: string }) => (
+  <span title={login} className="max-w-1/4! truncate">
+    {login}
+  </span>
+);
+
 function Meta({ item }: { item: WorkItem }): ReactNode {
-  const repo = item.repo && <span className="font-mono text-xs">{item.repo}</span>;
+  // Long names are shortened, so the age always has room.
+  const alone = (item.kind === "pr" && item.mine) || item.kind === "event";
+  const repo = item.repo && <RepoName repo={item.repo} className={cn("text-xs leading-5", alone ? "max-w-3/5!" : "max-w-9/20!")} />;
   switch (item.kind) {
     case "pr":
     case "issue": {
@@ -152,7 +161,7 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           {repo}
           {!(item.kind === "pr" && item.mine) && (
             <>
-              <span>{it.author}</span>
+              <Author login={it.author} />
             </>
           )}
           <Age iso={it.updatedAt} stale={item.kind === "pr"} />
@@ -168,9 +177,9 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           )}
 
           {it.labels.slice(0, 2).map((l) => (
-            <span key={l.name} className="inline-flex items-center gap-1">
-              <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
-              {l.name}
+            <span key={l.name} title={l.name} className="inline-flex items-center gap-1">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
+              <span className="truncate">{l.name}</span>
             </span>
           ))}
           {claude && <ClaudeStatusPill status={claude} />}
@@ -185,12 +194,12 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           <Age iso={item.alert.createdAt} verb="Found" />
           {item.alert.detail && (
             <>
-              <span className="flex gap-x-3 font-mono text-xs">
-                {/* "tool · path" from code scanning. */}
-                {item.alert.detail.split(" · ").map((part) => (
-                  <span key={part}>{part}</span>
-                ))}
-              </span>
+              {/* "tool · path" from code scanning. */}
+              {item.alert.detail.split(" · ").map((part) => (
+                <span key={part} title={part} className="truncate font-mono text-xs leading-5">
+                  {part}
+                </span>
+              ))}
             </>
           )}
         </>
@@ -199,7 +208,7 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
       return (
         <>
           {repo}
-          <span>{item.branch.author}</span>
+          <Author login={item.branch.author} />
           <Age iso={item.branch.committedAt} verb="Last commit" />
           {item.branch.pr && (
             <>

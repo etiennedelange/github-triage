@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type RepoHealth } from "@/lib/workbench";
 
-import { QUEUE_ICON } from "./chips";
+import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { FxToggle } from "./refresh-button";
@@ -53,7 +53,6 @@ export function Rail({
           {shown.map((repo) => {
             const state = health.get(repo);
             const rest = unlisted.get(repo) ?? 0;
-            const [owner, name] = repo.split("/");
             const active = filters.repo === repo;
             return (
               <Item
@@ -64,10 +63,7 @@ export function Rail({
                 title={[repo, state?.words, rest && `${rest} more open on GitHub`].filter(Boolean).join(". ")}
                 icon={state && <HealthDot health={state} />}
               >
-                <span className="font-mono text-xs">
-                  <span className="text-muted-foreground">{owner}/</span>
-                  {name}
-                </span>
+                <RepoName repo={repo} className="text-xs" />
               </Item>
             );
           })}

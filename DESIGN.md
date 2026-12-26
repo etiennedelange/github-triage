@@ -29,6 +29,7 @@ An inbox you empty from the top. Three panes: where to look (rail), what needs y
 - **Numbers sit in a gutter**, right-aligned like a diff's line numbers, so you can scan for one. Things without a number show their kind there instead.
 - **One sheet, no cards.** Rows run edge to edge under hairlines. The selected row is washed in blue as far as the inspector it's open in.
 - **States are words, not pills.** Boxes are for things you can press. The first action on a row has one; the others are words until you point at them.
+- **Details never break mid-word.** A row's detail line drops what doesn't fit; repo names are cut from the start, so the owner goes before the name. The demo data has short and long names to test this.
 - **Space separates details**, not dots. Labels are in sentence case.
 - **IBM Plex**, Sans and Mono: one sober family drawn for technical work, so slugs and hashes sit naturally beside the text.
 

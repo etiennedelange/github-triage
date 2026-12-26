@@ -44,6 +44,20 @@ export function Chip({ tone, title, children, className }: { tone: Tone; title?:
   );
 }
 
+/** A repo's slug. Short of room, it's cut from the start: the owner goes before the name. */
+export function RepoName({ repo, className }: { repo: string; className?: string }) {
+  const [owner, name] = repo.split("/");
+  return (
+    // Right to left puts the ellipsis first; the slug inside still reads left to right.
+    <span dir="rtl" title={repo} className={cn("block min-w-0 truncate text-left font-mono", className)}>
+      <bdi dir="ltr">
+        <span className="text-muted-foreground">{owner}/</span>
+        {name}
+      </bdi>
+    </span>
+  );
+}
+
 const CI: Record<Exclude<ChecksState, "none">, { icon: LucideIcon; tone: Tone; word: string }> = {
   passing: { icon: Check, tone: "slate", word: "Passing" },
   failing: { icon: X, tone: "crimson", word: "Failing" },

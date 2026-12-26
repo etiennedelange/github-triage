@@ -1,4 +1,4 @@
-import { ChevronDown, Keyboard, LogOut, Menu, Search } from "lucide-react";
+import { Keyboard, LogOut, Menu, Search } from "lucide-react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -19,17 +19,14 @@ import { openShortcuts } from "./shortcuts";
 /** `list`: the filters over it, once there is one. */
 export function Header({ list }: { list?: { repos: string[]; filters: Filters; facets: Facets } }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 xl:gap-3 xl:pl-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3 xl:pl-4">
       <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Repos and queues" onClick={() => overlay.set("rail")}>
         <Menu />
       </Button>
       <div className="flex min-w-0 items-center gap-2.5 xl:w-[calc(15rem-1rem)] xl:shrink-0">
         <img src="/favicon.svg" alt="" width={26} height={26} className="size-6.5 shrink-0 max-sm:hidden" />
         <div className="min-w-0 leading-tight">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-semibold max-sm:hidden">GitHub Triage</p>
-            <Account />
-          </div>
+          <p className="truncate text-sm font-semibold max-sm:hidden">GitHub Triage</p>
           <LiveStatus />
         </div>
       </div>
@@ -59,6 +56,7 @@ export function Header({ list }: { list?: { repos: string[]; filters: Filters; f
         <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" onClick={openShortcuts}>
           <Keyboard />
         </Button>
+        <Account />
       </div>
     </header>
   );
@@ -67,43 +65,34 @@ export function Header({ list }: { list?: { repos: string[]; filters: Filters; f
 export const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**
- * Who's signed in. Deployed, it opens a menu with Sign out; local mode has no session to end.
- * Shares the inbox query, so it costs nothing extra.
+ * Who's signed in, as their picture: a login can be 39 characters. The menu has it in full and,
+ * deployed, Sign out; local mode has no session to end. Shares the inbox query, so it costs nothing extra.
  */
 function Account() {
   const { data: result } = useInbox();
   const { data: session } = useSession();
   if (!result?.ok) return null;
-  const { viewer } = result.data;
-  const pill = "inline-flex h-5 min-w-0 items-center gap-1 text-[13px] text-muted-foreground";
-  const login = <span className="truncate">@{viewer.login}</span>;
-  if (!session?.oauth) {
-    return (
-      <span title={`Signed in as @${viewer.login}`} className={pill}>
-        {login}
-      </span>
-    );
-  }
+  const { login, avatarUrl } = result.data.viewer;
   return (
     <Popover>
-      <PopoverTrigger aria-label={`Account @${viewer.login}`} className={cn(pill, "cursor-pointer hover:text-foreground")}>
-        {login}
-        <ChevronDown aria-hidden className="size-3 shrink-0" />
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Account @${login}`} title={`Signed in as @${login}`}>
+          <img src={avatarUrl} alt="" width={24} height={24} className="size-6 rounded-full bg-muted" />
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 space-y-3">
-        <div className="flex items-center gap-2">
-          <img src={viewer.avatarUrl} alt="" width={32} height={32} className="size-8 rounded-full" />
-          <div className="min-w-0 text-sm">
-            <div className="text-xs text-muted-foreground">Signed in as</div>
-            <div className="truncate font-medium">@{viewer.login}</div>
-          </div>
+      <PopoverContent align="end" className="w-64 space-y-3">
+        <div className="min-w-0 text-sm">
+          <div className="text-xs text-muted-foreground">Signed in as</div>
+          <div className="font-medium break-words">@{login}</div>
         </div>
         {/* A plain form post to the Worker: POST so a prefetch can't sign you out. */}
-        <form action="/auth/logout" method="post">
-          <Button type="submit" variant="outline" size="sm" className="w-full">
-            <LogOut data-icon="inline-start" /> Sign out
-          </Button>
-        </form>
+        {session?.oauth && (
+          <form action="/auth/logout" method="post">
+            <Button type="submit" variant="outline" size="sm" className="w-full">
+              <LogOut data-icon="inline-start" /> Sign out
+            </Button>
+          </form>
+        )}
       </PopoverContent>
     </Popover>
   );

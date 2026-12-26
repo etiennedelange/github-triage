@@ -97,9 +97,9 @@ function AskClaude({ issue, wide }: { issue: Issue; wide?: boolean }) {
         {/* An action, not a status: its own glyph, named by its tooltip, and on devices with a pointer it
             stays out of sight until you hover or focus its row (or its popover is open). */}
         {wide ? (
-          <Button variant="outline" size="sm" className="w-full">
+          <Button variant="outline" size="sm" className="w-full" title="Ask @claude to fix this">
             <Sparkles data-icon="inline-start" />
-            Ask @claude to fix this
+            Ask @claude
           </Button>
         ) : (
           <Button

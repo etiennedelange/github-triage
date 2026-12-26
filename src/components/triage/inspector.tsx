@@ -26,7 +26,7 @@ import type { SecurityAlert } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import type { ItemOf, WorkItem } from "@/lib/workbench";
 
-import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, PrStateChip, SeverityChip, SOURCE } from "./chips";
+import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
 import { menuContent, menuItem } from "./filter-menus";
@@ -62,13 +62,11 @@ function Title({ item }: { item: WorkItem }) {
   return (
     <header className="space-y-2.5">
       <div className="flex min-w-0 items-center gap-2 border-b pb-3 text-xs">
-        <p className="whitespace-nowrap text-muted-foreground">
+        <p className="shrink-0 whitespace-nowrap text-muted-foreground">
           {TYPE[item.kind]}
           {number !== undefined && <span className="font-mono text-foreground"> #{number}</span>}
         </p>
-        <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={item.repo}>
-          {item.repo}
-        </span>
+        <span className="ml-auto min-w-0">{item.repo && <RepoName repo={item.repo} className="text-[11px]" />}</span>
         <a
           href={item.url}
           target="_blank"
@@ -289,8 +287,8 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
       {issue.labels.length > 0 && (
         <ul aria-label="Labels" className="flex flex-wrap gap-x-3 gap-y-1">
           {issue.labels.map((l) => (
-            <li key={l.name} className="inline-flex h-5.5 items-center gap-1.5 text-[13px]">
-              <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
+            <li key={l.name} className="flex min-h-5.5 items-center gap-1.5 text-[13px]">
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
               {l.name}
             </li>
           ))}
@@ -449,7 +447,7 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
   return (
     <section
       aria-label="Actions"
-      className={cn("grid grid-cols-2 gap-1.5 border-b pb-4", first ? "*:last:even:col-span-2" : "*:last:odd:col-span-2")}
+      className={cn("grid grid-cols-2 gap-1.5 not-last:border-b not-last:pb-4", first ? "*:last:even:col-span-2" : "*:last:odd:col-span-2")}
     >
       {first && <ActionButton action={first} item={item} filled size="default" className="col-span-2" />}
       {rest.map((a) => (

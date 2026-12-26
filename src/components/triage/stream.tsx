@@ -150,7 +150,7 @@ function GroupCard({ group: { queue, count, sections }, bots, news }: { group: G
   const { title, tone } = QUEUES[queue];
   const Icon = QUEUE_ICON[queue];
   return (
-    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="@container not-first:pt-4">
+    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="@container pt-4 [div:empty+&]:pt-0">
       <h2 id={`${queue}-title`} className="flex h-10 items-center gap-3 pr-4 pl-1.5 text-[15px] font-semibold text-tone">
         <span className="flex w-10 shrink-0 justify-end sm:w-13">
           <Icon aria-hidden className="size-4.5" />
