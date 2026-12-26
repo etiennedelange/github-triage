@@ -7,7 +7,7 @@ import { relativeAge, type Issue, type PullRequest } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import { QUEUES, type WorkItem } from "@/lib/workbench";
 
-import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, iconOf, PrStateChip, SeverityChip, SOURCE } from "./chips";
+import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, iconOf, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
 import { ActionButton, itemActions } from "./item-actions";
@@ -15,7 +15,8 @@ import { ActionButton, itemActions } from "./item-actions";
 export const rowId = (id: string) => `row ${id}`;
 
 /**
- * One item. The bar on its left is its urgency; the blue outline is the one open in the inspector.
+ * One item. The line on its left is its urgency; its number sits in the gutter,
+ * like a line number in a diff. The one open in the inspector is washed in blue, out to the pane it's in.
  * Chips and buttons drop out as the list narrows, least needed first: the inspector has them all.
  */
 export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
@@ -41,29 +42,32 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
       data-tone={item.tone}
       onClick={onClick}
       className={cn(
-        "group/row relative flex cursor-pointer scroll-mt-28 scroll-mb-4 items-center gap-x-3 border-t py-2 pr-3 pl-4 first:border-t-0 hover:bg-muted/50",
-        active && "bg-blue/10 ring-1 ring-blue ring-inset hover:bg-blue/10",
+        "group/row relative flex cursor-pointer scroll-mt-28 scroll-mb-4 items-center gap-x-3 border-t py-2.5 pr-3 pl-1.5 hover:bg-muted/50 sm:pr-4",
+        active && "bg-blue/15 hover:bg-blue/15",
       )}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-tone" />
-      <Icon aria-label={label} className="size-4 shrink-0 self-start text-tone max-sm:hidden sm:mt-0.5" />
+      <span aria-hidden className="absolute inset-y-2.5 left-1.5 w-[3px] rounded-full bg-tone" />
+      <span className="flex w-10 shrink-0 justify-end self-start font-mono text-[13px] leading-5 text-muted-foreground sm:w-13">
+        <span className="sr-only">{label}</span>
+        {number ?? <Icon aria-hidden className="mt-0.5 size-4" />}
+      </span>
       <div className="min-w-0 flex-1">
         <a
           href={item.url}
           data-row-link
           aria-current={active ? "true" : undefined}
           title={item.title}
-          className="flex min-w-0 items-baseline gap-1.5 text-sm leading-5 font-medium focus-visible:outline-offset-1"
+          className="flex min-w-0 text-[15px] leading-5 font-medium focus-visible:outline-offset-1"
         >
-          {number !== undefined && <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">#{number}</span>}
           <span className={cn("truncate max-sm:line-clamp-2 max-sm:whitespace-normal", item.kind === "branch" && "font-mono text-[13px]")}>
             {item.title}
           </span>
         </a>
-        <div className="mt-0.5 flex min-w-0 items-center gap-x-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground *:shrink-0">
+        {/* One line: what doesn't fit wraps out of sight whole, rather than being cut mid-word. */}
+        <div className="mt-0.5 flex h-5 min-w-0 flex-wrap items-center gap-x-3 overflow-clip text-[13px] leading-5 whitespace-nowrap text-muted-foreground *:h-5 *:max-w-full">
           <Meta item={item} />
         </div>
-        <div className="mt-1.5 flex flex-wrap gap-1.5 empty:hidden @xl:hidden">
+        <div className="mt-1 flex flex-wrap gap-x-3 empty:hidden @xl:hidden">
           <Chips item={item} />
         </div>
       </div>
@@ -72,10 +76,10 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
           <DiffStat pr={item.pr} bar />
         </span>
       )}
-      <div className="hidden shrink-0 items-center gap-1.5 @xl:flex">
+      <div className="hidden shrink-0 items-center gap-3 @xl:flex">
         <Chips item={item} />
       </div>
-      <div className="hidden shrink-0 items-center gap-1.5 @lg:flex">
+      <div className="hidden shrink-0 items-center gap-1 @lg:flex">
         {item.kind === "issue" && <ClaudeAction issue={item.issue} />}
         {item.mark ? (
           <Button variant="outline" size="xs" onClick={() => unmark(item.id)} aria-label={`Bring back: ${item.title}`}>
@@ -87,6 +91,7 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
               key={a.id}
               action={a}
               item={item}
+              quiet={i > 0}
               filled={a.tone === "positive" && (item.home === "review" || item.home === "merge")}
               // A pull request's row has the most on it already.
               className={cn(
@@ -136,10 +141,16 @@ function PrStateUnlessChecks({ item: { pr, mine } }: { item: Extract<WorkItem, {
   return <PrStateChip pr={pr} mine={mine} />;
 }
 
-const Dot = () => <span aria-hidden>·</span>;
+const Author = ({ login }: { login: string }) => (
+  <span title={login} className="max-w-1/4! truncate">
+    {login}
+  </span>
+);
 
 function Meta({ item }: { item: WorkItem }): ReactNode {
-  const repo = item.repo && <span className="font-mono text-[11px]">{item.repo}</span>;
+  // Long names are shortened, so the age always has room.
+  const alone = (item.kind === "pr" && item.mine) || item.kind === "event";
+  const repo = item.repo && <RepoName repo={item.repo} className={cn("text-xs leading-5", alone ? "max-w-3/5!" : "max-w-9/20!")} />;
   switch (item.kind) {
     case "pr":
     case "issue": {
@@ -150,29 +161,25 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           {repo}
           {!(item.kind === "pr" && item.mine) && (
             <>
-              <Dot />
-              <span>{it.author}</span>
+              <Author login={it.author} />
             </>
           )}
-          <Dot />
           <Age iso={it.updatedAt} stale={item.kind === "pr"} />
           {item.kind === "pr" && (
             <span className="contents @3xl:hidden">
-              <Dot />
               <DiffStat pr={item.pr} />
             </span>
           )}
           {it.comments > 0 && (
             <>
-              <Dot />
               <Comments item={it} />
             </>
           )}
-          {it.labels.length > 0 && <Dot />}
+
           {it.labels.slice(0, 2).map((l) => (
-            <span key={l.name} className="inline-flex items-center gap-1">
-              <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
-              {l.name}
+            <span key={l.name} title={l.name} className="inline-flex items-center gap-1">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
+              <span className="truncate">{l.name}</span>
             </span>
           ))}
           {claude && <ClaudeStatusPill status={claude} />}
@@ -183,14 +190,16 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
       return (
         <>
           {repo}
-          <Dot />
           <span>{SOURCE[item.alert.source].label}</span>
-          <Dot />
           <Age iso={item.alert.createdAt} verb="Found" />
           {item.alert.detail && (
             <>
-              <Dot />
-              <span className="font-mono text-[11px]">{item.alert.detail}</span>
+              {/* "tool · path" from code scanning. */}
+              {item.alert.detail.split(" · ").map((part) => (
+                <span key={part} title={part} className="truncate font-mono text-xs leading-5">
+                  {part}
+                </span>
+              ))}
             </>
           )}
         </>
@@ -199,16 +208,13 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
       return (
         <>
           {repo}
-          <Dot />
-          <span>{item.branch.author}</span>
-          <Dot />
+          <Author login={item.branch.author} />
           <Age iso={item.branch.committedAt} verb="Last commit" />
           {item.branch.pr && (
             <>
-              <Dot />
               <a href={item.branch.pr.url} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
                 {item.branch.reason === "merged" ? "Merged in" : "Closed with"}{" "}
-                <span className="font-mono text-[11px]">#{item.branch.pr.number}</span>
+                <span className="font-mono text-xs">#{item.branch.pr.number}</span>
               </a>
             </>
           )}
@@ -218,7 +224,7 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
       return (
         <>
           {repo}
-          {repo && <Dot />}
+
           {(item.event.kind === "watch" || (item.event.kind === "follow" && !item.event.exact)) && <span>first seen</span>}
           <Age iso={item.event.at} verb="Seen" />
         </>

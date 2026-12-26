@@ -290,8 +290,8 @@ export function LiveStatus() {
 
   if (inbox.data?.ok && inbox.data.data.outdated) {
     return (
-      <span role="status" className="text-xs text-muted-foreground">
-        Updating your list from {since}
+      <span role="status" className="block truncate text-xs text-muted-foreground">
+        Updating <span className="max-sm:hidden">your list</span> from {since}
       </span>
     );
   }
@@ -302,12 +302,15 @@ export function LiveStatus() {
     <span
       role="status"
       title={status === "offline" && since ? `${LABEL.offline} Last current ${since}.` : LABEL[status]}
-      className={cn("inline-flex items-center gap-1.5 text-xs", status === "offline" ? "text-amber" : "text-muted-foreground")}
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap",
+        status === "offline" ? "text-amber" : "text-muted-foreground",
+      )}
     >
       <span
         data-status={status}
         className={cn(
-          "live-dot relative size-2 rounded-full",
+          "live-dot relative size-2 shrink-0 rounded-full",
           status === "live" ? "bg-emerald" : status === "connecting" ? "bg-muted-foreground" : "bg-amber",
         )}
       />
@@ -317,7 +320,7 @@ export function LiveStatus() {
         <span>Connecting</span>
       ) : (
         // Offline is always named: it's the one state where the board may be out of date.
-        <span>Offline{since && `, last current ${since}`}</span>
+        <span className="truncate">Offline{since && `, last current ${since}`}</span>
       )}
     </span>
   );
