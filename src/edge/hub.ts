@@ -13,6 +13,7 @@ import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/li
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
+import type { MockWrite } from "@/mock/github";
 
 import { HUB_PREFIX, isMocked, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
 import { changesFor, subjectKey, type SubjectKey } from "./events";
@@ -52,6 +53,10 @@ const SECURITY_SCAN_TICK_MS = 2_000;
 /** A browser that asked for notifications, by endpoint. `subject`: the app's contact URL for VAPID. */
 type PushSubs = Record<string, { sub: PushSubscriptionJSON; subject: string; at: number }>;
 
+/** Changes made to the fake GitHub; `since` is when the first was made. */
+type MockLog = { since: number; writes: MockWrite[] };
+const MOCK_RESET_MS = 3_600_000;
+
 type ReadOptions = { force?: boolean; stored?: boolean };
 
 /** Checkpoint for a scan in progress: resumed one bounded chunk at a time across alarm ticks. */
@@ -83,8 +88,8 @@ export class Hub extends DurableObject<EdgeEnv> {
   private readonly tokens: TokenKeeper;
   /** Broadcast counter, mirrored to storage so it survives hibernation without gaps. */
   private seq = 0;
-  /** The fake GitHub, with what you did to it (see MOCK_GITHUB). */
-  private mock?: typeof fetch;
+  /** The fake GitHub (see MOCK_GITHUB). */
+  private mock?: { fetch: typeof fetch; log: MockLog };
 
   constructor(ctx: DurableObjectState, env: EdgeEnv) {
     super(ctx, env);
@@ -731,11 +736,27 @@ export class Hub extends DurableObject<EdgeEnv> {
     return isMocked(this.env) || !this.env.GITHUB_CLIENT_ID;
   }
 
+  /** What you did is replayed after the Hub leaves memory, and forgotten an hour after the first change. */
+  private async mockGitHub(): Promise<typeof fetch> {
+    const expired = (log: MockLog) => log.writes.length > 0 && Date.now() - log.since > MOCK_RESET_MS;
+    if (this.mock && !expired(this.mock.log)) return this.mock.fetch;
+    const { createMockGitHub } = await import("@/mock/github");
+    const stored = await this.ctx.storage.get<MockLog>("mockLog");
+    // Another request may have made it while this one waited.
+    if (this.mock && !expired(this.mock.log)) return this.mock.fetch;
+    const log: MockLog = stored && !expired(stored) ? stored : { since: 0, writes: [] };
+    const record = (write: MockWrite) => {
+      if (!log.writes.length) log.since = Date.now();
+      log.writes.push(write);
+      void this.ctx.storage.put("mockLog", log);
+    };
+    this.mock = { fetch: createMockGitHub(log.writes, record), log };
+    return this.mock.fetch;
+  }
+
   private async withAuth<T>(fn: (auth: GitHubAuth) => Promise<T>): Promise<T> {
     if (isMocked(this.env)) {
-      const { createMockGitHub } = await import("@/mock/github");
-      this.mock ??= createMockGitHub();
-      return fn({ token: "mock", fetch: this.mock });
+      return fn({ token: "mock", fetch: await this.mockGitHub() });
     }
     const api = this.env.GITHUB_API_URL || undefined;
     if (this.localMode) {

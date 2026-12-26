@@ -1,6 +1,7 @@
 // A small fake GitHub API: just the GraphQL and REST calls the app makes, answered from fixtures.ts.
 // It stands in for `fetch` inside the Hub when MOCK_GITHUB is set (Cloudflare previews and `pnpm demo`),
-// so nothing leaves the Worker. It remembers what you do to it, so every button works, until the Hub restarts.
+// so nothing leaves the Worker. It remembers what you do to it, so every button works; the Hub keeps the
+// writes in storage and replays them, since Cloudflare drops an idle Hub from memory within seconds.
 
 import {
   activity,
@@ -61,11 +62,14 @@ type Body = Record<string, unknown>;
 const NOT_FOUND: Reply = { status: 404, body: { message: "Not Found" } };
 const ok = (body: unknown = {}, status = 200): Reply => ({ status, body });
 
+/** A change you made, as sent. */
+export type MockWrite = { method: string; path: string; body: Body };
+
 /**
- * A fresh fake GitHub, to use as `fetch`. Made on first use, not at module load: Workers have no clock
- * there, and the fixtures' ages count from now.
+ * A fake GitHub, to use as `fetch`, with `writes` already made to it. Made on first use, not at module
+ * load: Workers have no clock there, and the fixtures' ages count from now.
  */
-export function createMockGitHub(): typeof fetch {
+export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: MockWrite) => void): typeof fetch {
   // Taken once, so times stay put and changes stick.
   const lists: Inbox = inbox();
   const repoBranches = branches();
@@ -293,13 +297,16 @@ export function createMockGitHub(): typeof fetch {
     return { status: 404, body: { message: `Not mocked: ${method} ${path}` } };
   }
 
+  for (const w of writes) rest(w.path, w.method, w.body);
+
   return async (input, init) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input);
+    const path = decodeURIComponent(pathname);
+    const method = init?.method ?? "GET";
     const sent = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Body;
     const { status, body } =
-      pathname === "/graphql"
-        ? ok({ data: graphql(sent.query as string, (sent.variables ?? {}) as Variables) })
-        : rest(decodeURIComponent(pathname), init?.method ?? "GET", sent);
+      pathname === "/graphql" ? ok({ data: graphql(sent.query as string, (sent.variables ?? {}) as Variables) }) : rest(path, method, sent);
+    if (pathname !== "/graphql" && method !== "GET" && status < 400) onWrite?.({ method, path, body: sent });
     // Serialized, as over the wire: callers never hold the mock's own objects.
     return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   };
