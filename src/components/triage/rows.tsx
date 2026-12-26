@@ -32,7 +32,7 @@ import {
   type SecurityAlert,
   type Severity,
 } from "@/lib/triage";
-import { AppLink } from "@/client/url";
+import { AppLink, boardHref } from "@/client/url";
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +46,16 @@ export const TONE = {
   muted: "border text-muted-foreground",
 } as const;
 export type Tone = keyof typeof TONE;
+
+/** The same colours for words that stand on their own. */
+export const TEXT: Record<Tone, string> = {
+  danger: "text-destructive",
+  orange: "text-orange-text",
+  warning: "text-warning-text",
+  success: "text-success-text",
+  info: "text-info",
+  muted: "text-muted-foreground",
+};
 
 export function Pill({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   return (
@@ -64,6 +74,7 @@ export function Pill({ tone, children, className }: { tone: Tone; children: Reac
 /** `live`: arrived or changed via a live update; the row flashes once (see [data-live] in globals.css). */
 type LiveProp = { live?: boolean };
 
+/** A row in the "Can wait" lists: the title over everything else about it. */
 function Row({
   icon,
   title,
@@ -80,36 +91,26 @@ function Row({
   meta: ReactNode;
   trailing?: ReactNode;
 }) {
-  // Desktop: title over meta, with the pills on the right. Phones: the title gets the full width and the
-  // pills share the meta line, which stays one line and fades out rather than wrapping to three or four.
   return (
-    <li
-      data-live={live || undefined}
-      className="group/row grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 px-3 py-2 transition-colors hover:bg-muted/40"
-    >
-      <span className="row-span-2 mt-0.5">{icon}</span>
-      <a
-        href={url}
-        target="_blank"
-        rel="noreferrer"
-        data-row-link
-        // -my-1/py-1 grow the hit target to 24px tall on single-line titles without pushing the row's layout.
-        className="col-span-2 -my-1 line-clamp-2 py-1 text-sm focus-visible:outline-offset-0 leading-snug font-medium break-words hover:underline sm:col-span-1"
-      >
-        {title}
-        {number !== undefined && <span className="ml-1 font-normal text-muted-foreground">#{number}</span>}
-      </a>
-      <div
-        // Phones: py-1.5 keeps the links' 24px hit targets inside the clip; the negative margins cancel it.
-        className="col-start-2 row-start-2 -mt-1 -mb-1.5 flex items-center gap-x-2 gap-y-0.5 overflow-hidden py-1.5 text-xs whitespace-nowrap text-muted-foreground mask-r-from-85% sm:my-0 sm:mt-0.5 sm:flex-wrap sm:overflow-visible sm:py-0 sm:whitespace-normal sm:mask-none"
-      >
-        {meta}
-      </div>
-      {trailing && (
-        <div className="col-start-3 row-start-2 flex items-center gap-1.5 self-center pl-1 sm:row-span-2 sm:row-start-1 sm:self-start sm:pt-0.5 sm:pl-0">
+    <li data-live={live || undefined} className="group/row -mx-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 rounded-lg px-2 py-2">
+      <span className="mt-0.5">{icon}</span>
+      <div className="min-w-0">
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          data-row-link
+          // -my-1/py-1 grow the hit target to 24px tall on single-line titles without pushing the row's layout.
+          className="-my-1 line-clamp-2 py-1 text-sm leading-snug font-medium break-words hover:underline focus-visible:outline-offset-0"
+        >
+          {title}
+          {number !== undefined && <span className="ml-1 font-normal text-muted-foreground">#{number}</span>}
+        </a>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           {trailing}
+          {meta}
         </div>
-      )}
+      </div>
     </li>
   );
 }
@@ -117,7 +118,7 @@ function Row({
 function RepoLink({ repo }: { repo: string }) {
   return (
     <AppLink
-      href={`/?repo=${encodeURIComponent(repo)}`}
+      href={boardHref({ repo })}
       // -my-1.5/py-1.5 grow the hit target to 24px tall without pushing the row's layout.
       className="-my-1.5 max-w-48 shrink-0 truncate py-1.5 font-mono hover:text-foreground hover:underline"
       title={`Show only ${repo}`}
@@ -127,7 +128,7 @@ function RepoLink({ repo }: { repo: string }) {
   );
 }
 
-function Age({ iso, verb = "updated", flagStale = true }: { iso: string; verb?: string; flagStale?: boolean }) {
+export function Age({ iso, verb = "updated", flagStale = true }: { iso: string; verb?: string; flagStale?: boolean }) {
   const stale = flagStale && isStale(iso);
   return (
     <time dateTime={iso} title={`${verb} ${new Date(iso).toLocaleString()}`} className={cn(stale && "text-orange-text")}>
@@ -137,7 +138,7 @@ function Age({ iso, verb = "updated", flagStale = true }: { iso: string; verb?: 
   );
 }
 
-function Labels({ labels }: { labels: { name: string; color: string }[] }) {
+export function Labels({ labels }: { labels: { name: string; color: string }[] }) {
   return labels.slice(0, 3).map((l) => (
     <span key={l.name} className="inline-flex items-center gap-1">
       <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
@@ -159,7 +160,7 @@ function CommonMeta({ item }: { item: PullRequest | Issue }) {
 }
 
 /** The comment count, and who commented last: a bot's deploy preview or your @claude shows up here. */
-function Comments({ item }: { item: PullRequest | Issue }) {
+export function Comments({ item }: { item: PullRequest | Issue }) {
   const last = item.latestComment;
   const count = (
     <>
@@ -198,7 +199,15 @@ function Comments({ item }: { item: PullRequest | Issue }) {
   );
 }
 
-const CHECKS: Record<ChecksState, { icon: typeof CircleCheck; className: string; label: string } | null> = {
+export function DiffStat({ pr }: { pr: PullRequest }) {
+  return (
+    <span className="font-mono">
+      <span className="text-success-text">+{pr.additions}</span> <span className="text-destructive">−{pr.deletions}</span>
+    </span>
+  );
+}
+
+export const CHECKS: Record<ChecksState, { icon: typeof CircleCheck; className: string; label: string } | null> = {
   passing: { icon: CircleCheck, className: "text-success", label: "Checks passing" },
   failing: { icon: CircleX, className: "text-destructive", label: "Checks failing" },
   pending: { icon: CircleDashed, className: "text-warning", label: "Checks running" },
@@ -258,9 +267,7 @@ export function PrRow({ pr, perspective, live }: LiveProp & { pr: PullRequest; p
       meta={
         <>
           <CommonMeta item={pr} />
-          <span className="font-mono">
-            <span className="text-success-text">+{pr.additions}</span> <span className="text-destructive">−{pr.deletions}</span>
-          </span>
+          <DiffStat pr={pr} />
         </>
       }
       trailing={
@@ -290,8 +297,13 @@ export function IssueRow({ issue, live }: LiveProp & { issue: Issue }) {
       url={issue.url}
       number={issue.number}
       live={live}
-      meta={<CommonMeta item={issue} />}
-      trailing={<ClaudeAction issue={issue} />}
+      meta={
+        <>
+          <CommonMeta item={issue} />
+          {/* Last: Ask @claude stays invisible until you hover or focus the row, and mustn't leave a gap. */}
+          <ClaudeAction issue={issue} />
+        </>
+      }
     />
   );
 }

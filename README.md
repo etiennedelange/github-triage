@@ -6,26 +6,37 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **Light**
 
-![The dashboard in light mode: review requests, your pull requests by next step, incoming pull requests, security alerts by severity, assigned and unassigned issues](docs/screenshots/dashboard-light.png)
+![The To do view in light mode: security alerts, pull requests to fix, reviews, merges and assigned issues in order, with repos and everything that can wait beside them](docs/screenshots/dashboard-light.png)
 
 **Dark**
 
-![The same dashboard in dark mode](docs/screenshots/dashboard-dark.png)
+![The By repo view in dark mode: a repo per row, what to do per column](docs/screenshots/repos-dark.png)
 
-| Panel                      | What's in it                                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| **Needs your review**      | Open PRs where your review is requested                                                                                        |
-| **Your pull requests**     | Your open PRs, sorted by next step: fix checks → resolve conflicts → address review → ready to merge → awaiting review → draft |
-| **Incoming pull requests** | PRs from others (including Dependabot) on your repos                                                                           |
-| **Security alerts**        | Open Dependabot, code scanning and secret scanning alerts across your repos, by severity                                       |
-| **Assigned to you**        | Open issues assigned to you                                                                                                    |
-| **Unassigned issues**      | Open issues on your repos with no assignee                                                                                     |
-| **Stale branches**         | Branches on your repos whose PR was merged or closed, or that have no PR and no commits for 14+ days                           |
-| **Stars & followers**      | New stars and watchers on repos you own, and your newest followers                                                             |
+**To do** lists everything that needs you, grouped by what you'd do about it and in that order. Each row says in words why it's there; open its details for the rest.
 
-Above the panels, one line ranks what's waiting on you, most urgent first (critical alerts, failing checks, review requests…), or says nothing is. The panels follow in the same order: the ones that wait on you first, then the quieter ones that are just for your information.
+| Group       | What's in it                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| **Secure**  | Critical and high Dependabot, code scanning and secret scanning alerts across your repos          |
+| **Fix**     | Your open PRs with failing checks, then merge conflicts, then changes requested                   |
+| **Review**  | Open PRs where your review is requested                                                           |
+| **Merge**   | Approved PRs with no failing or running checks and no conflicts: yours, and others' on your repos |
+| **Work on** | Open issues assigned to you                                                                       |
 
-Click any repo name (or a chip) to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). Items untouched for 14+ days are marked stale. Press `?` for keyboard shortcuts (j/k between rows, 1–8 to jump to a panel, `/` for the repo filter, `r` to refresh) and what each colour means.
+**Can wait**, beside it, keeps one line per list until you open it:
+
+| List                             | What's in it                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **New issues, nobody assigned**  | Open issues on your repos with no assignee                                                           |
+| **Other people's pull requests** | PRs from others (including Dependabot) on your repos that aren't ready to merge                      |
+| **Your pull requests in review** | Your open PRs with nothing for you to do yet                                                         |
+| **Your drafts**                  | Your draft PRs                                                                                       |
+| **Lower alerts**                 | Medium and low alerts, any with no severity, and what the last scan covered                          |
+| **Branches to clean up**         | Branches on your repos whose PR was merged or closed, or that have no PR and no commits for 14+ days |
+| **Stars and followers**          | New stars and watchers on repos you own, and your newest followers                                   |
+
+**Across your repos** shows one square per open item in each repo, filled when it needs you. **By repo** (`?view=repos`) lays the same items out with a repo per row and a column per group, to show where the work is.
+
+Click any repo name to filter everything to that repo; the filter lives in the URL (`?repo=owner/name`). Items untouched for 14+ days are marked stale. Press `?` for keyboard shortcuts (j/k between rows, `v` to switch views, 1–9 to jump to a group or list, `/` for the repo filter, `r` to refresh) and what each colour means.
 
 The app only reads from GitHub, with one exception: **Fix with Claude** posts the comment you write (below).
 
@@ -41,21 +52,21 @@ pnpm dev                           # http://localhost:5173
 
 ### Security alert coverage
 
-Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the panel footer says whether it's turned off or whether the token lacks permission (HTTP 403), so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.
+Security alerts are fetched per repo (3 calls each, up to `TRIAGE_MAX_REPOS`). When a scanner has no data for a repo, the coverage line under **Lower alerts** counts only the repos it ran on; if the token lacks permission (HTTP 403) or a scan failed, the **Secure** group says so, so an empty list is never a false all-clear. The `gh` CLI's default token has no `security_events` scope; add it with `gh auth refresh -s security_events`.
 
 The scan runs in the background in small batches, never inside a page request: see [Security scans](#security-scans) below.
 
-### Stars & followers
+### Stars and followers
 
-The **Stars & followers** panel lists the latest stars and new watchers on repos you own and your newest followers, from one GraphQL request. Stars carry GitHub's timestamp and arrive live through the Star webhook. GitHub won't list a repo's stargazers to the App's sign-in token, so on the deployed app the Hub records stars from those webhooks instead, and only stars from after it started recording are shown. GitHub has no follow webhook and doesn't document follow times, so followers are checked every five minutes. Their follow time is read from GitHub's follower cursor, which happens to encode it; if that ever stops working, a follower is dated from when the dashboard first saw them. Watchers have neither a webhook nor any date, so they're always dated from when the dashboard first saw them; people already watching when tracking started aren't listed.
+**Stars and followers** lists the latest stars and new watchers on repos you own and your newest followers, from one GraphQL request. Stars carry GitHub's timestamp and arrive live through the Star webhook. GitHub won't list a repo's stargazers to the App's sign-in token, so on the deployed app the Hub records stars from those webhooks instead, and only stars from after it started recording are shown. GitHub has no follow webhook and doesn't document follow times, so followers are checked every five minutes. Their follow time is read from GitHub's follower cursor, which happens to encode it; if that ever stops working, a follower is dated from when the dashboard first saw them. Watchers have neither a webhook nor any date, so they're always dated from when the dashboard first saw them; people already watching when tracking started aren't listed.
 
 ### Stale branches
 
-The **Stale branches** panel checks up to `TRIAGE_MAX_REPOS` of your most recently pushed repos (you plus `TRIAGE_OWNERS`) in one GraphQL request, reading up to 100 branches each. The default branch and any branch with an open PR are skipped. A branch is listed as _Merged_ or _PR closed_ when its latest PR is done and nothing was pushed to it afterwards, so it's safe to delete, and as _No PR_ when it never had one and its last commit is 14+ days old. A branch pushed to after its PR closed counts as having no PR. The list is kept for 15 minutes; Refresh, and Push or closed Pull request webhooks, refetch it.
+**Branches to clean up** checks up to `TRIAGE_MAX_REPOS` of your most recently pushed repos (you plus `TRIAGE_OWNERS`) in one GraphQL request, reading up to 100 branches each. The default branch and any branch with an open PR are skipped. A branch is listed as _Merged_ or _PR closed_ when its latest PR is done and nothing was pushed to it afterwards, so it's safe to delete, and as _No PR_ when it never had one and its last commit is 14+ days old. A branch pushed to after its PR closed counts as having no PR. The list is kept for 15 minutes; Refresh, and Push or closed Pull request webhooks, refetch it.
 
 ### Fix with Claude
 
-Issue rows in **Assigned to you** and **Unassigned issues** have an **Ask @claude** button (shown when you hover or focus the row). It opens a comment starting with `@claude` that you can edit, and posts it on the issue. The [Claude GitHub Action](https://github.com/anthropics/claude-code-action) then picks it up and works on a fix. When the popover opens, the Hub checks that repo's `.github/workflows` for the Action. If it's missing, the popover says so and won't post, because nothing would answer. Set the Action up by running `/install-github-app` in Claude Code in that repo.
+Issue rows in **Work on** and **New issues, nobody assigned** have an **Ask @claude** button (shown when you hover or focus the row). It opens a comment starting with `@claude` that you can edit, and posts it on the issue. The [Claude GitHub Action](https://github.com/anthropics/claude-code-action) then picks it up and works on a fix. When the popover opens, the Hub checks that repo's `.github/workflows` for the Action. If it's missing, the popover says so and won't post, because nothing would answer. Set the Action up by running `/install-github-app` in Claude Code in that repo.
 
 After you post, the row shows how far the run has got: _Asked Claude_, then _Claude working_ when `claude[bot]` comments, then _Branch ready_ when it pushes `claude/issue-<n>-…`, which links to the compare view to open the PR. If a PR is opened from that branch, the row shows _PR opened_. Progress arrives through the Issue comment, Push and Pull request webhooks. While Claude is still picking the run up or working, the tab also polls every 30 seconds. On those reads the Hub checks GitHub directly for Claude's comment, the branch and a PR from it, so runs advance in local mode (no webhooks) and after a missed delivery. It stops checking once a run reaches a PR or is a day old.
 
@@ -97,7 +108,7 @@ The browser app is a static Vite + React SPA. The Worker (`src/worker/index.ts`,
 
 The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds your OAuth tokens and refreshes them. Refresh tokens are single-use, so there's exactly one place that refreshes. It also holds the open tabs' WebSockets, which hibernate so idle tabs cost nothing, and it turns changes into small updates:
 
-- A webhook is reduced to the one PR or issue it's about (`src/edge/events.ts`). A 1.5s debounce collapses bursts, such as 20 check suites finishing, into **one** GraphQL request for just those items. Each item is then filed into panels with the same rules as the inbox searches (`sectionsFor` in `src/lib/triage.ts`), and only that item is pushed.
+- A webhook is reduced to the one PR or issue it's about (`src/edge/events.ts`). A 1.5s debounce collapses bursts, such as 20 check suites finishing, into **one** GraphQL request for just those items. Each item is then filed into lists with the same rules as the inbox searches (`sectionsFor` in `src/lib/triage.ts`), and only that item is pushed.
 - Security alert webhooks carry the alert itself, so they're pushed with no API call.
 - With no tab open, the Hub does no work. It only notes that something changed, and the next tab to open resyncs once.
 
@@ -129,7 +140,7 @@ To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second G
 
 ### Security scans
 
-A scan is 3 GitHub calls per repo, which can be well over Cloudflare Workers' per-invocation subrequest limit. So the Hub Durable Object owns scanning instead of any request: it runs a bounded batch of repo/scanner calls per alarm tick (`src/edge/hub.ts`), checkpointing progress in its own storage and resuming on the next tick until a full pass completes, then stores the result. The dashboard just reads whatever the Hub last finished. A page load only kicks off a new scan when the stored one is missing or older than 15 minutes; while a scan is running (typically only ever on first deploy) the panel shows "Scanning" instead of an error.
+A scan is 3 GitHub calls per repo, which can be well over Cloudflare Workers' per-invocation subrequest limit. So the Hub Durable Object owns scanning instead of any request: it runs a bounded batch of repo/scanner calls per alarm tick (`src/edge/hub.ts`), checkpointing progress in its own storage and resuming on the next tick until a full pass completes, then stores the result. The dashboard just reads whatever the Hub last finished. A page load only kicks off a new scan when the stored one is missing or older than 15 minutes; while a scan is running (typically only ever on first deploy) the **Secure** group says so instead of showing an error.
 
 ### Realtime coverage
 
@@ -157,7 +168,7 @@ Stack: Vite + React 19 SPA, Hono on Cloudflare Workers, a Durable Object as the 
 
 `GITHUB_API_URL` points the app at a different API root (GraphQL at `${GITHUB_API_URL}/graphql`), which is handy for testing against a mock server.
 
-Layout: `src/client/` is the browser entry (API client, URL state). `src/worker/index.ts` is the Worker. `src/edge/` is the Cloudflare side: auth, webhooks, the Hub Durable Object and the live protocol. `src/lib/github/` does the GitHub reads (inbox, security, HTTP). `src/lib/triage.ts` holds the pure rules and schemas. `src/components/triage/` is the UI.
+Layout: `src/client/` is the browser entry (API client, URL state). `src/worker/index.ts` is the Worker. `src/edge/` is the Cloudflare side: auth, webhooks, the Hub Durable Object and the live protocol. `src/lib/github/` does the GitHub reads (inbox, security, HTTP). `src/lib/triage.ts` holds the pure rules and schemas, and `src/lib/board.ts` what goes in which group. `src/components/triage/` is the UI.
 
 ## License
 

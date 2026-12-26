@@ -58,16 +58,20 @@ Inherits the personal brand (personal-context `design/brand.md`, tokens v2). Thi
 
 ## Creative North Star
 
-A departures board for your GitHub work: one glance says what is blocking you, ranked, and everything else waits its turn quietly. It refuses to be a feed, and it never shows an empty panel as an all-clear when it couldn't check.
+A to-do list for your GitHub work: it says how many things need you, which to start with, and what to do about each, and everything else waits its turn quietly. It refuses to be a feed, and it never shows an empty list as an all-clear when it couldn't check.
 
 ## Project-specific rules
 
-- **Status has four warm tones.** Between danger and warning there is `--orange` for "someone is waiting on you" (review requests, changes requested, conflicts, high alerts, 14+ days stale), at OKLCH hue 62: Nord `#fb9f41` / text `#fbab60`, Snow Storm `#c46016` / text `#9b4b11` (hue 50; warning moves to hue 92, `#9e821b` / text `#755f11`, so orange and warning stay apart). Nord's aurora orange (`#d08770`, hue 38) was too close to Nord's pink danger text to tell "critical" from "waiting on you", so it isn't used.
-- **Text-safe status variants.** Status colours appear as text (pills, the "Waiting on you" counts, diff stats), so `--orange-text`, `--warning-text` and `--success-text` exist beside the brand's `dangerText`, each clearing 4.5:1 on `bg`, `bgElevated` and `bgHighlight`. These, the orange and Snow Storm are brand tokens (personal-context `design/brand.md`); `src/styles/brand.css` is generated with `brand.py css brand.md --grounds nord,snow-storm`.
+- **Grouped by what you do, not by what GitHub calls it.** The groups are verbs (Secure, Fix, Review, Merge, Work on), and the verb is the largest thing in the list after the headline. Anything that isn't your next step goes under Can wait.
+- **Reasons are words.** A row in To do says why it's there ("Checks are failing") in the status colour, with no pill or icon. Numbers, labels and comments are in its details. Pills stay in the Can wait lists, where kinds and states mix.
+- **No cards.** Hairlines separate groups. The filled surface is for hover and for tasks in By repo, where it makes the shape of the work visible.
+- **Squares count items.** One square per open item, filled for "needs you" and outlined for "can wait", so the two differ without colour.
+- **Status has four warm tones.** Between danger and warning there is `--orange` for "next in line" (changes requested, conflicts, high alerts, 14+ days stale), at OKLCH hue 62: Nord `#fb9f41` / text `#fbab60`, Snow Storm `#c46016` / text `#9b4b11` (hue 50; warning moves to hue 92, `#9e821b` / text `#755f11`, so orange and warning stay apart). Nord's aurora orange (`#d08770`, hue 38) was too close to Nord's pink danger text to tell "critical" from "waiting on you", so it isn't used.
+- **Text-safe status variants.** Status colours appear as text (pills, the reasons in To do, diff stats), so `--orange-text`, `--warning-text` and `--success-text` exist beside the brand's `dangerText`, each clearing 4.5:1 on `bg`, `bgElevated` and `bgHighlight`. These, the orange and Snow Storm are brand tokens (personal-context `design/brand.md`); `src/styles/brand.css` is generated with `brand.py css brand.md --grounds nord,snow-storm`.
 - **Snow Storm's danger is crimson** (`#d02a3a`, text `#c11830`), not a darkened Nord red: the darkened red read as dusty brown next to the orange.
 - **Pills are outlined, not tinted.** Coloured text on a 10 to 15% tint of itself fell under 4.5:1 on elevated panels in both grounds.
 - **Blue is only ever news.** `--info` (the row glow for "just changed on GitHub") maps to `--accent-text`; no status uses a cool hue.
 - **Secondary text is `--fg-subtle`, not `--fg-muted`.** Every row has a meta line, and `fg-muted` sits too close to `fg` on both grounds to read as a second tier.
 - **Theme switching** goes through next-themes with `attribute="data-ground"` (light maps to `noctis-lux`, dark to `nord`), so the brand's ground selectors drive everything; the `dark:` variant targets `[data-ground="nord"]`.
-- **Density:** 14px UI text, compact two-line rows. The one motion moment is the refresh animation, off under reduced motion.
+- **Density:** 16px titles in To do, 14px everywhere else, two-line rows. The one motion moment is the refresh animation, off under reduced motion.
 - GitHub label colours in row meta are GitHub's data, not categories.
