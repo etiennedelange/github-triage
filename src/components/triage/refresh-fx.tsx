@@ -1,7 +1,6 @@
 import { AnimatePresence, animate, motion } from "motion/react";
 import {
   createContext,
-  startTransition,
   use,
   useEffect,
   useLayoutEffect,
@@ -25,12 +24,15 @@ import { refreshAll } from "@/client/api";
  * switches off under reduced motion.
  */
 
-export const EFFECTS = ["cascade", "decrypt"] as const;
+export const EFFECTS = ["cascade", "decrypt", "graph", "diff"] as const;
 export type Effect = (typeof EFFECTS)[number];
 type Phase = "idle" | "pending" | "landing";
 
 /** How long each one-shot landing runs, including its longest stagger delay. */
-const LANDING_MS: Record<Effect, number> = { cascade: 1400, decrypt: 1400 };
+const LANDING_MS: Record<Effect, number> = { cascade: 1400, decrypt: 1400, graph: 2300, diff: 2300 };
+
+/** These two land on the rows that changed, not on the whole panel. */
+const byRow = (fx: Effect | null) => fx === "graph" || fx === "diff";
 
 type Ctx = { fx: Effect | null; phase: Phase; landing: number; pending: boolean; run: () => void };
 const FxContext = createContext<Ctx>({ fx: null, phase: "idle", landing: 0, pending: false, run: () => {} });
@@ -94,6 +96,63 @@ function signature(el: HTMLElement): string {
 const panelsIn = (root: HTMLElement | null) => [...(root?.querySelectorAll<HTMLElement>("[data-fx-panel]") ?? [])];
 const keyOf = (el: HTMLElement, i: number) => el.id || el.getAttribute("href") || `#${i}`;
 
+// ---------- Changed rows (graph and diff) ----------
+
+const rowsIn = (root: HTMLElement | null) => [...(root?.querySelectorAll<HTMLElement>("[data-fx-panel] > ul > li") ?? [])];
+
+/** What a row says, but for its age: that ticks by itself and isn't news. */
+function rowSignature(row: Element): string {
+  const copy = row.cloneNode(true) as Element;
+  copy.querySelectorAll("time").forEach((t) => t.remove());
+  return `${row.getAttribute("data-tone")}\u0000${copy.textContent}`;
+}
+
+/** `view`: rows that show up because you changed the filters meanwhile aren't news either. */
+type RowsBefore = { view: string; rows: Map<string, { signature: string; copy: HTMLElement }> };
+
+function snapshotRows(root: HTMLElement | null): RowsBefore {
+  const rows = rowsIn(root).map((li) => [li.id, { signature: rowSignature(li), copy: li.cloneNode(true) as HTMLElement }] as const);
+  return { view: location.href, rows: new Map(rows) };
+}
+
+function clearRows(root: HTMLElement | null) {
+  root?.querySelectorAll("[data-fx-old]").forEach((el) => el.remove());
+  root?.querySelectorAll("[data-fx-row]").forEach((el) => el.removeAttribute("data-fx-row"));
+}
+
+/** The row as it was, laid over the new one until the landing wipes it away. */
+function oldRow(copy: HTMLElement, now: HTMLElement): HTMLElement {
+  const old = document.createElement("div");
+  old.className = copy.className;
+  old.dataset.fxOld = "";
+  old.dataset.tone = copy.dataset.tone;
+  old.setAttribute("aria-hidden", "true");
+  old.inert = true;
+  for (const child of copy.childNodes) old.appendChild(child.cloneNode(true));
+  old.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+  // Strike out what the new row no longer says.
+  const texts = (el: Element) => [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent?.trim());
+  const said = new Set([...now.querySelectorAll("*")].flatMap(texts));
+  old.querySelectorAll<HTMLElement>("*").forEach((el) => {
+    if (el.tagName !== "TIME" && texts(el).some((t) => t && !said.has(t))) el.dataset.fxCut = "";
+  });
+  return old;
+}
+
+/** Marks the rows that are new or say something else than before, for the CSS to land on. */
+function markRows(root: HTMLElement, { view, rows }: RowsBefore, fx: Effect | null) {
+  clearRows(root);
+  const changed = view === location.href ? rowsIn(root).filter((li) => rows.get(li.id)?.signature !== rowSignature(li)) : [];
+  changed.forEach((li, n) => {
+    const was = rows.get(li.id);
+    li.dataset.fxRow = was ? "changed" : "new";
+    li.style.setProperty("--fx-r", `${Math.min(n, 5) * 110}ms`);
+    if (fx === "diff" && was) li.appendChild(oldRow(was.copy, li));
+  });
+  // With no news the branch line has nothing to wait for.
+  root.style.setProperty("--fx-hold", changed.length ? `${900 + Math.min(changed.length - 1, 5) * 110}ms` : "0ms");
+}
+
 // ---------- Provider ----------
 
 export function RefreshFx({ children }: { children: ReactNode }) {
@@ -106,23 +165,29 @@ export function RefreshFx({ children }: { children: ReactNode }) {
   const [settled, setSettled] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const before = useRef(new Map<string, string>());
+  const rowsBefore = useRef<RowsBefore>({ view: "", rows: new Map() });
 
-  const phase: Phase = pending ? "pending" : landing !== settled ? "landing" : "idle";
+  const phase: Phase = landing !== settled ? "landing" : pending ? "pending" : "idle";
 
   const run = () => {
+    clearRows(root.current);
     const panels = panelsIn(root.current);
     before.current = new Map(panels.map((p, i) => [keyOf(p, i), signature(p)]));
     panels.forEach((p, i) => p.style.setProperty("--fx-i", `${i}`));
-    start(async () => {
-      await refreshAll().catch(() => {}); // failures show in the panels; the animation still settles
-      // Commits with the fresh data, so the landing starts exactly as it appears.
-      startTransition(() => setLanding((n) => n + 1));
-    });
+    if (byRow(fx)) rowsBefore.current = snapshotRows(root.current);
+    setSettled(landing); // a sync during the last landing cuts it short
+    const land = () => setLanding((n) => n + 1);
+    // Failures show in the panels; the animation still settles.
+    start(() => refreshAll(land).catch(land));
   };
 
   // Before the landing frame paints: mark what changed, and stagger it by the effect's geometry.
   useLayoutEffect(() => {
     if (!landing || !root.current) return;
+    if (byRow(fx)) {
+      markRows(root.current, rowsBefore.current, fx);
+      return;
+    }
     const vh = window.innerHeight;
     let n = 0;
     panelsIn(root.current).forEach((el, i) => {
@@ -141,7 +206,13 @@ export function RefreshFx({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!landing) return;
-    const t = setTimeout(() => setSettled(landing), fx ? LANDING_MS[fx] : 0);
+    const t = setTimeout(
+      () => {
+        clearRows(root.current);
+        setSettled(landing);
+      },
+      fx ? LANDING_MS[fx] : 0,
+    );
     return () => clearTimeout(t);
   }, [landing, fx]);
 
@@ -249,8 +320,8 @@ export function FxText({ text, className }: { text: string; className?: string }
 }
 
 /**
- * A count that lands with the chosen effect: rolls from its previous value (cascade) or
- * decodes (decrypt). An unchanged count never moves, and never passes through zero on the
+ * A count that lands with the chosen effect: decodes with decrypt,
+ * and rolls from its previous value with the others. An unchanged count never moves, and never passes through zero on the
  * way: a count that briefly reads 0 is a false all-clear.
  */
 export function FxNumber({ value }: { value: number | string }) {
@@ -261,7 +332,7 @@ export function FxNumber({ value }: { value: number | string }) {
   if (phase === "idle" && prev !== text) setPrev(text);
 
   if (fx === "decrypt") return <FxText text={text} />;
-  if (fx === "cascade" && phase === "landing" && prev !== text && /^\d+$/.test(text) && /^\d+$/.test(prev)) {
+  if (fx && phase === "landing" && prev !== text && /^\d+$/.test(text) && /^\d+$/.test(prev)) {
     return <Odometer key={landing} from={prev} to={text} />;
   }
   return <span className="tabular-nums">{text}</span>;

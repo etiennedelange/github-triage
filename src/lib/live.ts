@@ -76,3 +76,9 @@ export function overlayAlerts(
   }
   return { items, delta, live };
 }
+
+/**
+ * Build IDs are build times (vite.config.ts). Different isn't enough: after a deploy the Hub can run
+ * its old code for minutes, and would tell a tab that just reloaded into the new build to reload again.
+ */
+export const isNewerBuild = (build: string, own: string) => parseInt(build, 36) > parseInt(own, 36);

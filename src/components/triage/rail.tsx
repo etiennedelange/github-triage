@@ -8,7 +8,7 @@ import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type Repo
 import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay } from "./context";
 import { NotificationsToggle } from "./notifications";
-import { FxToggle } from "./refresh-button";
+import { FxMenu } from "./refresh-button";
 import { FxNumber } from "./refresh-fx";
 
 /** Before "All repos". */
@@ -104,7 +104,7 @@ export function Rail({
       <div className="flex flex-col items-start gap-0.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground">
         {children}
         <NotificationsToggle />
-        <FxToggle />
+        <FxMenu />
       </div>
     </>
   );

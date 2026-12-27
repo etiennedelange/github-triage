@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { overlayAlerts, overlayItems, type AlertPatch, type ItemPatch } from "./live";
+import { isNewerBuild, overlayAlerts, overlayItems, type AlertPatch, type ItemPatch } from "./live";
 import type { PullRequest, SecurityAlert } from "./triage";
 
 const pr = (n: number, updatedAt: string, title = "t") =>
@@ -52,5 +52,14 @@ describe("overlayAlerts", () => {
     expect(out.items.map((a) => a.url)).toEqual(["c", "b"]);
     expect(out.delta).toBe(0);
     expect([...out.live.keys()]).toEqual(["b"]);
+  });
+});
+
+describe("isNewerBuild", () => {
+  it("asks for a reload only when the other build is newer, not when the Hub is still on the old one", () => {
+    const [old, own, next] = [1_798_000_000_000, 1_798_000_060_000, 1_798_000_120_000].map((t) => t.toString(36));
+    expect(isNewerBuild(next, own)).toBe(true);
+    expect(isNewerBuild(own, own)).toBe(false);
+    expect(isNewerBuild(old, own)).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 // TanStack Query hooks. TanStack Query does what Next's server rendering + cache did for
 // the UI: fetch once, share across components, refetch on Refresh.
 
-import { QueryClient, useQuery } from "@tanstack/react-query";
+import { notifyManager, QueryClient, useQuery } from "@tanstack/react-query";
 import { hc, type ClientResponse } from "hono/client";
 
 import type { BranchReport } from "@/lib/github/branches";
@@ -107,16 +107,21 @@ export const useSecurity = () =>
  * redone (it's expensive and runs on its own schedule), but the stored one is reread: it may
  * have finished, or dropped a deleted repo, since this tab loaded it.
  */
-export async function refreshAll(): Promise<void> {
+/** `onFresh` runs in the same batch as the new data, so what it sets renders with the new rows. */
+export async function refreshAll(onFresh?: () => void): Promise<void> {
   const [inbox, activity, branches] = await Promise.all([
     api.refresh.$post().then(json),
     api.activity.$post().then(json),
     api.branches.$post().then(json),
+    queryClient.invalidateQueries({ queryKey: ["security"] }),
   ]);
-  queryClient.setQueryData(["inbox"], newest(current<Inbox>("inbox"), inbox));
-  queryClient.setQueryData(["activity"], activity);
-  queryClient.setQueryData(["branches"], newest(current<BranchReport>("branches"), branches));
-  await queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "rate-limits" || q.queryKey[0] === "security" });
+  notifyManager.batch(() => {
+    queryClient.setQueryData(["inbox"], newest(current<Inbox>("inbox"), inbox));
+    queryClient.setQueryData(["activity"], activity);
+    queryClient.setQueryData(["branches"], newest(current<BranchReport>("branches"), branches));
+    if (onFresh) notifyManager.schedule(onFresh);
+  });
+  void queryClient.invalidateQueries({ queryKey: ["rate-limits"] });
 }
 
 // ---------- One item, for the inspector ----------
