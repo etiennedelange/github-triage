@@ -165,7 +165,7 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
           className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none! placeholder:text-muted-foreground"
         />
       </div>
-      <div id="commands" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto overscroll-contain p-1.5">
+      <div id="commands" role="listbox" aria-label="Results" className="relative max-h-[50vh] overflow-y-auto overscroll-contain p-1.5">
         {results.map((c, i) => (
           // The input keeps focus and handles the keys; aria-activedescendant points here.
           // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus

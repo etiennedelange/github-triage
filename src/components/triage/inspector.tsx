@@ -40,7 +40,7 @@ export function Inspector({ settled, activity }: { settled: boolean; activity: L
   const { active } = useWorkbench();
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
         {active ? (
           <article key={active.id} aria-label="Selected item" className="space-y-4">
             <Title item={active} />

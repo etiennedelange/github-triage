@@ -60,7 +60,8 @@ export function Rail({
   const home = !onHealth && !empty && filterHref(filters) === "/";
   return (
     <>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-py-2 px-2 py-4">
+      {/* Like every pane that scrolls, `relative`: or what is absolute in it (sr-only too) makes the page itself scroll. */}
+      <div className="relative min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-py-2 px-2 py-4">
         <nav aria-label="Pages">
           <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
             Inbox
