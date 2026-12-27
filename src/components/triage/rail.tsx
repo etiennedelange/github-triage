@@ -27,7 +27,7 @@ export function Rail({
   unchecked,
   onHealth,
   empty,
-  inbox,
+  unfiltered,
   onPick,
 }: {
   filters: Filters;
@@ -42,8 +42,8 @@ export function Rail({
   onHealth: boolean;
   /** Everything is closed, the inbox too. */
   empty: boolean;
-  /** What the inbox shows with no filters. */
-  inbox: number;
+  /** The same with no filters on. */
+  unfiltered: Facets;
   /** You went somewhere, so there's something to read again. */
   onPick: () => void;
 }) {
@@ -57,9 +57,10 @@ export function Rail({
   // The filtered repo is always listed, so there's a way back out of it.
   const listed = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
   const shown = searching ? searchRepos(repos, query, viewer) : listed;
-  const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
-  // Nothing in them, and GitHub has said so. The one you're in always stays.
-  const isIdle = (q: QueueId) => !facets.queues.get(q) && !unchecked.has(q) && filters.queue !== q;
+  const queues: QueueId[] = unfiltered.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
+  // Nothing in them, and GitHub has said so. The one you're in always stays. Filters don't count: a queue that folds
+  // away when you pick a repo would move the repos under your pointer.
+  const isIdle = (q: QueueId) => !unfiltered.queues.get(q) && !unchecked.has(q) && filters.queue !== q;
   const idle = queues.filter(isIdle).length;
   const shownQueues = allQueues ? queues : queues.filter((q) => !isIdle(q));
   const home = !onHealth && !empty && filterHref(filters) === "/";
@@ -72,7 +73,12 @@ export function Rail({
         className="relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain scroll-py-2 px-2.5 py-4"
       >
         <nav aria-label="Pages">
-          <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
+          <Item
+            href="/"
+            active={home}
+            count={unfiltered.visible.length}
+            icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+          >
             Inbox
           </Item>
           <Item href={HEALTH} active={onHealth} icon={<Activity aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>

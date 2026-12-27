@@ -299,7 +299,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const settled = useSettled(active?.id, 200) === active?.id;
 
   // ---------- Around the list ----------
-  const waiting = facetsOf(items, parseFilters("")).visible.length;
+  const unfiltered = facetsOf(items, parseFilters(""));
   const repos = rankRepos(items, ownRepos);
   // At least one scanner ran on it, and none failed; one that's switched off has nothing to say.
   const statuses = (r: SecurityReport["repos"][number]) => Object.values(r.scanners).map((s) => s.status);
@@ -473,7 +473,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             unchecked={unchecked}
             onHealth={onHealth}
             empty={empty}
-            inbox={waiting}
+            unfiltered={unfiltered}
             onPick={() => selection.set((s) => ({ ...s, closed: false }))}
           />
         }
@@ -481,7 +481,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
           onHealth ? (
             <Health line={line} gains={score && gainsOf(score, items, ownRepos, now)} partial={scanners.includes("forbidden")} now={now} />
           ) : empty ? (
-            <NothingOpen health={line.at(-1)?.value} waiting={waiting} />
+            <NothingOpen health={line.at(-1)?.value} waiting={unfiltered.visible.length} />
           ) : (
             <Stream
               filters={filters}
