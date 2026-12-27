@@ -93,6 +93,10 @@ export type StaleBranch = {
 
 export type BranchReport = Snapshot & {
   branches: StaleBranch[];
+  /** When every repo was last read. `fetchedAt` also moves when only the changed ones are reread. */
+  listedAt?: string;
+  /** Node ID by repo, to reread one on its own. Reports from before this have none. */
+  ids?: Record<string, string>;
   /** Repos checked. */
   repos: number;
   /** Repos with more branches than were read. */
@@ -125,7 +129,23 @@ export function staleBranches(repos: RepoNode[], now = Date.now()): StaleBranch[
       });
     }
   }
-  return out.sort((a, b) => REASON_RANK[a.reason] - REASON_RANK[b.reason] || a.committedAt.localeCompare(b.committedAt));
+  return out.sort(safestFirst);
+}
+
+const safestFirst = (a: StaleBranch, b: StaleBranch) =>
+  REASON_RANK[a.reason] - REASON_RANK[b.reason] || a.committedAt.localeCompare(b.committedAt);
+
+const isTruncated = (r: RepoNode) => (r.refs?.totalCount ?? 0) > BRANCHES_PER_REPO;
+
+/** `partial`: leave out repos GitHub can't read (just deleted, say) rather than fail. */
+async function readRepos(auth: GitHubAuth, ids: string[], partial = false): Promise<RepoNode[]> {
+  const batches = Array.from({ length: Math.ceil(ids.length / REPOS_PER_REQUEST) }, (_, i) =>
+    ids.slice(i * REPOS_PER_REQUEST, (i + 1) * REPOS_PER_REQUEST),
+  );
+  const answers = await mapLimit(batches, REQUESTS_AT_ONCE, async (batch) =>
+    branchesResponse.parse(await graphql(auth, BRANCHES_QUERY, { ids: batch, branches: BRANCHES_PER_REPO }, { partial })),
+  );
+  return answers.flatMap((a) => a.nodes).filter((r) => r !== null);
 }
 
 /** `owners`: you plus TRIAGE_OWNERS. Up to `max` repos, most recently pushed first. */
@@ -138,18 +158,36 @@ export async function fetchBranches(auth: GitHubAuth, owners: string[], max: num
     owners,
     max,
   });
-  const ids = listed.map((r) => r.id);
-  const batches = Array.from({ length: Math.ceil(ids.length / REPOS_PER_REQUEST) }, (_, i) =>
-    ids.slice(i * REPOS_PER_REQUEST, (i + 1) * REPOS_PER_REQUEST),
+  const repos = await readRepos(
+    auth,
+    listed.map((r) => r.id),
   );
-  const answers = await mapLimit(batches, REQUESTS_AT_ONCE, async (batch) =>
-    branchesResponse.parse(await graphql(auth, BRANCHES_QUERY, { ids: batch, branches: BRANCHES_PER_REPO })),
-  );
-  const repos = answers.flatMap((a) => a.nodes).filter((r) => r !== null);
   return {
     branches: staleBranches(repos, Date.parse(fetchedAt)),
     repos: repos.length,
-    truncated: repos.filter((r) => (r.refs?.totalCount ?? 0) > BRANCHES_PER_REPO).map((r) => r.nameWithOwner),
+    truncated: repos.filter(isTruncated).map((r) => r.nameWithOwner),
+    ids: Object.fromEntries(listed.map((r) => [r.nameWithOwner, r.id])),
+    listedAt: fetchedAt,
+    fetchedAt,
+  };
+}
+
+/** The report's repos that changed since it was fetched. `changedAt`: epoch ms by lowercase repo. */
+export function changedRepos(report: BranchReport, changedAt: Record<string, number>): string[] {
+  const since = Date.parse(report.fetchedAt);
+  return Object.keys(report.ids ?? {}).filter((repo) => (changedAt[repo.toLowerCase()] ?? 0) >= since);
+}
+
+/** The report with only `changed` reread: reading every repo costs dozens of times more of GitHub's hourly budget. */
+export async function refetchBranches(auth: GitHubAuth, report: BranchReport, changed: string[]): Promise<BranchReport> {
+  const fetchedAt = new Date().toISOString();
+  const ids = changed.flatMap((repo) => report.ids?.[repo] ?? []);
+  const repos = await readRepos(auth, ids, true);
+  const read = new Set(repos.map((r) => r.nameWithOwner));
+  return {
+    ...report,
+    branches: [...report.branches.filter((b) => !read.has(b.repo)), ...staleBranches(repos, Date.parse(fetchedAt))].sort(safestFirst),
+    truncated: [...report.truncated.filter((r) => !read.has(r)), ...repos.filter(isTruncated).map((r) => r.nameWithOwner)],
     fetchedAt,
   };
 }

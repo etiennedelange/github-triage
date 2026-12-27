@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { fetchBranches, staleBranches, type RepoNode } from "./branches";
+import { changedRepos, fetchBranches, refetchBranches, staleBranches, type BranchReport, type RepoNode } from "./branches";
 
 const NOW = Date.parse("2026-09-28T12:00:00Z");
 const DAY = 86_400_000;
@@ -70,5 +70,42 @@ describe("fetchBranches", () => {
     expect(asked.flat()).not.toContain("someone/else");
     expect(report).toMatchObject({ repos: 12, branches: [] });
     expect(report.truncated).toHaveLength(12);
+  });
+});
+
+describe("after a push", () => {
+  const stale = (repoName: string, name: string) => ({
+    ...staleBranches([repo([ref(name, daysAgo(30))])], NOW)[0],
+    repo: repoName,
+  });
+  const report: BranchReport = {
+    branches: [stale("me/App", "old"), stale("me/other", "kept")],
+    repos: 2,
+    truncated: ["me/other"],
+    ids: { "me/App": "A", "me/other": "B" },
+    listedAt: daysAgo(0),
+    fetchedAt: daysAgo(0),
+  };
+
+  it("finds the repos that changed since the report, and none it doesn't cover", () => {
+    expect(changedRepos(report, { "me/app": NOW, "me/other": NOW - 1, "me/fork": NOW })).toEqual(["me/App"]);
+  });
+
+  it("rereads only those and keeps the rest, also when GitHub can't read one", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const asked: string[][] = [];
+    let nodes: unknown[] = [{ ...repo([ref("new", new Date(Date.now() - 60 * DAY).toISOString())]), nameWithOwner: "me/App" }];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      asked.push((JSON.parse(init?.body as string) as { variables: { ids: string[] } }).variables.ids);
+      return Response.json({ data: { nodes }, errors: nodes[0] ? undefined : [{ message: "Could not resolve to a node" }] });
+    });
+    const next = await refetchBranches({ token: "t" }, report, ["me/App"]);
+    nodes = [null];
+    const gone = await refetchBranches({ token: "t" }, report, ["me/App"]);
+    vi.unstubAllGlobals();
+    expect(asked).toEqual([["A"], ["A"]]);
+    expect(next.branches.map((b) => `${b.repo} ${b.name}`).sort()).toEqual(["me/App new", "me/other kept"]);
+    expect(next).toMatchObject({ truncated: ["me/other"], listedAt: report.listedAt });
+    expect(gone.branches).toHaveLength(2);
   });
 });

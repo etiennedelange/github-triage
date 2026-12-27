@@ -5,6 +5,11 @@ import { Button } from "@/components/ui/button";
 import type { Failure } from "@/lib/github/result";
 import { ago } from "@/lib/triage";
 
+/** GitHub's hourly quota is spent: when it's back, or undefined for any other failure. */
+export function quotaBackAt(error: Failure): string | undefined {
+  return error.resetAt && new Date(error.resetAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 /**
  * Inside a list (`compact`) it's plain content, not a card within the card. It says what went
  * wrong in words, keeps GitHub's raw message behind Details, and offers a retry.
@@ -50,13 +55,16 @@ export function ErrorCard({ error, compact, oauth, onRetry }: { error: Failure; 
     );
   }
   const rejected = error.status === 401;
+  const backAt = quotaBackAt(error);
   const explain = rejected
     ? "The token was revoked or has expired. Sign in again, or replace GITHUB_TOKEN in local mode."
-    : error.kind === "github"
-      ? `GitHub returned an error${error.status ? ` (${error.status})` : ""}. It's often temporary.`
-      : error.message.startsWith("Unexpected GitHub response")
-        ? "GitHub answered in a shape this dashboard doesn't expect."
-        : "The request didn't complete. Check your connection, then try again.";
+    : backAt
+      ? `GitHub's request limit is used up until ${backAt}. This loads by itself after that.`
+      : error.kind === "github"
+        ? `GitHub returned an error${error.status ? ` (${error.status})` : ""}. It's often temporary.`
+        : error.message.startsWith("Unexpected GitHub response")
+          ? "GitHub answered in a shape this dashboard doesn't expect."
+          : "The request didn't complete. Check your connection, then try again.";
   return (
     <div role="alert" className={box}>
       <div className="flex items-center gap-2 font-semibold">
@@ -83,17 +91,23 @@ export function ErrorCard({ error, compact, oauth, onRetry }: { error: Failure; 
 /** Above a board GitHub couldn't refresh: how old it is. It retries by itself (see useInbox). */
 export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: string }) {
   const { refetch, isFetching } = useInbox();
+  const backAt = quotaBackAt(error);
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <TriangleAlert aria-hidden className="size-4 text-amber" />
       <p title={error.message}>
-        {error.kind === "github" ? "GitHub" : "The server"} didn't answer{error.status && error.status >= 500 ? ` (${error.status})` : ""}.
+        {backAt
+          ? `GitHub's request limit is used up until ${backAt}.`
+          : `${error.kind === "github" ? "GitHub" : "The server"} didn't answer${error.status && error.status >= 500 ? ` (${error.status})` : ""}.`}{" "}
         This list loaded {ago(fetchedAt)}.
       </p>
-      <Button variant="outline" size="xs" disabled={isFetching} onClick={() => void refetch()}>
-        <RotateCw data-icon="inline-start" />
-        {isFetching ? "Trying" : "Try again"}
-      </Button>
+      {/* Trying before the limit resets can only fail. */}
+      {!backAt && (
+        <Button variant="outline" size="xs" disabled={isFetching} onClick={() => void refetch()}>
+          <RotateCw data-icon="inline-start" />
+          {isFetching ? "Trying" : "Try again"}
+        </Button>
+      )}
     </div>
   );
 }

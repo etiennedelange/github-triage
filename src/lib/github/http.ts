@@ -12,8 +12,32 @@ export class GitHubError extends Error {
   }
 }
 
+/** The budget is spent (or GitHub asked us to slow down): asking again before `resetAt` only fails. */
+export class RateLimitError extends GitHubError {
+  constructor(
+    message: string,
+    status: number,
+    /** Epoch ms. */
+    readonly resetAt: number,
+  ) {
+    super(message, status);
+    this.name = "RateLimitError";
+  }
+}
+
+/** When to ask again after a rate-limit answer. Without a usable time GitHub says to wait a minute. */
+function rateLimitReset(headers: Headers, now = Date.now()): number {
+  const minute = now + 60_000;
+  const wait = Number(headers.get("retry-after"));
+  if (wait > 0) return now + wait * 1000;
+  const reset = headers.get("x-ratelimit-remaining") === "0" ? Number(headers.get("x-ratelimit-reset")) * 1000 : 0;
+  return reset > now ? reset : minute;
+}
+
 export type GitHubAuth = {
   token: string;
+  /** GraphQL's budget is spent until then (epoch ms): fail without asking. REST has its own budget. */
+  graphqlPausedUntil?: number;
   api?: string;
   /** Answers instead of the network: the fake GitHub in src/mock. */
   fetch?: typeof fetch;
@@ -66,11 +90,13 @@ const RETRY_DELAY_MS = 500;
  * missing repo or item (deleted, no access) shouldn't sink the rest.
  */
 export async function graphql<T>(
-  { token, api, fetch: request = fetch }: GitHubAuth,
+  { token, api, fetch: request = fetch, graphqlPausedUntil = 0 }: GitHubAuth,
   query: string,
   variables: Record<string, unknown>,
   { partial = false, onErrors }: { partial?: boolean; onErrors?: (errors: GraphQLErrorEntry[]) => void } = {},
 ): Promise<T> {
+  if (graphqlPausedUntil > Date.now())
+    throw new RateLimitError("API rate limit exceeded; waiting for it to reset.", 200, graphqlPausedUntil);
   const send = () =>
     request(`${base(api)}/graphql`, {
       method: "POST",
@@ -83,7 +109,9 @@ export async function graphql<T>(
   const started = Date.now();
   const failed = (message: string, status: number) => {
     console.error(`github: ${name} failed (${status}) after ${Date.now() - started}ms: ${message.slice(0, 500)}`);
-    return new GitHubError(message, status);
+    return /rate limit/i.test(message)
+      ? new RateLimitError(message, status, rateLimitReset(res.headers))
+      : new GitHubError(message, status);
   };
   let res = await send();
   if (TRANSIENT.has(res.status)) {
