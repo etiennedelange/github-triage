@@ -37,6 +37,8 @@ export type ItemAction = {
   tone?: "positive" | "danger";
   /** Its keyboard shortcut. */
   shortcut?: "a" | "m" | "d";
+  /** What stays beside the way forward when the rest fold under "More". */
+  beside?: boolean;
   /** Never the row's one action. */
   inspectorOnly?: boolean;
   hint?: string;
@@ -158,7 +160,7 @@ function prActions(item: ItemOf<"pr">, detail?: PrDetail): ItemAction[] {
       run: () => openDialog({ type: "request-changes", item }),
     },
     { ...comment, inspectorOnly: !review },
-    diff,
+    { ...diff, beside: true },
   ];
 }
 
@@ -237,7 +239,7 @@ function alertActions({ alert, fix, url, ...rest }: ItemOf<"alert">, viewer: str
             : `https://github.com/organizations/${owner}/settings/audit-log?q=${encodeURIComponent(`repo:${alert.repo}`)}`,
       },
       onGitHub,
-      dismiss,
+      { ...dismiss, beside: true },
     ];
   // Without a fix PR, GitHub's alert is where to see if there's a fix, and to create the update.
   if (fix)
@@ -249,17 +251,23 @@ function alertActions({ alert, fix, url, ...rest }: ItemOf<"alert">, viewer: str
   return [{ ...onGitHub, inspectorOnly: false }, dismiss];
 }
 
+/** A button set as text, for a list where outlined ones would be the loudest thing on the page. */
+export const plainAction =
+  "px-0 text-muted-foreground hover:text-foreground has-data-[icon=inline-end]:pr-0 has-data-[icon=inline-start]:pl-0";
+
 /** An action as a button, or a link if it's done elsewhere. */
 export function ActionButton({
   action,
   item,
   filled,
+  plain,
   size = "xs",
   className,
 }: {
   action: ItemAction;
   item: WorkItem;
   filled?: boolean;
+  plain?: boolean;
   size?: ComponentProps<typeof Button>["size"];
   className?: string;
 }) {
@@ -268,8 +276,8 @@ export function ActionButton({
   const props = {
     size,
     title: action.hint,
-    variant: filled ? ("default" as const) : ("outline" as const),
-    className: cn(action.tone === "danger" && "text-destructive hover:text-destructive", className),
+    variant: filled ? ("default" as const) : plain ? ("link" as const) : ("outline" as const),
+    className: cn(plain && plainAction, action.tone === "danger" && "text-destructive hover:text-destructive", className),
   };
   // Names the item: a list of rows would otherwise hold many "Approve" buttons.
   const label = `${action.label}: ${item.title}`;

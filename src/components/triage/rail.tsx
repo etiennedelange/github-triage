@@ -99,7 +99,8 @@ export function Rail({
                 active={active}
                 count={count}
                 unchecked={unchecked.has(q)}
-                tone={count ? tone : "slate"}
+                // The list says how urgent the rest are.
+                tone={count && q === "emergency" ? tone : "slate"}
                 icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
               >
                 {label}

@@ -158,7 +158,7 @@ export function rating(value: number): { word: string; tone: Tone } {
   if (value >= 90) return { word: "Excellent", tone: "emerald" };
   if (value >= 75) return { word: "Good", tone: "emerald" };
   if (value >= 50) return { word: "Needs work", tone: "amber" };
-  return { word: "In trouble", tone: "crimson" };
+  return { word: "Needs care", tone: "crimson" };
 }
 
 // ---------- Over time ----------

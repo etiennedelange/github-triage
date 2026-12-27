@@ -84,7 +84,7 @@ function Chips({ item }: { item: WorkItem }) {
   if (item.kind === "branch") {
     const state = BRANCH_STATE[item.branch.reason];
     return (
-      <Chip tone={state.tone} title={state.hint}>
+      <Chip tone={state.tone} title={state.hint} quiet>
         {state.words}
       </Chip>
     );
@@ -95,7 +95,7 @@ function Chips({ item }: { item: WorkItem }) {
 /** Failing checks are the whole story on your own PR unless there's a conflict or a change request too. */
 function PrStateUnlessChecks({ item: { pr, mine } }: { item: Extract<WorkItem, { kind: "pr" }> }) {
   if (mine && pr.checks === "failing" && !pr.conflicting && pr.review !== "CHANGES_REQUESTED") return null;
-  return <PrStateChip pr={pr} mine={mine} />;
+  return <PrStateChip pr={pr} mine={mine} quiet />;
 }
 
 const Author = ({ login }: { login: string }) => (
@@ -121,7 +121,7 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           {it.author !== viewer && <Author login={it.author} />}
           <Age iso={it.updatedAt} stale={item.kind === "pr"} />
           {/* How big a review it is. */}
-          {item.home === "review" && item.kind === "pr" && <DiffStat pr={item.pr} />}
+          {item.home === "review" && item.kind === "pr" && <DiffStat pr={item.pr} quiet />}
           {it.comments > 0 && (
             <span className="inline-flex items-center gap-1" title={commentWords(it.comments)}>
               <MessageSquare aria-hidden className="size-3.5" />
@@ -130,9 +130,9 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
             </span>
           )}
           {item.kind === "pr" ? (
-            item.pr.claude && <ClaudeStatusPill status={item.pr.claude} tabIndex={-1} />
+            item.pr.claude && <ClaudeStatusPill status={item.pr.claude} inRow />
           ) : (
-            <ClaudeProgress issue={item.issue} tabIndex={-1} />
+            <ClaudeProgress issue={item.issue} inRow />
           )}
         </>
       );

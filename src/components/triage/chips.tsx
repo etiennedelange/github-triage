@@ -34,13 +34,20 @@ import type { QueueId, Tone, WorkItem } from "@/lib/workbench";
 
 import { useWorkbench } from "./context";
 
-/** A state, in its tone and in words. No box: rows of outlined pills read as buttons. */
-export function Chip({ tone, title, children }: { tone: Tone; title?: string; children: ReactNode }) {
+/** In a list only what is wrong is coloured: good news is what the group it stands in already says. */
+const quieted = (tone: Tone): Tone => (tone === "crimson" || tone === "amber" ? tone : "slate");
+
+/** A state, in its tone and in words. No box: rows of outlined pills read as buttons. `quiet`: in a list. */
+export function Chip({ tone, title, quiet, children }: { tone: Tone; title?: string; quiet?: boolean; children: ReactNode }) {
+  const shown = quiet ? quieted(tone) : tone;
   return (
     <span
-      data-tone={tone}
+      data-tone={shown}
       title={title}
-      className="inline-flex h-5.5 shrink-0 items-center gap-1.5 text-[13px] font-medium whitespace-nowrap text-tone"
+      className={cn(
+        "inline-flex h-5.5 shrink-0 items-center gap-1.5 text-[13px] whitespace-nowrap text-tone",
+        shown !== "slate" && "font-medium",
+      )}
     >
       {children}
     </span>
@@ -84,7 +91,7 @@ export function CiChip({ state }: { state: ChecksState }) {
 }
 
 /** Where a pull request stands apart from its checks. `asked`: it's your review it needs. */
-export function PrStateChip({ pr, mine, asked }: { pr: PullRequest; mine: boolean; asked?: boolean }) {
+export function PrStateChip({ pr, mine, asked, quiet }: { pr: PullRequest; mine: boolean; asked?: boolean; quiet?: boolean }) {
   const [tone, words]: [Tone, string] = pr.isDraft
     ? ["slate", "Draft"]
     : pr.conflicting
@@ -94,7 +101,11 @@ export function PrStateChip({ pr, mine, asked }: { pr: PullRequest; mine: boolea
         : pr.review === "APPROVED"
           ? ["emerald", "Approved"]
           : [asked ? "blue" : "slate", mine ? "Awaiting review" : "Needs review"];
-  return <Chip tone={tone}>{words}</Chip>;
+  return (
+    <Chip tone={tone} quiet={quiet}>
+      {words}
+    </Chip>
+  );
 }
 
 const SEVERITY_TONE: Record<Severity, Tone> = { critical: "crimson", high: "amber", medium: "slate", low: "slate", unknown: "slate" };
@@ -117,10 +128,11 @@ export const SOURCE: Record<AlertSource, { icon: LucideIcon; label: string }> = 
   "secret-scanning": { icon: KeyRound, label: "Secret scanning" },
 };
 
-export function DiffStat({ pr }: { pr: PullRequest }) {
+export function DiffStat({ pr, quiet }: { pr: PullRequest; quiet?: boolean }) {
   return (
     <span className="font-mono text-[0.93em] whitespace-nowrap">
-      <span className="text-emerald">+{pr.additions}</span> <span className="text-crimson">-{pr.deletions}</span>
+      <span className={cn(!quiet && "text-emerald")}>+{pr.additions}</span>{" "}
+      <span className={cn(!quiet && "text-crimson")}>-{pr.deletions}</span>
     </span>
   );
 }

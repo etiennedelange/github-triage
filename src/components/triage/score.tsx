@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 import { FxNumber } from "./refresh-fx";
 
 export const DAY = 86_400_000;
-/** The most the line shows, small and large. */
+/** The most the line shows. */
 export const SHOWN_DAYS = 30;
-/** The change beside the small score. */
+/** The change in the small score's title. */
 const RECENT_DAYS = 7;
 /** A change has to last this long to be kept: updates arrive one item at a time. */
 const SETTLE_MS = 5_000;
@@ -78,7 +78,7 @@ export function spanWords(ms: number): string {
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
-/** The score in the header of every page: how everything is doing, and which way it's going. Opens Health, and grows into it. */
+/** The score in the header of every page. Which way it's going is in its title and on Health, which it opens and grows into. */
 export function ScoreLink({ line, now, onHealth }: { line: Reading[]; now: number; onHealth: boolean }) {
   const past = pastLarge.useValue();
   const value = line.at(-1)?.value;
@@ -94,11 +94,9 @@ export function ScoreLink({ line, now, onHealth }: { line: Reading[]; now: numbe
       aria-label={label}
       title={label}
       onClick={() => onHealth && document.getElementById("stream")?.scrollTo({ top: 0 })}
-      className={cn("flex h-10 shrink-0 items-center gap-2.5 rounded-md px-2 hover:bg-muted", onHealth && !past && "invisible")}
+      className={cn("flex h-10 shrink-0 items-center rounded-md px-2 hover:bg-muted", onHealth && !past && "invisible")}
     >
       <Points value={value} className="text-[22px] leading-6 tracking-[-0.01em]" name={!onHealth || past} />
-      <Trail line={line} now={now} className="hidden h-6.5 w-27 lg:block" name={!onHealth || past} />
-      {by !== 0 && <span className={cn("font-mono text-xs max-sm:hidden", inkOf(by))}>{signed(by)}</span>}
     </AppLink>
   );
 }
@@ -137,29 +135,4 @@ export function windowOf(line: Reading[], now: number) {
   // `now` ticks once a minute, so the newest reading can be a little past it.
   const x = (at: number) => Math.min(100, Math.max(0, ((at - start) / (now - start)) * 100));
   return { start, shown, x };
-}
-
-/** The score as a stepped line: it holds until something changes. Scaled to its own range, so small moves show. */
-function Trail({ line, now, className, name }: { line: Reading[]; now: number; className?: string; name: boolean }) {
-  const { shown, x } = windowOf(line, now);
-  if (!shown.length) return null;
-  const values = shown.map((r) => r.value);
-  const mid = (Math.min(...values) + Math.max(...values)) / 2;
-  const range = Math.max(10, Math.max(...values) - Math.min(...values));
-  const y = (v: number) => 50 - ((v - mid) / range) * 84;
-  const steps = shown.slice(1).map((r) => `H${x(r.at).toFixed(2)}V${y(r.value).toFixed(2)}`);
-  return (
-    <span aria-hidden className={className} style={{ viewTransitionName: name ? "score-line" : undefined }}>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full overflow-visible">
-        <path
-          d={`M0 ${y(shown[0].value).toFixed(2)}${steps.join("")}H100`}
-          fill="none"
-          className="stroke-muted-foreground"
-          strokeWidth={2}
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-    </span>
-  );
 }
