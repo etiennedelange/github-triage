@@ -20,7 +20,11 @@ const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 
 /** Each has its own shape, so it reads without its colour. `leaf` is filled and `wood` stroked. */
 export const GLYPHS: Record<Stage, { tone: Tone; wood: string; leaf?: string }> = {
   excellent: { tone: "emerald", wood: "M12 22V13", leaf: disc(12, 7.4, 5.6) + disc(6.9, 10.9, 4.3) + disc(17.1, 10.9, 4.3) },
-  good: { tone: "emerald", wood: "M12 22V13", leaf: disc(12, 8.8, 6) },
+  good: {
+    tone: "emerald",
+    wood: "M12 22V9M12 17.6L7.8 12.4M12 17.6L16.2 12.4",
+    leaf: disc(7.4, 10.2, 3.7) + disc(12.2, 6, 4) + disc(17, 10.2, 3.7),
+  },
   work: {
     tone: "amber",
     wood: "M12 22V14.5L7.4 10M12 16L15.4 7M13.4 13.4L18 12.8",
