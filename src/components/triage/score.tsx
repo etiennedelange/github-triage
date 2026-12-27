@@ -86,7 +86,7 @@ export function ScoreLink({ line, now, onHealth }: { line: Reading[]; now: numbe
     >
       <Points value={value} className="text-[22px] leading-6 tracking-[-0.01em]" name={!onHealth || past} />
       <Trail line={line} now={now} className="hidden h-6.5 w-27 lg:block" name={!onHealth || past} />
-      {by !== 0 && <span className={cn("font-mono text-xs", inkOf(by))}>{signed(by)}</span>}
+      {by !== 0 && <span className={cn("font-mono text-xs max-sm:hidden", inkOf(by))}>{signed(by)}</span>}
     </AppLink>
   );
 }

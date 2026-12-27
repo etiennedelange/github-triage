@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { search } from "./search";
+import { repoLabel, search, searchRepos } from "./search";
 
 const entry = (title: string, detail = "", repo = "o/app") => ({ id: title, title, detail, repo });
 const titles = (query: string, limit?: number) =>
@@ -24,5 +24,19 @@ describe("search", () => {
 
   it("starts with the first entries before you type", () => {
     expect(titles("  ", 2)).toEqual(["Broken cart total", "Recart helper"]);
+  });
+});
+
+describe("repos", () => {
+  it("drops the owner only when it's you", () => {
+    expect(repoLabel("Me/app", "me")).toBe("app");
+    expect(repoLabel("acme/app", "me")).toBe("acme/app");
+  });
+
+  it("finds yours by name, not by your login, and others by owner too", () => {
+    const repos = ["me/shop", "me/home-page", "acme/app"];
+    expect(searchRepos(repos, "me", "me")).toEqual(["me/home-page", "acme/app"]);
+    expect(searchRepos(repos, "acme", "me")).toEqual(["acme/app"]);
+    expect(searchRepos(repos, "nope", "me")).toEqual([]);
   });
 });

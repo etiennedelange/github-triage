@@ -32,11 +32,15 @@ An inbox you empty from the top, and one page for how it is going (Health). Thre
 
 - **Colour is ink, not fill.** A queue's heading, its icon and the thin line beside each row carry its urgency. No filled blocks of colour: only the main action on an item is solid.
 - **Numbers sit in a gutter**, right-aligned like a diff's line numbers, so you can scan for one. Things without a number show their kind there instead.
-- **One sheet, no cards.** Rows sit under hairlines in one centred column, with space around it when the pane is wide and none when it's narrow. The selected row is washed in blue across the column.
+- **One sheet, no cards.** Rows, their hairlines and the blue wash on the selected one fill the pane from the rail to the inspector; only what's in them is inset. Health is a page you read, so it keeps a centred column.
 - **States are words, not pills.** Boxes are for things you can press. The first action on a row has one; the others are words until you point at them.
-- **Details never break mid-word.** A row's detail line drops what doesn't fit; repo names are cut from the start, so the owner goes before the name. The demo data has short and long names to test this.
+- **Details never break mid-word.** A row's detail line drops what doesn't fit; your own repos go by name alone, and other repo names are cut from the start, so the owner goes before the name. The demo data has short and long names to test this.
 - **Space separates details**, not dots. Labels are in sentence case.
 - **IBM Plex**, Sans and Mono: one sober family drawn for technical work, so slugs and hashes sit naturally beside the text.
+
+## The tree
+
+Health is a tree, and it's the logo. `src/lib/tree.ts` grows it from the score at two sizes: with every leaf on Health, and with only its main limbs and a few big leaves everywhere else, so it reads at 16 px. "Not checked yet" is a dashed crown. Shape changes with colour, so either is enough on its own. It's the same tree at every score: leaves turn and fall, limbs sag, and near 100 it blossoms. The small one is in the logo and the browser tab, on a tile tinted with its tone, and plain by each repo, which has no score of its own and so gets one fixed tree per state; don't add another beside the score. The large one is also the empty view, once Esc has closed everything.
 
 ## Colour means urgency
 
@@ -61,7 +65,10 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 - **One filled button per item**, the way forward. Everything else is outlined.
 - **An action has one definition** (`item-actions.tsx`), shared by the row, inspector, keyboard and palette. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
 - **Mono is for identifiers**, not for labels or decoration.
-- **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes.
+- **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes. Boxes you
+  type in are outlined in `line-field`, at least 3:1 against what they sit on.
+- **Focus:** a solid blue ring. For a list item it goes round the whole row; Tab goes to the row and its
+  actions, and skips the small links in its details, which the inspector has too.
 - **Reading and scanning are set differently.** Text you read (an item's description) is `body`, in `fg-body`; text you scan (names, times, counts) stays compact, in `fg-subtle`.
 - **12px is the smallest text**, except the diff preview: at 11px more of each line fits the inspector.
 - **Density:** two lines per row. As the list narrows, extra buttons go first, then the diff size, then the chips move under the title; the inspector always has everything.

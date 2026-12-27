@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { useActivity, useBranches, useInbox, useSecurity, useSession } from "@/client/api";
 import { useMarks } from "@/client/marks";
 import { createStore } from "@/client/store";
-import { filterHref, navigate, parseFilters, useFilters, useOnHealth } from "@/client/url";
+import { filterHref, navigate, openInbox, parseFilters, useFilters, useNothingOpen, useOnHealth } from "@/client/url";
 import type { Activity } from "@/lib/github/activity";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
@@ -17,6 +17,7 @@ import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workIte
 import { CommandBar } from "./command-bar";
 import { botsOpen, overlay, WorkbenchContext, type Workbench as WorkbenchValue } from "./context";
 import { ActionDialog, Toasts } from "./dialogs";
+import { NothingOpen } from "./empty";
 import { Health } from "./health";
 import { ApiBudgets, Header, useLowBudgets } from "./header";
 import { Inspector, InspectorSkeleton } from "./inspector";
@@ -90,9 +91,8 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
             {rail}
           </aside>
         )}
-        <main id="stream" tabIndex={-1} className="@container min-w-0 flex-1 overflow-y-auto outline-none">
-          {/* Room around the list when the pane has it; rows use the full width of a narrow one. */}
-          <div className="mx-auto max-w-7xl @3xl:px-6 @3xl:pt-4 @6xl:px-10">{stream}</div>
+        <main id="stream" tabIndex={-1} className="@container min-w-0 flex-1 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none">
+          {stream}
         </main>
         {wide && inspector !== undefined && (
           <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card 2xl:w-95">
@@ -140,8 +140,11 @@ function Slide({ open, side, title, children }: { open: boolean; side: "left" | 
   );
 }
 
-/** The item you're on, and where it was: when it leaves the list, its place passes to the next one. */
-const selection = createStore<{ id?: string; index: number; view?: string }>({ index: 0 });
+/**
+ * The item you're on, and where it was: when it leaves the list, its place passes to the next one.
+ * `closed`: you closed it, so nothing is selected until you open one.
+ */
+const selection = createStore<{ id?: string; index: number; view?: string; closed?: boolean }>({ index: 0 });
 
 /** Ticks each minute, so ages stay true and snoozed items come back on time. */
 function useNow(): number {
@@ -176,6 +179,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const activity: Loaded<Activity> = loaded(useActivity());
   const filters = useFilters();
   const onHealth = useOnHealth();
+  const empty = useNothingOpen();
   const marks = useMarks();
   const now = useNow();
   const botsPreference = botsOpen.useValue();
@@ -226,7 +230,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const found = selectable.findIndex((i) => i.id === picked.id);
   const index = found !== -1 ? found : picked.view === view ? Math.min(picked.index, selectable.length - 1) : 0;
   // Nothing is selected on Health, so the keys can't act on something you don't see.
-  const active = onHealth ? undefined : selectable.at(index === -1 ? 0 : index);
+  const active = onHealth || empty || picked.closed ? undefined : selectable.at(index === -1 ? 0 : index);
 
   const select = (id: string) =>
     selection.set({
@@ -252,6 +256,12 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       select(id);
       if (!wide) overlay.set("inspector");
     },
+    close: () => {
+      if (!active) return;
+      selection.set({ id: active.id, index: Math.max(0, index), view, closed: true });
+      // Off the row, which would still look picked. The arrow keys work from here.
+      document.getElementById("stream")?.focus({ preventScroll: true });
+    },
     jump: (id) => {
       const item = byId.get(id);
       if (!item) return;
@@ -268,6 +278,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const settled = useSettled(active?.id, 200) === active?.id;
 
   // ---------- Around the list ----------
+  const waiting = facetsOf(items, parseFilters("")).visible.length;
   const repos = rankRepos(items, inbox.repos);
   // At least one scanner ran on it, and none failed; one that's switched off has nothing to say.
   const statuses = (r: SecurityReport["repos"][number]) => Object.values(r.scanners).map((s) => s.status);
@@ -417,9 +428,11 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     ) : undefined;
 
   const step = (delta: 1 | -1) => {
-    const next = selectable[Math.min(Math.max(index + delta, 0), selectable.length - 1)];
+    // With nothing open, the first press goes back to where you were.
+    const next = selectable[Math.min(Math.max(picked.closed ? index : index + delta, 0), selectable.length - 1)];
     // The first press lands on the item that's already open, unless you're on it.
     if (!next) return;
+    openInbox();
     select(next.id);
     reveal(next.id);
   };
@@ -429,6 +442,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
         header={
           <Header
             list={onHealth ? undefined : { repos, filters, facets }}
+            health={line.at(-1)?.value}
             score={<ScoreLink line={line} now={now} onHealth={onHealth} />}
             warnings={warnings}
           />
@@ -442,7 +456,8 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             unlisted={unlisted}
             unchecked={unchecked}
             onHealth={onHealth}
-            inbox={facetsOf(items, parseFilters("")).visible.length}
+            empty={empty}
+            inbox={waiting}
           >
             {!wide && <ApiBudgets className="pb-1.5" />}
           </Rail>
@@ -455,6 +470,8 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
               partial={scanners.includes("forbidden")}
               now={now}
             />
+          ) : empty ? (
+            <NothingOpen health={line.at(-1)?.value} waiting={waiting} />
           ) : (
             <Stream
               filters={filters}
@@ -470,7 +487,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             />
           )
         }
-        inspector={onHealth ? undefined : <Inspector settled={settled} activity={activity} />}
+        inspector={onHealth || empty ? undefined : <Inspector settled={settled} activity={activity} />}
       />
       <CommandBar filters={filters} repos={repos} />
       <Shortcuts step={onHealth ? undefined : step} />
@@ -481,7 +498,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 }
 
 const Notice = ({ title, children }: { title?: string; children: ReactNode }) => (
-  <div className="px-4 py-3 sm:pl-17.5">
+  <div className="py-3 pr-4 pl-14.5 sm:pl-17.5">
     {title && <h2 className="mb-1 text-xs text-muted-foreground">{title}</h2>}
     {children}
   </div>

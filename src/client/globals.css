@@ -12,6 +12,7 @@
   --font-heading: var(--font-sans);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-field: var(--line-field);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-info: var(--info);

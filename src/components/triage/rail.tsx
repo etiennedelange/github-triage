@@ -1,16 +1,18 @@
-import { Activity, ListTodo } from "lucide-react";
+import { Activity, ListTodo, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AppLink, filterHref, HEALTH } from "@/client/url";
 import { Skeleton } from "@/components/ui/skeleton";
+import { searchRepos } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type RepoHealth } from "@/lib/workbench";
 
 import { QUEUE_ICON, RepoName } from "./chips";
-import { overlay } from "./context";
+import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { FxMenu } from "./refresh-button";
 import { FxNumber } from "./refresh-fx";
+import { SmallTree } from "./tree";
 
 /** Before "All repos". */
 const REPOS_SHOWN = 6;
@@ -24,6 +26,7 @@ export function Rail({
   unlisted,
   unchecked,
   onHealth,
+  empty,
   inbox,
   children,
 }: {
@@ -37,20 +40,27 @@ export function Rail({
   unchecked: ReadonlySet<QueueId>;
   /** On the Health page, so none of the inbox's filters are on screen. */
   onHealth: boolean;
+  /** Everything is closed, the inbox too. */
+  empty: boolean;
   /** What the inbox shows with no filters. */
   inbox: number;
   /** Pinned at the bottom. */
   children?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
+  const [query, setQuery] = useState("");
+  const { viewer } = useWorkbench();
+  // The box goes away when repos do, and a filter you can't see or clear mustn't stay on.
+  const searching = repos.length > REPOS_SHOWN && query.trim() !== "";
   const top = repos.slice(0, all ? undefined : REPOS_SHOWN);
   // The filtered repo is always listed, so there's a way back out of it.
-  const shown = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
+  const listed = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
+  const shown = searching ? searchRepos(repos, query, viewer) : listed;
   const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
-  const home = !onHealth && filterHref(filters) === "/";
+  const home = !onHealth && !empty && filterHref(filters) === "/";
   return (
     <>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-py-2 px-2 py-4">
         <nav aria-label="Pages">
           <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
             Inbox
@@ -63,7 +73,26 @@ export function Rail({
           <Heading id="repos-title">
             {repos.length} {repos.length === 1 ? "repo" : "repos"}
           </Heading>
-          <Item href={filterHref({ ...filters, repo: undefined })} active={!filters.repo && !home && !onHealth} count={facets.allRepos}>
+          {repos.length > REPOS_SHOWN && (
+            <div className="relative mx-0.5 mb-1.5">
+              <Search aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Filter repos"
+                placeholder="Filter repos…"
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-8 w-full rounded-md border border-field bg-background pr-2 pl-8 text-[13px] pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              />
+            </div>
+          )}
+          <Item
+            href={filterHref({ ...filters, repo: undefined })}
+            active={!filters.repo && !home && !onHealth && !empty}
+            count={facets.allRepos}
+          >
             All repos
           </Item>
           {shown.map((repo) => {
@@ -77,13 +106,16 @@ export function Rail({
                 active={active}
                 count={facets.repos.get(repo) ?? 0}
                 title={[repo, state?.words, rest && `${rest} more open on GitHub`].filter(Boolean).join(". ")}
-                icon={state && <HealthDot health={state} />}
+                icon={state && <RepoTree health={state} />}
               >
                 <RepoName repo={repo} className="text-xs" />
               </Item>
             );
           })}
-          {repos.length > REPOS_SHOWN && (
+          <p role="status" className={cn("text-xs text-muted-foreground", searching && !shown.length ? "px-2.5 py-1.5" : "sr-only")}>
+            {searching && (shown.length ? `${shown.length} matching` : "No repos match")}
+          </p>
+          {!searching && repos.length > REPOS_SHOWN && (
             <button
               type="button"
               aria-expanded={all}
@@ -187,21 +219,16 @@ function Item({
   );
 }
 
-const DOT: Record<RepoHealth["state"], string> = {
-  bad: "bg-crimson",
-  warn: "bg-amber",
-  good: "bg-emerald",
-  // Hollow: nothing is known to be wrong, but not everything was checked.
-  unknown: "border-[1.5px] border-muted-foreground",
-};
+/** A repo has no score of its own, so each state is drawn as a score that looks like it. */
+const LOOKS: Record<RepoHealth["state"], number | undefined> = { bad: 38, warn: 60, good: 78, unknown: undefined };
 
 /** Always labelled with the health in words (the row's title and the screen-reader text). */
-function HealthDot({ health }: { health: RepoHealth }) {
+function RepoTree({ health }: { health: RepoHealth }) {
   return (
-    <span className="grid size-4 shrink-0 place-items-center">
-      <span aria-hidden className={cn("size-2 rounded-full", DOT[health.state])} />
+    <>
+      <SmallTree value={LOOKS[health.state]} className="-mx-0.5 size-5" />
       <span className="sr-only">{health.words}</span>
-    </span>
+    </>
   );
 }
 

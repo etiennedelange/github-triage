@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { SNOOZES } from "@/client/marks";
 import { filterHref, HEALTH, navigate, setFilters } from "@/client/url";
-import { search, type Entry } from "@/lib/search";
+import { repoLabel, search, type Entry } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Filters, type WorkItem } from "@/lib/workbench";
 
@@ -30,7 +30,7 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
   const [picked, setPicked] = useState(0);
   const { run: refresh, pending } = useRefreshFx();
   const workbench = useWorkbench();
-  const { active, items, jump } = workbench;
+  const { active, items, jump, viewer } = workbench;
 
   const commands: Command[] = [
     ...(active
@@ -80,13 +80,19 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
       run: () => setFilters({ hideBots: !filters.hideBots }),
     },
     { id: "refresh", kind: "Run", title: "Sync with GitHub", detail: "reload refresh update", run: () => !pending && refresh() },
-    ...repos.map((repo) => ({ id: repo, kind: "Repo", title: repo, detail: "", run: () => setFilters({ repo, queue: undefined }) })),
+    ...repos.map((repo) => ({
+      id: repo,
+      kind: "Repo",
+      title: repoLabel(repo, viewer),
+      detail: repo,
+      run: () => setFilters({ repo, queue: undefined }),
+    })),
     ...[...items.values()].map((i) => ({
       id: i.id,
       kind: KIND[i.kind],
       title: i.title,
       detail: i.text,
-      repo: i.repo,
+      repo: i.repo && repoLabel(i.repo, viewer),
       run: () => jump(i.id),
     })),
   ];
@@ -148,8 +154,8 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
           aria-expanded
           aria-controls="commands"
           aria-activedescendant={results.length ? `command-${at}` : undefined}
-          aria-label="Search, filter, or run a command"
-          placeholder="Search, filter, or run a command"
+          aria-label="Search, filter, or run a command…"
+          placeholder="Search, filter, or run a command…"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -159,7 +165,7 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
           className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none! placeholder:text-muted-foreground"
         />
       </div>
-      <div id="commands" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-1.5">
+      <div id="commands" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto overscroll-contain p-1.5">
         {results.map((c, i) => (
           // The input keeps focus and handles the keys; aria-activedescendant points here.
           // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus

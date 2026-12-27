@@ -456,3 +456,15 @@ export function rankRepos(items: WorkItem[], repos: RepoOpen[] = []): string[] {
   const names = new Set([...repos.map((r) => r.repo), ...items.flatMap((i) => (i.repo ? [i.repo] : []))]);
   return [...names].toSorted((a, b) => (held.get(b) ?? 0) - (held.get(a) ?? 0) || a.localeCompare(b));
 }
+
+// ---------- What Esc closes ----------
+
+/** The filters that narrow the inbox. "Show all" isn't one: it's how you like the whole of it. */
+const LAYERS = ["repo", "queue", "priority", "hideBots", "q"] as const;
+export type Layer = (typeof LAYERS)[number];
+
+/** The filters now on, in the order they were set: `layers` was that order `before`. A changed one counts as new. */
+export function openLayers(layers: Layer[], before: Filters, now: Filters): Layer[] {
+  const kept = layers.filter((l) => now[l] && now[l] === before[l]);
+  return [...kept, ...LAYERS.filter((l) => now[l] && !kept.includes(l))];
+}

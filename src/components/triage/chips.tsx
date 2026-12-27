@@ -27,9 +27,12 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { repoLabel } from "@/lib/search";
 import { isStale, relativeAge, type AlertSource, type ChecksState, type PullRequest, type Severity } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import type { QueueId, Tone, WorkItem } from "@/lib/workbench";
+
+import { useWorkbench } from "./context";
 
 /** A state, in its tone and in words. No box: rows of outlined pills read as buttons. */
 export function Chip({ tone, title, children, className }: { tone: Tone; title?: string; children: ReactNode; className?: string }) {
@@ -44,16 +47,21 @@ export function Chip({ tone, title, children, className }: { tone: Tone; title?:
   );
 }
 
-/** A repo's slug. Short of room, it's cut from the start: the owner goes before the name. */
+/** A repo, without the owner when it's you. Short of room, it's cut from the start: the owner goes before the name. */
 export function RepoName({ repo, className }: { repo: string; className?: string }) {
+  const { viewer } = useWorkbench();
   const [owner, name] = repo.split("/");
   return (
-    // Right to left puts the ellipsis first; the slug inside still reads left to right.
-    <span dir="rtl" title={repo} className={cn("block min-w-0 truncate text-left font-mono", className)}>
-      <bdi dir="ltr">
-        <span className="text-muted-foreground">{owner}/</span>
-        {name}
-      </bdi>
+    <span translate="no" title={repo} className={cn("block min-w-0 font-mono", className)}>
+      {/* Right to left puts the ellipsis first; the slug inside still reads left to right. A whole number of
+          characters wide, or the part of one that's left over would push a cut name out of line. The spare
+          bits keep a name that fits from being cut by a rounding error. */}
+      <span dir="rtl" className="block max-w-[calc(round(down,100%+0.1px,1ch)+1px)] truncate text-left">
+        <bdi dir="ltr">
+          {repoLabel(repo, viewer) === repo && <span className="text-muted-foreground">{owner}/</span>}
+          {name}
+        </bdi>
+      </span>
     </span>
   );
 }

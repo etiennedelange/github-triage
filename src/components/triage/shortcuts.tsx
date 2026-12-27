@@ -2,7 +2,7 @@ import { Keyboard, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { filterHref, navigate, parseFilters } from "@/client/url";
+import { closeView } from "@/client/url";
 import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,7 @@ function setEnabled(on: boolean) {
   listeners.forEach((l) => l());
 }
 
-function useEnabled(): boolean {
+export function useShortcutsOn(): boolean {
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
     readEnabled,
@@ -78,7 +78,7 @@ const typing = (el: EventTarget | null) =>
 /** `step`: moves the selection, once there's a list. */
 export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
   const workbench = useWorkbench();
-  const enabled = useEnabled();
+  const enabled = useShortcutsOn();
   const { resolvedTheme, setTheme } = useTheme();
   const { run: refresh, pending } = useRefreshFx();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -121,8 +121,8 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
         r: () => !pending && refresh(),
         "/": openCommandBar,
         "?": () => dialog.current?.showModal(),
-        // Clears the filters, but not a view you chose of the whole inbox.
-        escape: () => void navigate(filterHref({ all: parseFilters(location.search).all })),
+        // One thing at a time, the last opened first, until nothing is.
+        escape: active ? workbench.close : closeView,
       };
       const action = /^[1-9]$/.test(key) ? () => focusGroup(Number(key) - 1) : actions[key];
       if (!action) return;
@@ -153,7 +153,7 @@ const KEYS: [keys: string[], what: string][] = [
   [["i"], "Show its details, on small screens"],
   [["1", "–", "9"], "Jump to a group"],
   [["r"], "Sync with GitHub"],
-  [["Esc"], "Clear the filters"],
+  [["Esc"], "Close what you opened last, until nothing is open"],
   [["?"], "This help"],
 ];
 
@@ -178,7 +178,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border bg-popover p-0 text-sm text-popover-foreground shadow-[0_12px_40px_-12px_rgb(0_0_0/0.35)] backdrop:bg-black/40"
     >
-      <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto p-4">
+      <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto overscroll-contain p-4">
         <header className="flex items-center gap-2">
           <Keyboard aria-hidden className="size-4 text-muted-foreground" />
           <h2 id="shortcuts-title" className="font-semibold">

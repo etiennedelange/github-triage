@@ -10,6 +10,7 @@ import { RepoName } from "./chips";
 import { useWorkbench } from "./context";
 import { ActionButton, itemActions } from "./item-actions";
 import { DAY, inkOf, moveSince, pastLarge, Points, SHOWN_DAYS, spanWords, windowOf } from "./score";
+import { HealthTree } from "./tree";
 
 const CHANGES_SHOWN = 8;
 const GAINS_SHOWN = 6;
@@ -42,7 +43,7 @@ export function Health({ line, gains, partial, now }: { line: Reading[]; gains?:
   }, []);
 
   return (
-    <div className="px-4 pt-5 pb-12 @3xl:px-0">
+    <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9 @6xl:px-10">
       <div ref={top}>
         <Headline line={line} moves={moves} now={now} />
         <Chart line={line} moves={moves} current={current} onPick={setPicked} now={now} />
@@ -131,6 +132,12 @@ function Chart({
   };
   return (
     <div className="mt-5 flex flex-col gap-4 @3xl:flex-row @3xl:gap-5">
+      <figure className="mx-auto w-full max-w-72 shrink-0 @3xl:w-60 @5xl:w-76 @5xl:max-w-none">
+        <HealthTree value={(current ?? { value }).value} className="w-full" />
+        <figcaption className="mt-1 text-center text-xs text-muted-foreground">
+          {current && current !== moves[0] ? `${when(current.at)}: ${current.value}, ${rating(current.value).word.toLowerCase()}` : "Now"}
+        </figcaption>
+      </figure>
       <div className="min-w-0 flex-1">
         <div
           role="img"
@@ -231,7 +238,7 @@ function Moves({ moves, current, onPick }: { moves: Change[]; current?: Change; 
           type="button"
           aria-expanded={all}
           onClick={() => setAll(!all)}
-          className="mt-1 h-8 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="mt-1 ml-13 h-8 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
         >
           {all ? "Show fewer" : `Show all ${moves.length}`}
         </button>
@@ -266,7 +273,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
                   <button
                     type="button"
                     onClick={() => workbench.jump(item.id)}
-                    className="block max-w-full cursor-pointer text-left text-sm font-medium break-words hover:underline"
+                    className="-my-0.5 block max-w-full cursor-pointer py-0.5 text-left text-sm font-medium break-words hover:underline"
                   >
                     {item.title}
                   </button>
@@ -286,7 +293,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
                         aria-label={`View commits: ${repo} ${branch.name} (opens a new tab)`}
                       >
                         View commits
-                        <ExternalLink data-icon="inline-end" className="opacity-60" />
+                        <ExternalLink data-icon="inline-end" className="opacity-80" />
                       </a>
                     </Button>
                   )}

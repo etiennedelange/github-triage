@@ -31,6 +31,8 @@
   --bg-highlight: #e9ecf1;
   --line: #d8dde5;
   --line-strong: #a3adbb;
+  /* Round what you type in: 3:1 against the panel it's on. */
+  --line-field: #858f9e;
   --fg: #11161d;
   --fg-body: #3b4553;
   --fg-subtle: #535e6e;
@@ -53,6 +55,7 @@
   --bg-highlight: #1e2530;
   --line: #252c38;
   --line-strong: #465163;
+  --line-field: #646f80;
   --fg: #e9edf3;
   --fg-body: #b9c2cf;
   --fg-subtle: #98a3b3;
@@ -119,6 +122,9 @@ html {
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* No wait for a double tap, and no grey flash: buttons and rows have states of their own. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 :where(h1, h2, h3, h4) {
   text-wrap: balance;

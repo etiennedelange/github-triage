@@ -3,11 +3,14 @@ import { DropdownMenu } from "radix-ui";
 import type { ReactNode } from "react";
 
 import { setFilters } from "@/client/url";
+import { repoLabel } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { PRIORITIES, type Facets, type Filters, type Priority } from "@/lib/workbench";
 
+import { useWorkbench } from "./context";
+
 export const menuContent =
-  "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-xl data-open:animate-in data-open:fade-in-0";
+  "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-xl data-open:animate-in data-open:fade-in-0";
 export const menuItem =
   "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 outline-none select-none data-highlighted:bg-muted data-disabled:opacity-50";
 
@@ -62,6 +65,7 @@ function FilterMenu({
 const ANY = "any";
 
 export function RepoMenu({ repos, filters, facets }: { repos: string[]; filters: Filters; facets: Facets }) {
+  const { viewer } = useWorkbench();
   return (
     <FilterMenu
       label={`Repo: ${filters.repo ?? "all"}`}
@@ -71,7 +75,11 @@ export function RepoMenu({ repos, filters, facets }: { repos: string[]; filters:
       className="max-w-44"
       options={[
         { value: ANY, label: "All repos", count: facets.allRepos },
-        ...repos.map((r) => ({ value: r, label: <span className="font-mono text-xs">{r}</span>, count: facets.repos.get(r) ?? 0 })),
+        ...repos.map((r) => ({
+          value: r,
+          label: <span className="font-mono text-xs">{repoLabel(r, viewer)}</span>,
+          count: facets.repos.get(r) ?? 0,
+        })),
       ]}
     />
   );

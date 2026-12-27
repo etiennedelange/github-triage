@@ -281,7 +281,7 @@ export function ActionButton({
       <Button {...props} asChild>
         <a href={action.href} target="_blank" rel="noreferrer" aria-label={`${label} (opens a new tab)`}>
           {action.label}
-          <ExternalLink data-icon="inline-end" className="opacity-60" />
+          <ExternalLink data-icon="inline-end" className="opacity-80" />
         </a>
       </Button>
     );

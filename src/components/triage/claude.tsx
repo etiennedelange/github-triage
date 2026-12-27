@@ -36,10 +36,10 @@ const STATUS: Record<ClaudeStatus["state"], { label: string; tone: Tone; hint: s
 };
 
 /** Where the newest @claude comment on a PR or issue has got, whoever posted it and wherever. */
-export function ClaudeStatusPill({ status }: { status: ClaudeStatus }) {
+export function ClaudeStatusPill({ status, tabIndex }: { status: ClaudeStatus; tabIndex?: -1 }) {
   const s = STATUS[status.state];
   return (
-    <a href={status.url} target="_blank" rel="noreferrer" title={s.hint} className="hover:opacity-80">
+    <a href={status.url} target="_blank" rel="noreferrer" title={s.hint} tabIndex={tabIndex} className="underline-offset-4 hover:underline">
       <Chip tone={s.tone}>
         <Sparkles aria-hidden className="size-3" />
         {s.label}
@@ -58,7 +58,7 @@ const STATE: Record<ClaudeState, { label: string; tone: Tone; hint: string }> = 
 function RunPill({ run }: { run: ClaudeRun }) {
   const s = STATE[run.state];
   return (
-    <a href={runLink(run)} target="_blank" rel="noreferrer" title={s.hint} className="hover:opacity-80">
+    <a href={runLink(run)} target="_blank" rel="noreferrer" title={s.hint} className="underline-offset-4 hover:underline">
       <Chip tone={s.tone}>
         <Sparkles aria-hidden className="size-3" />
         {s.label}
@@ -127,7 +127,7 @@ function AskClaude({ issue, wide }: { issue: Issue; wide?: boolean }) {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
             }}
             rows={5}
-            className="w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="w-full resize-y rounded-md border border-field bg-background px-2 py-1.5 text-sm pointer-coarse:text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
         </label>
         {!draft.includes(TRIGGER) && <p className="text-xs text-amber">The Action only answers comments containing {TRIGGER}.</p>}
