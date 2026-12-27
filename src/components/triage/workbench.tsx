@@ -428,6 +428,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
         header={
           <Header
             list={onHealth ? undefined : { repos, filters, facets }}
+            health={line.at(-1)?.value}
             score={<ScoreLink line={line} now={now} onHealth={onHealth} />}
             warnings={warnings}
           />

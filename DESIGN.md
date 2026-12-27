@@ -38,6 +38,10 @@ An inbox you empty from the top, and one page for how it is going (Health). Thre
 - **Space separates details**, not dots. Labels are in sentence case.
 - **IBM Plex**, Sans and Mono: one sober family drawn for technical work, so slugs and hashes sit naturally beside the text.
 
+## The tree
+
+Health is a tree, and it's the logo. `src/lib/tree.ts` has both sizes: five glyphs, one per rating plus "not checked yet" (a dashed crown), and the large one on Health, grown from the exact score. Shape changes with colour, so either is enough on its own. It's the same tree at every score: leaves turn and fall, limbs sag, and near 100 it blossoms. The glyph is in the logo, the browser tab and by each repo; don't add another beside the score.
+
 ## Colour means urgency
 
 Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.

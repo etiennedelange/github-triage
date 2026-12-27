@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { AppLink, filterHref, HEALTH } from "@/client/url";
 import { Skeleton } from "@/components/ui/skeleton";
 import { searchRepos } from "@/lib/search";
+import type { Stage } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type RepoHealth } from "@/lib/workbench";
 
@@ -12,6 +13,7 @@ import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { FxMenu } from "./refresh-button";
 import { FxNumber } from "./refresh-fx";
+import { TreeGlyph } from "./tree";
 
 /** Before "All repos". */
 const REPOS_SHOWN = 6;
@@ -97,7 +99,7 @@ export function Rail({
                 active={active}
                 count={facets.repos.get(repo) ?? 0}
                 title={[repo, state?.words, rest && `${rest} more open on GitHub`].filter(Boolean).join(". ")}
-                icon={state && <HealthDot health={state} />}
+                icon={state && <RepoTree health={state} />}
               >
                 <RepoName repo={repo} className="text-xs" />
               </Item>
@@ -210,21 +212,15 @@ function Item({
   );
 }
 
-const DOT: Record<RepoHealth["state"], string> = {
-  bad: "bg-crimson",
-  warn: "bg-amber",
-  good: "bg-emerald",
-  // Hollow: nothing is known to be wrong, but not everything was checked.
-  unknown: "border-[1.5px] border-muted-foreground",
-};
+const STAGE: Record<RepoHealth["state"], Stage> = { bad: "trouble", warn: "work", good: "good", unknown: "unknown" };
 
 /** Always labelled with the health in words (the row's title and the screen-reader text). */
-function HealthDot({ health }: { health: RepoHealth }) {
+function RepoTree({ health }: { health: RepoHealth }) {
   return (
-    <span className="grid size-4 shrink-0 place-items-center">
-      <span aria-hidden className={cn("size-2 rounded-full", DOT[health.state])} />
+    <>
+      <TreeGlyph stage={STAGE[health.state]} className="-mx-px size-4.5" />
       <span className="sr-only">{health.words}</span>
-    </span>
+    </>
   );
 }
 

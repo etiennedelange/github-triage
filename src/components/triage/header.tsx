@@ -2,10 +2,12 @@ import { Keyboard, LogOut, Menu, Search } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
+import { AppLink, HEALTH } from "@/client/url";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { RateLimits } from "@/lib/github/inbox";
+import { rating } from "@/lib/score";
 import { cn } from "@/lib/utils";
 import type { Facets, Filters } from "@/lib/workbench";
 
@@ -16,16 +18,19 @@ import { PriorityMenu, RepoMenu } from "./filter-menus";
 import { LiveStatus, NewVersion } from "./live";
 import { RefreshButton } from "./refresh-button";
 import { openShortcuts } from "./shortcuts";
+import { Logo, useTabIcon } from "./tree";
 import { Warnings, type Warning } from "./warnings";
 
-/** `list`: the filters over it, once there is one. `score`: the overall score, small. */
+/** `list`: the filters over it, once there is one. `score`: the overall score, small. `health`: its number, once known. */
 export function Header({
   list,
   score,
+  health,
   warnings = [],
 }: {
   list?: { repos: string[]; filters: Filters; facets: Facets };
   score?: ReactNode;
+  health?: number;
   warnings?: Warning[];
 }) {
   return (
@@ -34,7 +39,7 @@ export function Header({
         <Menu />
       </Button>
       <div className="flex min-w-0 items-center gap-2.5 xl:w-[calc(15rem-1rem)] xl:shrink-0">
-        <img src="/favicon.svg" alt="" width={26} height={26} className="size-6.5 shrink-0 max-sm:hidden" />
+        <HealthLogo value={health} />
         <div className="min-w-0 leading-tight">
           <p className="truncate text-sm font-semibold max-sm:hidden">GitHub Triage</p>
           <LiveStatus />
@@ -65,12 +70,30 @@ export function Header({
         <NewVersion />
         <RefreshButton />
         <ThemeToggle />
-        <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)" onClick={openShortcuts}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="max-sm:hidden"
+          aria-label="Keyboard shortcuts (?)"
+          title="Keyboard shortcuts (?)"
+          onClick={openShortcuts}
+        >
           <Keyboard />
         </Button>
         <Account />
       </div>
     </header>
+  );
+}
+
+/** The logo is the health tree. Opens Health. */
+function HealthLogo({ value }: { value?: number }) {
+  useTabIcon(value);
+  const label = value === undefined ? "Health: checking" : `Health: ${rating(value).word}, ${value} of 100`;
+  return (
+    <AppLink href={HEALTH} aria-label={label} title={label} className="shrink-0 rounded-full">
+      <Logo value={value} className="size-8.5" />
+    </AppLink>
   );
 }
 

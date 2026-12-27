@@ -10,6 +10,7 @@ import { RepoName } from "./chips";
 import { useWorkbench } from "./context";
 import { ActionButton, itemActions } from "./item-actions";
 import { DAY, inkOf, moveSince, pastLarge, Points, SHOWN_DAYS, spanWords, windowOf } from "./score";
+import { HealthTree } from "./tree";
 
 const CHANGES_SHOWN = 8;
 const GAINS_SHOWN = 6;
@@ -131,6 +132,12 @@ function Chart({
   };
   return (
     <div className="mt-5 flex flex-col gap-4 @3xl:flex-row @3xl:gap-5">
+      <figure className="mx-auto w-full max-w-72 shrink-0 @3xl:w-60 @5xl:w-76 @5xl:max-w-none">
+        <HealthTree value={(current ?? { value }).value} className="w-full" />
+        <figcaption className="mt-1 text-center text-xs text-muted-foreground">
+          {current && current !== moves[0] ? `${when(current.at)}: ${current.value}, ${rating(current.value).word.toLowerCase()}` : "Now"}
+        </figcaption>
+      </figure>
       <div className="min-w-0 flex-1">
         <div
           role="img"

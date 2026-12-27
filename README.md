@@ -36,7 +36,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **The inspector** shows the selected item: a PR's checks and the start of its diff, an alert's affected version and fix, an issue's description, a branch's PR. Its buttons, the row's, the shortcuts and the command palette all run the same actions. Below 1280px, the rail and the inspector slide over the list.
 
-The dot by a repo says how it's doing, in words when you hover: red for a failing default branch, critical alerts or failing checks on your PRs, amber for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, hollow when they weren't. Your own repos are listed without your username; with more than six repos, a box above the list filters them by name.
+The logo is a tree that shows your overall health: full and green when little is open, amber and thinning when things need work, red and nearly bare when you're in trouble, and a dashed outline until everything has been checked. The browser tab's icon follows it, and Health shows it large, as it was at any change you pick. The small tree by a repo says how that one is doing, in words when you hover: red for a failing default branch, critical alerts or failing checks on your PRs, amber for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, a dashed outline when they weren't. Your own repos are listed without your username; with more than six repos, a box above the list filters them by name.
 
 | Key                  | What it does                                                           |
 | -------------------- | ---------------------------------------------------------------------- |
