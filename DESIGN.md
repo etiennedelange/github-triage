@@ -3,9 +3,9 @@ name: github-triage
 description: What needs you across your GitHub repos, most urgent first.
 colors:
   light:
-    { ground: "#f6f7f9", panel: "#ffffff", highlight: "#e9ecf1", line: "#d8dde5", fg: "#11161d", fg-body: "#3b4553", fg-subtle: "#535e6e" }
+    { ground: "#f7f7f6", panel: "#ffffff", highlight: "#e6e6e5", line: "#d8dde5", fg: "#11161d", fg-body: "#3b4553", fg-subtle: "#535e6e" }
   dark:
-    { ground: "#0d1117", panel: "#131720", highlight: "#1e2530", line: "#252c38", fg: "#e9edf3", fg-body: "#b9c2cf", fg-subtle: "#98a3b3" }
+    { ground: "#101114", panel: "#08090b", highlight: "#1f2022", line: "#252c38", fg: "#e9edf3", fg-body: "#b9c2cf", fg-subtle: "#98a3b3" }
   tones-light: { crimson: "#b91c28", amber: "#855000", blue: "#0b5cc4", emerald: "#0d6b3a", violet: "#6438c4", slate: "#535e6e" }
   tones-dark: { crimson: "#ff7b75", amber: "#eaa94a", blue: "#6bb0ff", emerald: "#4ec583", violet: "#b99bff", slate: "#98a3b3" }
 typography:
@@ -46,7 +46,7 @@ Health is a tree, and it's the logo. `src/lib/tree.ts` grows it from the score a
 
 ## Colour means urgency
 
-Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
+Surfaces are plain neutrals: the page is the extreme (white, near-black), the list one step in from it. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
 
 | Tone    | Means                                                                            |
 | ------- | -------------------------------------------------------------------------------- |

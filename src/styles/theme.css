@@ -1,5 +1,5 @@
 /* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
-   Surfaces are neutral slate; a hue always means something (--tone, set by data-tone). */
+   Surfaces are plain neutrals; a hue always means something (--tone, set by data-tone). */
 
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
@@ -26,9 +26,9 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f7f9;
+  --bg: #f7f7f6;
   --bg-elevated: #ffffff;
-  --bg-highlight: #e9ecf1;
+  --bg-highlight: #e6e6e5;
   --line: #d8dde5;
   --line-strong: #a3adbb;
   /* Round what you type in: 3:1 against the panel it's on. */
@@ -50,9 +50,9 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d1117;
-  --bg-elevated: #131720;
-  --bg-highlight: #1e2530;
+  --bg: #101114;
+  --bg-elevated: #08090b;
+  --bg-highlight: #1f2022;
   --line: #252c38;
   --line-strong: #465163;
   --line-field: #646f80;
