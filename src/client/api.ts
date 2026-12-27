@@ -71,12 +71,17 @@ async function loadSnapshot<T extends Snapshot>(key: string, get: (query: { stor
   }
 }
 
-/** While GitHub is failing you see the last good inbox, so keep asking until there's a new one. */
+/**
+ * Whether to keep asking: you see an old snapshot while GitHub is failing, or nothing at all because
+ * its quota is spent. Until that resets the Hub answers without asking GitHub.
+ */
+const retrying = (result: Result<Snapshot> | undefined) => !!(result?.ok ? result.data.stale : result?.error.resetAt);
+
 export const useInbox = () =>
   useQuery({
     queryKey: ["inbox"],
     queryFn: () => loadSnapshot<Inbox>("inbox", async (query) => json(await api.inbox.$get({ query }))),
-    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 30_000 : false),
+    refetchInterval: (q) => (retrying(q.state.data) ? 30_000 : false),
   });
 
 /** Stars arrive live (a webhook invalidates this); follows have no webhook, so poll for them. */
@@ -88,7 +93,7 @@ export const useBranches = () =>
   useQuery({
     queryKey: ["branches"],
     queryFn: () => loadSnapshot<BranchReport>("branches", async (query) => json(await api.branches.$get({ query }))),
-    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 60_000 : false),
+    refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : false),
   });
 
 export const useRateLimits = () =>
