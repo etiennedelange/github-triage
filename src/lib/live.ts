@@ -2,10 +2,13 @@
 // browser store and the tests. The snapshot stays the source of truth: a patch only
 // applies if it's newer than the snapshot it would modify.
 
+import type { RepoOpen } from "./github/inbox";
 import type { InboxSection, Issue, PullRequest, SecurityAlert } from "./triage";
 
 export type ItemPatch = { at: number; item: PullRequest | Issue | null; sections: InboxSection[] };
 export type AlertPatch = { at: number; alert: SecurityAlert | null };
+
+export type BranchPatch = { at: number; branch: RepoOpen["branch"] };
 
 export type Overlaid<T> = {
   items: T[];
@@ -49,6 +52,29 @@ export function overlayItems<T extends PullRequest | Issue>(
   if (live.size || delta) items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return { items, delta, live };
 }
+
+/** Your repos, with how their default branches' checks stand now. */
+export function overlayRepos(
+  repos: RepoOpen[] | undefined,
+  patches: ReadonlyMap<string, BranchPatch>,
+  snapshotAt: number,
+): RepoOpen[] | undefined {
+  return repos?.map((r) => {
+    const p = patches.get(r.repo);
+    return p && p.at > snapshotAt ? { ...r, branch: p.branch } : r;
+  });
+}
+
+/** The alerts after these changes, in the order they came. `null`: that one is closed. */
+export function applyAlerts(alerts: SecurityAlert[], changes: AlertChange[]): SecurityAlert[] {
+  const byUrl = new Map(alerts.map((a) => [a.url, a]));
+  for (const { url, alert } of changes) {
+    if (alert) byUrl.set(url, alert);
+    else byUrl.delete(url);
+  }
+  return [...byUrl.values()];
+}
+export type AlertChange = { url: string; alert: SecurityAlert | null };
 
 export function overlayAlerts(
   server: SecurityAlert[],

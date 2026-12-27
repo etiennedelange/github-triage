@@ -36,22 +36,34 @@ export function useScoreLine(score: Score | undefined, now: number): Reading[] {
   useEffect(() => {
     if (fresh === undefined || !loaded) return;
     const next = JSON.parse(fresh) as Score;
-    if (last === next.value && posted) return;
+    if (last === next.value && settled !== undefined) {
+      settled = next.value;
+      return;
+    }
+    // This tab's own score didn't move, another tab recorded a different one. Answering that would have two
+    // tabs that count differently (one on an older build, say) overrule each other for ever.
+    if (settled === next.value) return;
     // Nothing moved, so there's nothing to wait out, and a change right after loading can already say why.
     const wait = last === next.value ? 0 : SETTLE_MS;
     const id = setTimeout(() => {
-      posted = true;
-      void recordScore(next).catch(() => {});
+      const before = settled;
+      settled = next.value;
+      void recordScore(next).catch(() => (settled = before));
     }, wait);
     return () => clearTimeout(id);
   }, [fresh, loaded, last]);
 
   if (!log) return score ? [{ at: now, value: score.value }] : [];
   // The number on screen ends the line, so the two never disagree while a change settles.
-  return score && last !== score.value ? [...log, { at: now, value: score.value }] : log;
+  return score && last !== score.value
+    ? [...log, { at: Math.max(now, (log.at(-1)?.at ?? 0) + 1), value: score.value, settling: true }]
+    : log;
 }
-/** The first goes out even if nothing moved: a log from before causes were kept needs something to compare with. */
-let posted = false;
+/**
+ * This tab's score as last recorded, by it or another tab. None yet: the first goes out even if nothing moved,
+ * as a log from before causes were kept needs something to compare with.
+ */
+let settled: number | undefined;
 
 /** How far the score moved since then, or since the first reading if that's later. */
 export function moveSince(line: Reading[], at: number): number {
@@ -103,8 +115,12 @@ export function Points({ value, className, name }: { value?: number; className?:
         "–"
       ) : (
         <>
-          <FxNumber value={whole} />
-          {value < 100 && <span className="text-[0.55em] font-medium tracking-normal text-muted-foreground tabular-nums">.{tenth}</span>}
+          <FxNumber value={whole} live />
+          {value < 100 && (
+            <span className="text-[0.55em] font-medium tracking-normal text-muted-foreground tabular-nums">
+              .<FxNumber value={tenth} live />
+            </span>
+          )}
         </>
       )}
     </span>

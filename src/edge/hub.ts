@@ -8,16 +8,17 @@ import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/git
 import { GitHubError, mapLimit, RateLimitError, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from "@/lib/github/branches";
-import { fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
+import { fetchDefaultBranches, fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
+import { applyAlerts, type AlertChange } from "@/lib/live";
 import { logScore, type Counts, type Reading, type Score, type ScoreLog } from "@/lib/score";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
 import type { MockWrite } from "@/mock/github";
 
 import { HUB_PREFIX, isMocked, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
-import { changesFor, subjectKey, type SubjectKey } from "./events";
+import { changesFor, subjectKey, type Change, type SubjectKey } from "./events";
 import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
 import { generateVapidKeys, sendPush, type PushMessage, type PushSubscriptionJSON, type VapidKeys } from "./push";
@@ -46,13 +47,19 @@ const DELIVERIES_KEPT = 200;
 const ACTIVITY_MAX_AGE_MS = 5 * 60_000;
 /** Push and PR-closed webhooks end it early; without webhooks (local mode) this is the lag. */
 const BRANCHES_MAX_AGE_MS = 15 * 60_000;
+/** While a tab is open the lists are reread this often, for what no webhook told us (and local mode has none). */
+const INBOX_REREAD_MS = 15 * 60_000;
 /** Until then only repos pushed to are reread. A branch going idle, or a PR closing without a webhook, shows no push. */
 const BRANCHES_READ_ALL_MS = 60 * 60_000;
 
 /** How often an active Claude run is checked on GitHub when its runs are read. */
 const CLAUDE_CHECK_MS = 20_000;
+/** How often one Claude hasn't finished is checked while a tab is open. */
+const CLAUDE_POLL_MS = 30_000;
 /** A security scan is redone once the last one is this old. */
 const SECURITY_SCAN_INTERVAL_MS = 15 * 60_000;
+/** The same while a tab stays open and webhooks bring new alerts: only for a delivery that got lost. */
+const SECURITY_RESCAN_MS = 60 * 60_000;
 /** Repo/scanner calls done per alarm tick: bounded well under any Workers subrequest cap. */
 const SECURITY_SCAN_CHUNK = 15;
 const SECURITY_SCAN_TICK_MS = 2_000;
@@ -63,6 +70,9 @@ type PushSubs = Record<string, { sub: PushSubscriptionJSON; subject: string; at:
 /** Changes made to the fake GitHub; `since` is when the first was made. */
 type MockLog = { since: number; writes: MockWrite[] };
 const MOCK_RESET_MS = 3_600_000;
+
+/** Changes after which the stored inbox is out of date. */
+const DATES_INBOX = new Set<Change["kind"]>(["subject", "repo-prs", "repo-checks", "default-branch", "repos", "resync"]);
 
 type ReadOptions = { force?: boolean; stored?: boolean };
 
@@ -79,8 +89,14 @@ type SecurityJob = {
 /** What a per-login Hub takes over from the legacy Hub: tokens and history. Caches refill. */
 const LEGACY_KEPT = ["tokens", "localLogin", "starLog", "followers", "watchers", "claudeRuns", "securityReport"];
 
-/** Queue keys: a subject ("o/r#12"), or every open PR in a repo ("prs:o/r", rechecked once as "prs2:o/r"), or the stale branches. */
-type QueueKey = SubjectKey | `prs:${string}` | `prs2:${string}` | "branches";
+/** What the tabs hold a copy of: reread here once, then they're told to fetch it from here. */
+type Reread = "inbox" | "activity" | "branches";
+/** When the tabs last heard of a reread; from when the first one connected. */
+type Told = Partial<Record<Reread, number>>;
+/** Queue keys: a subject ("o/r#12"), every open PR in a repo ("prs:o/r", rechecked once as "prs2:o/r"), its default branch ("main:o/r"). */
+type ItemKey = SubjectKey | `prs:${string}` | `prs2:${string}` | `main:${string}`;
+type QueueKey = ItemKey | Reread | "claude";
+const isItemKey = (k: QueueKey): k is ItemKey => k.includes("/");
 
 type Distribute<T> = T extends unknown ? Omit<T, "seq"> : never;
 type Outgoing = Distribute<ServerMessage>;
@@ -181,7 +197,7 @@ export class Hub extends DurableObject<EdgeEnv> {
     // A tab that connects later compares this with what it shows.
     await this.ctx.storage.put("lastEventAt", at);
     // Marks the stored inbox out of date (isFresh). It's kept, for when GitHub can't answer.
-    if (changes.some((c) => ["subject", "repo-prs", "resync"].includes(c.kind))) await this.ctx.storage.put("inboxChangedAt", at);
+    if (changes.some((c) => DATES_INBOX.has(c.kind))) await this.ctx.storage.put("inboxChangedAt", at);
     if (changes.some((c) => c.kind === "resync")) {
       // Other repos may be visible now, so what's stored about them all is out of date too.
       await this.ctx.storage.delete("activity");
@@ -212,22 +228,33 @@ export class Hub extends DurableObject<EdgeEnv> {
     // Before the no-tab return: the stored scan must forget the repo even with nobody watching.
     const goneRepos = changes.flatMap((c) => (c.kind === "repo-gone" ? [c.repo] : []));
     const goneAlerts = goneRepos.length ? await this.forgetRepos(goneRepos) : [];
+    // Kept with nobody watching too: the next tab reads the stored scan, not this event.
+    const alertChanges = changes.flatMap((c): AlertChange[] =>
+      c.kind === "alert" ? [{ url: c.alert.url, alert: c.alert }] : c.kind === "alert-gone" ? [{ url: c.url, alert: null }] : [],
+    );
+    if (alertChanges.length) await this.keepAlerts(alertChanges);
     // Nobody watching: a tab that opens later sees lastEventAt and resyncs once.
     if (!this.ctx.getWebSockets().length) return;
 
     for (const url of goneAlerts) this.broadcast({ type: "alert-gone", at, url });
-    if (activity) this.broadcast({ type: "activity", at });
     if (claude) this.broadcast({ type: "claude", at });
     const keys: QueueKey[] = [];
     for (const c of changes) {
       if (c.kind === "subject") keys.push(c.key);
       else if (c.kind === "repo-prs") keys.push(`prs:${c.repo}`);
+      else if (c.kind === "repo-checks") keys.push(`prs2:${c.repo}`);
+      else if (c.kind === "default-branch") keys.push(`main:${c.repo}`);
+      else if (c.kind === "repos") keys.push("inbox");
+      else if (c.kind === "star") keys.push("activity");
       else if (c.kind === "alert") this.broadcast({ type: "alert", at, alert: c.alert });
       else if (c.kind === "alert-gone") this.broadcast({ type: "alert-gone", at, url: c.url });
       else if (c.kind === "resync") this.broadcast({ type: "resync", build: __BUILD_ID__ });
       else if (c.kind === "alert-refetch") {
         const alert = await this.withAuth((auth) => fetchAlert(auth, c.repo, c.source, c.number)).catch(() => undefined);
-        if (alert) this.broadcast({ type: "alert", at, alert });
+        if (alert) {
+          await this.keepAlerts([{ url: alert.url, alert }]);
+          this.broadcast({ type: "alert", at, alert });
+        }
       }
     }
     if (keys.length) await this.enqueue(keys, DEBOUNCE_MS);
@@ -309,6 +336,7 @@ export class Hub extends DurableObject<EdgeEnv> {
     return asResult(async () => {
       const cached = await this.ctx.storage.get<Activity>("activity");
       if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < ACTIVITY_MAX_AGE_MS) return cached;
+      const before = cached?.events;
       const fetchedAt = new Date().toISOString();
       const snap = await this.withAuth(fetchSnapshot);
       // A refused or cut-short list reads as "nobody": keep what we'd seen, or all would come back as new.
@@ -330,6 +358,8 @@ export class Hub extends DurableObject<EdgeEnv> {
           : { seen: diffSeen(prevWatchers?.seen, snap.watchers.map(watcherKey), fetchedAt) };
       const activity = toActivity(snap, { followers: followers.seen, watchers: watchers.seen }, await this.starLog(), fetchedAt);
       await this.ctx.storage.put({ followers, watchers, activity });
+      // Whoever's asking, the other tabs are told what it found.
+      if (JSON.stringify(activity.events) !== JSON.stringify(before)) this.broadcast({ type: "activity", at: Date.now() });
       return activity;
     });
   }
@@ -375,6 +405,8 @@ export class Hub extends DurableObject<EdgeEnv> {
       const log = await this.scores();
       const next = logScore(log, score, Date.now());
       if (next !== log) await this.ctx.storage.put({ scores: next.readings, "scores:counts": next.counts });
+      const reading = next.readings.at(-1);
+      if (reading && next.readings !== log.readings) this.broadcast({ type: "score", at: reading.at, reading });
       return next.readings;
     });
   }
@@ -426,11 +458,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       }
       if (action.type === "dismiss-alert") {
         const alertGone = action.url;
-        const report = await this.ctx.storage.get<SecurityReport>("securityReport");
-        if (report) {
-          const alerts = report.alerts.filter((a) => a.url !== alertGone);
-          await this.ctx.storage.put("securityReport", { ...report, alerts } satisfies SecurityReport);
-        }
+        await this.keepAlerts([{ url: alertGone, alert: null }]);
         this.broadcast({ type: "alert-gone", at, url: alertGone });
         return { at, alertGone };
       }
@@ -476,9 +504,10 @@ export class Hub extends DurableObject<EdgeEnv> {
         const key = claudeKey(run.repo, run.number);
         if (runs[key]) runs = { ...runs, [key]: { ...runs[key], checkedAt: at } };
       }
-      runs = found.flat().reduce((acc, sig) => advanceRun(acc, sig, at), runs);
-      await this.ctx.storage.put("claudeRuns", runs);
-      return pruneRuns(runs, now);
+      const advanced = found.flat().reduce((acc, sig) => advanceRun(acc, sig, at), runs);
+      await this.ctx.storage.put("claudeRuns", advanced);
+      if (advanced !== runs) this.broadcast({ type: "claude", at: now });
+      return pruneRuns(advanced, now);
     });
   }
 
@@ -497,6 +526,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       const runs = pruneRuns((await this.ctx.storage.get<ClaudeRuns>("claudeRuns")) ?? {});
       await this.ctx.storage.put("claudeRuns", { ...runs, [claudeKey(repo, number)]: run });
       this.broadcast({ type: "claude", at: Date.now() });
+      await this.enqueue(["claude"], CLAUDE_POLL_MS);
       return run;
     });
   }
@@ -618,6 +648,18 @@ export class Hub extends DurableObject<EdgeEnv> {
     });
   }
 
+  /** Keeps the stored scan true between scans. One under way may have read that repo already, so it gets them at the end. */
+  private async keepAlerts(changes: AlertChange[]): Promise<void> {
+    const report = await this.ctx.storage.get<SecurityReport>("securityReport");
+    if (report) {
+      const alerts = applyAlerts(report.alerts, changes);
+      await this.ctx.storage.put("securityReport", { ...report, alerts, changedAt: new Date().toISOString() } satisfies SecurityReport);
+    }
+    if (!(await this.ctx.storage.get<SecurityJob>("securityJob"))) return;
+    const during = (await this.ctx.storage.get<AlertChange[]>("alertsDuringScan")) ?? [];
+    await this.ctx.storage.put("alertsDuringScan", [...during, ...changes]);
+  }
+
   private async startSecurityScan(): Promise<void> {
     const max = Number(this.env.TRIAGE_MAX_REPOS) || 50;
     const owners = [await this.viewerLogin(), ...splitList(this.env.TRIAGE_OWNERS)];
@@ -633,6 +675,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       repoScanners: {},
       truncated: [],
     };
+    await this.ctx.storage.delete("alertsDuringScan");
     await this.ctx.storage.put("securityJob", job);
     await this.schedule();
   }
@@ -659,13 +702,14 @@ export class Hub extends DurableObject<EdgeEnv> {
       return;
     }
     const report: SecurityReport = {
-      alerts: job.alerts,
+      alerts: applyAlerts(job.alerts, (await this.ctx.storage.get<AlertChange[]>("alertsDuringScan")) ?? []),
       repos: job.repos.map((repo) => ({ repo, scanners: job.repoScanners[repo] })),
       truncated: job.truncated,
       scannedAt: new Date().toISOString(),
     };
     await this.ctx.storage.put("securityReport", report);
-    await this.ctx.storage.delete("securityJob");
+    await this.ctx.storage.delete(["securityJob", "alertsDuringScan"]);
+    this.broadcast({ type: "security", at: Date.now() });
   }
 
   /** Drop repos from the stored scan and any scan in progress; returns the removed alerts' URLs. */
@@ -678,6 +722,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       removed.push(...report.alerts.filter((a) => !keep(a.repo)).map((a) => a.url));
       await this.ctx.storage.put("securityReport", {
         ...report,
+        changedAt: new Date().toISOString(),
         alerts: report.alerts.filter((a) => keep(a.repo)),
         repos: report.repos.filter((r) => keep(r.repo)),
         truncated: report.truncated.filter((t) => keep(t.split(" ")[0])),
@@ -708,9 +753,15 @@ export class Hub extends DurableObject<EdgeEnv> {
 
     // First watcher: start the catch-up poll from now.
     if (!(await this.ctx.storage.get<number>("nextPollAt"))) {
-      await this.ctx.storage.put({ nextPollAt: Date.now() + POLL_MS, pollSince: Date.now() - POLL_OVERLAP_MS });
+      const now = Date.now();
+      await this.ctx.storage.put({
+        nextPollAt: now + POLL_MS,
+        pollSince: now - POLL_OVERLAP_MS,
+        told: { inbox: now, branches: now } satisfies Told,
+      });
       await this.schedule();
     }
+    if (hasUnfinished(await this.ctx.storage.get<ClaudeRuns>("claudeRuns"))) await this.enqueue(["claude"], CLAUDE_POLL_MS);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -755,21 +806,24 @@ export class Hub extends DurableObject<EdgeEnv> {
 
     const watching = this.ctx.getWebSockets().length > 0;
     if (!watching) {
-      await this.ctx.storage.delete(["nextPollAt", "pollSince"]);
+      await this.ctx.storage.delete(["nextPollAt", "pollSince", "told"]);
     } else {
-      try {
-        const items = due.filter((k) => k !== "branches");
-        if (items.length) await this.flush(items);
-        if (((await this.ctx.storage.get<number>("nextPollAt")) ?? Infinity) <= now) await this.poll(now);
-      } catch (err) {
-        // Token gone or GitHub down: the tab falls back to its snapshot; a later event retries.
-        console.error("hub: flush/poll failed", err);
+      // Token gone or GitHub down: the tabs keep what they have, and a later event or tick retries.
+      const attempt = (what: string, work: () => Promise<void>) => work().catch((err) => console.error(`hub: ${what} failed`, err));
+      const items = due.filter(isItemKey);
+      if (items.length) await attempt("flush", () => this.flush(items));
+      const rereads = new Set(due.filter((k): k is Reread => k === "inbox" || k === "activity" || k === "branches"));
+      let claude = due.includes("claude");
+      if (((await this.ctx.storage.get<number>("nextPollAt")) ?? Infinity) <= now) {
+        await this.ctx.storage.put("nextPollAt", now + POLL_MS);
+        await attempt("status", () => this.sendStatus());
+        await attempt("poll", () => this.poll(now));
+        for (const key of await this.outOfDate(now)) rereads.add(key);
+        claude = true;
+        await attempt("security", () => this.rescan(now));
       }
-      // A failure is logged there, and marks what the tabs then get as stale.
-      if (due.includes("branches")) {
-        await this.getBranches();
-        this.broadcast({ type: "branches", at: Date.now() });
-      }
+      for (const key of rereads) await attempt(key, () => this.reread(key));
+      if (claude) await attempt("claude", () => this.checkClaude());
     }
 
     const job = await this.ctx.storage.get<SecurityJob>("securityJob");
@@ -785,8 +839,54 @@ export class Hub extends DurableObject<EdgeEnv> {
     await this.schedule();
   }
 
-  private async flush(keys: Exclude<QueueKey, "branches">[]): Promise<void> {
-    const subjects = keys.filter((k): k is SubjectKey => !k.startsWith("prs"));
+  /** Tabs get the build and the request budgets from here, so none of them has to ask on its own. */
+  private async sendStatus(): Promise<void> {
+    const limits = await this.getRateLimits();
+    this.send({ type: "status", seq: this.seq, at: Date.now(), build: __BUILD_ID__, limits: limits.ok ? limits.data : undefined });
+  }
+
+  /** What an open tab would otherwise show for too long: nothing announces a follow, a lost delivery, or anything in local mode. */
+  private async outOfDate(now: number): Promise<Reread[]> {
+    const activity = await this.ctx.storage.get<Activity>("activity");
+    // By when the tabs were last told, not by the stored copy's age: another tab's load renews that without telling them.
+    const told = (await this.ctx.storage.get<Told>("told")) ?? {};
+    return [
+      ...(now - (told.inbox ?? 0) >= INBOX_REREAD_MS ? (["inbox"] as const) : []),
+      // Missing: a star came in and reading it back failed.
+      ...(!activity || now - Date.parse(activity.fetchedAt) >= ACTIVITY_MAX_AGE_MS ? (["activity"] as const) : []),
+      ...(now - (told.branches ?? 0) >= BRANCHES_MAX_AGE_MS ? (["branches"] as const) : []),
+    ];
+  }
+
+  /** Reread here first, then the tabs are told: each tab asking GitHub itself spent the hourly budget. */
+  private async reread(key: Reread): Promise<void> {
+    // Tells them itself, if there's anything new.
+    if (key === "activity") return void (await this.getActivity());
+    const result = key === "inbox" ? await this.getInbox() : await this.getBranches();
+    // Failed: a tab asking would only make GitHub fail again. For branches the old list was marked out of date, so it says so.
+    if (key === "inbox" && (!result.ok || result.data.stale)) return;
+    this.broadcast({ type: key, at: Date.now() });
+    const told = (await this.ctx.storage.get<Told>("told")) ?? {};
+    await this.ctx.storage.put("told", { ...told, [key]: Date.now() } satisfies Told);
+  }
+
+  /** Runs move on GitHub without a webhook in local mode, or when a delivery is missed. */
+  private async checkClaude(): Promise<void> {
+    if (!(await this.ctx.storage.get("claudeRuns"))) return;
+    const after = await this.getClaudeRuns();
+    if (!after.ok) return;
+    if (hasUnfinished(after.data)) await this.enqueue(["claude"], CLAUDE_POLL_MS);
+  }
+
+  private async rescan(now: number): Promise<void> {
+    const report = await this.ctx.storage.get<SecurityReport>("securityReport");
+    if (!report || (await this.ctx.storage.get<SecurityJob>("securityJob"))) return;
+    const every = this.localMode ? SECURITY_SCAN_INTERVAL_MS : SECURITY_RESCAN_MS;
+    if (now - Date.parse(report.scannedAt) >= every) await this.startSecurityScan();
+  }
+
+  private async flush(keys: ItemKey[]): Promise<void> {
+    const subjects = keys.filter((k): k is SubjectKey => k.includes("#"));
     const ctx = await this.sectionContext();
     const at = Date.now();
 
@@ -798,18 +898,25 @@ export class Hub extends DurableObject<EdgeEnv> {
       }
     }
 
-    for (const k of keys.filter((k) => k.startsWith("prs"))) {
+    for (const k of keys.filter((k) => /^prs2?:/.test(k))) {
       const [kind, repo] = k.split(/:(.*)/) as [string, string];
       const prs = await this.withAuth((auth) => fetchOpenPrs(auth, repo));
       // Only PRs you'd see anyway; a push doesn't move others into your inbox.
       for (const pr of prs) if (sectionsFor(pr, ctx).length) this.sendItem(pr, ctx, at);
       if (kind === "prs") await this.enqueue([`prs2:${repo}`], MERGEABLE_RECHECK_MS);
     }
+
+    // The recheck after a push counts too: that's when its checks have started.
+    const owners = new Set(ctx.owners.map((o) => o.toLowerCase()));
+    const repos = [...new Set(keys.filter((k) => /^(main|prs2):/.test(k)).map((k) => k.slice(k.indexOf(":") + 1)))];
+    const yours = repos.filter((repo) => owners.has(repo.split("/")[0].toLowerCase()));
+    if (!yours.length) return;
+    const branches = await this.withAuth((auth) => fetchDefaultBranches(auth, yours));
+    for (const [repo, branch] of branches) this.broadcast({ type: "default-branch", at, repo, branch });
   }
 
   private async poll(now: number): Promise<void> {
     const since = (await this.ctx.storage.get<number>("pollSince")) ?? now - POLL_OVERLAP_MS;
-    await this.ctx.storage.put("nextPollAt", now + POLL_MS);
     const iso = new Date(since).toISOString().replace(/\.\d{3}Z$/, "Z");
     const [items, ctx] = await Promise.all([this.withAuth((auth) => fetchRecentlyUpdated(auth, iso)), this.sectionContext()]);
     // Only once it worked: after an hour without quota, the next poll looks back over all of it.
@@ -822,13 +929,16 @@ export class Hub extends DurableObject<EdgeEnv> {
   }
 
   private broadcast(msg: Outgoing): void {
-    const sockets = this.ctx.getWebSockets();
-    if (!sockets.length) return;
+    if (!this.ctx.getWebSockets().length) return;
     // Storage writes are ordered and cached in memory, so no await is needed here.
     const seq = ++this.seq;
     void this.ctx.storage.put("seq", seq);
-    const data = JSON.stringify({ ...msg, seq });
-    for (const ws of sockets) {
+    this.send({ ...msg, seq });
+  }
+
+  private send(msg: ServerMessage): void {
+    const data = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(data);
       } catch {
@@ -923,6 +1033,9 @@ export class Hub extends DurableObject<EdgeEnv> {
     return { viewer, owners: [viewer, ...splitList(this.env.TRIAGE_OWNERS)], teams: teams.list };
   }
 }
+
+/** Whether Claude still has to answer or finish one of these. */
+const hasUnfinished = (runs: ClaudeRuns = {}) => Object.values(runs).some((r) => isActiveRun(r) && r.state !== "branch");
 
 function safeJson(s: string): unknown {
   try {

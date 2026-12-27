@@ -14,6 +14,12 @@ export type Change =
   | { kind: "subject"; key: SubjectKey }
   /** The default branch moved: every open PR's mergeability may have changed. */
   | { kind: "repo-prs"; repo: string }
+  /** Checks finished on the default branch, or it moved. */
+  | { kind: "default-branch"; repo: string }
+  /** Checks finished on a PR GitHub doesn't name, such as one from a fork. */
+  | { kind: "repo-checks"; repo: string }
+  /** A repo came, went or was renamed: the lists and your repos may have changed. */
+  | { kind: "repos" }
   | { kind: "alert"; alert: SecurityAlert }
   | { kind: "alert-gone"; url: string }
   /** The payload's alert didn't match our schema: fetch that one alert over REST instead. */
@@ -40,7 +46,11 @@ const payload = z.looseObject({
     .looseObject({ number: z.number(), html_url: z.string().optional(), head: z.looseObject({ ref: z.string() }).optional() })
     .optional(),
   issue: z.looseObject({ number: z.number() }).optional(),
-  check_suite: z.looseObject({ pull_requests: z.array(z.looseObject({ number: z.number() })) }).optional(),
+  check_suite: z
+    .looseObject({ head_branch: z.string().nullish(), pull_requests: z.array(z.looseObject({ number: z.number() })) })
+    .optional(),
+  state: z.string().optional(),
+  branches: z.array(z.looseObject({ name: z.string() })).optional(),
   alert: z.looseObject({ number: z.number(), html_url: z.string() }).optional(),
   repositories_removed: z.array(z.looseObject({ full_name: z.string() })).optional(),
   sender: z.looseObject({ login: z.string(), avatar_url: z.string(), html_url: z.string() }).optional(),
@@ -99,14 +109,31 @@ export function changesFor(event: string, raw: unknown): Change[] {
       return out;
     }
 
-    // Only same-repo PRs are listed here; fork PRs pick up their checks on the next resync.
-    case "check_suite":
+    case "check_suite": {
       if (p.action !== "completed" || !repo || !p.check_suite) return [];
-      return p.check_suite.pull_requests.map((pr) => ({ kind: "subject", key: subjectKey(repo, pr.number) }) as const);
+      const { head_branch: branch, pull_requests: prs } = p.check_suite;
+      const out: Change[] = prs.map((pr) => ({ kind: "subject", key: subjectKey(repo, pr.number) }));
+      if (branch && branch === p.repository?.default_branch) out.push({ kind: "default-branch", repo });
+      // GitHub names neither the branch nor the PR when the push was to a fork.
+      else if (!branch && !prs.length) out.push({ kind: "repo-checks", repo });
+      return out;
+    }
+
+    // Needs the App subscribed to Status events: the older API that some CI services still use.
+    case "status": {
+      if (!repo || p.state === "pending") return [];
+      const onDefault = p.branches?.some((b) => b.name === p.repository?.default_branch);
+      return [{ kind: onDefault ? "default-branch" : "repo-checks", repo }];
+    }
 
     case "push": {
       if (!repo) return [];
-      if (p.repository?.default_branch && p.ref === `refs/heads/${p.repository.default_branch}`) return [{ kind: "repo-prs", repo }];
+      if (p.repository?.default_branch && p.ref === `refs/heads/${p.repository.default_branch}`) {
+        return [
+          { kind: "repo-prs", repo },
+          { kind: "default-branch", repo },
+        ];
+      }
       const branch = p.ref?.replace(/^refs\/heads\//, "") ?? "";
       const issue = !p.deleted && claudeBranchIssue(branch);
       const out: Change[] = [{ kind: "branches", repo }];
@@ -116,7 +143,8 @@ export function changesFor(event: string, raw: unknown): Change[] {
 
     // Needs the App subscribed to Repository events. Scans skip archived repos too.
     case "repository":
-      return repo && ["deleted", "archived"].includes(p.action ?? "") ? [{ kind: "repo-gone", repo }] : [];
+      if (repo && ["deleted", "archived"].includes(p.action ?? "")) return [{ kind: "repo-gone", repo }, { kind: "repos" }];
+      return ["created", "unarchived", "renamed", "transferred"].includes(p.action ?? "") ? [{ kind: "repos" }] : [];
 
     // Needs the App subscribed to Star events. Follows have no webhook; they're polled.
     case "star": {

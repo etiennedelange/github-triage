@@ -26,7 +26,16 @@ export function Health({ line, gains, partial, now }: { line: Reading[]; gains?:
   const { start } = windowOf(line, now);
   const moves = changes(line).filter((c) => c.at > start);
   const [picked, setPicked] = useState<number>();
+  const value = line.at(-1)?.value;
+  // It moved while you were looking at an earlier change: back to now, so you see it happen.
+  const [latest, setLatest] = useState(value);
+  if (latest !== value) {
+    setLatest(value);
+    setPicked(undefined);
+  }
   const current = moves.find((c) => c.at === picked) ?? moves[0];
+  const [openedAt] = useState(() => Date.now());
+  const isNew = (c: Change) => !c.settling && c.at > openedAt;
   const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,14 +55,15 @@ export function Health({ line, gains, partial, now }: { line: Reading[]; gains?:
     <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9 @6xl:px-10">
       <div ref={top}>
         <Headline line={line} moves={moves} now={now} />
-        <Chart line={line} moves={moves} current={current} onPick={setPicked} now={now} />
+        <Chart line={line} moves={moves} current={current} onPick={setPicked} now={now} isNew={isNew} />
       </div>
       <div className="mt-8 grid gap-x-12 gap-y-9 border-t pt-6 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <Moves moves={moves} current={current} onPick={setPicked} />
+        <Moves moves={moves} current={current} onPick={setPicked} isNew={isNew} />
         <Gains gains={gains} />
       </div>
       <p className="mt-9 text-xs text-muted-foreground">
-        Out of 100, over everything you triage. Snoozing doesn't change it. Changes are recorded while GitHub Triage is open.
+        Out of 100, over everything you triage except unassigned issues. Snoozing doesn't change it. Changes are recorded while GitHub
+        Triage is open.
         {partial && " Some alert scanners aren't readable, so their alerts aren't counted."}
       </p>
     </div>
@@ -103,12 +113,14 @@ function Chart({
   current,
   onPick,
   now,
+  isNew,
 }: {
   line: Reading[];
   moves: Change[];
   current?: Change;
-  onPick: (at: number) => void;
+  onPick: (at?: number) => void;
   now: number;
+  isNew: (c: Change) => boolean;
 }) {
   const { start, shown, x } = windowOf(line, now);
   const value = line.at(-1)?.value;
@@ -133,7 +145,7 @@ function Chart({
   return (
     <div className="mt-5 flex flex-col gap-4 @3xl:flex-row @3xl:gap-5">
       <figure className="mx-auto w-full max-w-72 shrink-0 @3xl:w-60 @5xl:w-76 @5xl:max-w-none">
-        <HealthTree value={(current ?? { value }).value} className="w-full" />
+        <HealthTree value={current && current !== moves[0] ? current.value : value} className="w-full" />
         <figcaption className="mt-1 text-center text-xs text-muted-foreground">
           {current && current !== moves[0] ? `${when(current.at)}: ${current.value}, ${rating(current.value).word.toLowerCase()}` : "Now"}
         </figcaption>
@@ -145,6 +157,7 @@ function Chart({
           className="relative ml-8 h-44 @3xl:h-64"
           onPointerMove={point}
           onPointerDown={point}
+          onPointerLeave={(e) => e.pointerType === "mouse" && onPick()}
         >
           {ticks.map((t) => (
             <span key={t} className="absolute inset-x-0 border-t" style={{ top: `${y(t)}%` }}>
@@ -166,7 +179,7 @@ function Chart({
                 <path
                   key={c.at}
                   d={`M${x(c.at)} ${y(c.from)}V${y(c.value)}`}
-                  className={c.by > 0 ? "stroke-emerald" : "stroke-crimson"}
+                  className={cn(c.by > 0 ? "stroke-emerald" : "stroke-crimson", isNew(c) && "step-in")}
                   strokeWidth={c === current ? 6 : 2.5}
                   strokeLinecap="square"
                   vectorEffect="non-scaling-stroke"
@@ -200,7 +213,17 @@ function Chart({
   );
 }
 
-function Moves({ moves, current, onPick }: { moves: Change[]; current?: Change; onPick: (at: number) => void }) {
+function Moves({
+  moves,
+  current,
+  onPick,
+  isNew,
+}: {
+  moves: Change[];
+  current?: Change;
+  onPick: (at?: number) => void;
+  isNew: (c: Change) => boolean;
+}) {
   const [all, setAll] = useState(false);
   // What you point at in the chart is always listed.
   const shown = all ? moves : moves.filter((c, i) => i < CHANGES_SHOWN || c === current);
@@ -210,9 +233,9 @@ function Moves({ moves, current, onPick }: { moves: Change[]; current?: Change; 
         What moved it
       </h2>
       {moves.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet. Each change shows here with its cause.</p>}
-      <ul>
+      <ul onPointerLeave={(e) => e.pointerType === "mouse" && onPick()}>
         {shown.map((c) => (
-          <li key={c.at} className="border-t">
+          <li key={c.settling ? "settling" : c.at} data-live={isNew(c) || undefined} className="border-t">
             <button
               type="button"
               aria-pressed={c === current}

@@ -2,6 +2,8 @@
 
 import { z } from "zod";
 
+import type { RateLimits, RepoOpen } from "@/lib/github/inbox";
+import type { Reading } from "@/lib/score";
 import type { InboxSection, Issue, PullRequest, SecurityAlert } from "@/lib/triage";
 
 /** Server → browser. `seq` increases by one per broadcast; a gap means a message was missed. */
@@ -20,7 +22,17 @@ export type ServerMessage =
   /** A branch or a PR's state changed: refetch the stale branches. */
   | { type: "branches"; seq: number; at: number }
   /** A "Fix with Claude" run changed: refetch the runs. */
-  | { type: "claude"; seq: number; at: number };
+  | { type: "claude"; seq: number; at: number }
+  /** The Hub reread the lists: refetch them from it. */
+  | { type: "inbox"; seq: number; at: number }
+  /** A security scan finished: refetch the alerts. */
+  | { type: "security"; seq: number; at: number }
+  /** How a default branch's checks stand now. */
+  | { type: "default-branch"; seq: number; at: number; repo: string; branch: RepoOpen["branch"] }
+  /** The overall score moved, as recorded by one of the tabs. */
+  | { type: "score"; seq: number; at: number; reading: Reading }
+  /** Every couple of minutes. Not a change, so `seq` is the last one's: higher than yours means you missed one. */
+  | { type: "status"; seq: number; at: number; build: string; limits?: RateLimits };
 
 /** Browser → server, sent on every (re)connect with the snapshot the page was rendered from. */
 export const clientHello = z.object({ type: z.literal("hello"), fetchedAt: z.string() });
@@ -28,6 +40,21 @@ export type ClientHello = z.infer<typeof clientHello>;
 
 // Minimal envelope check on the browser side; the Hub is trusted for the payload itself.
 export const serverEnvelope = z.looseObject({
-  type: z.enum(["welcome", "resync", "item", "gone", "alert", "alert-gone", "activity", "branches", "claude"]),
+  type: z.enum([
+    "welcome",
+    "resync",
+    "item",
+    "gone",
+    "alert",
+    "alert-gone",
+    "activity",
+    "branches",
+    "claude",
+    "inbox",
+    "security",
+    "default-branch",
+    "score",
+    "status",
+  ]),
   seq: z.number(),
 });

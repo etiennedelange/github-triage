@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isNewerBuild, overlayAlerts, overlayItems, type AlertPatch, type ItemPatch } from "./live";
+import { applyAlerts, isNewerBuild, overlayAlerts, overlayItems, overlayRepos, type AlertPatch, type ItemPatch } from "./live";
 import type { PullRequest, SecurityAlert } from "./triage";
 
 const pr = (n: number, updatedAt: string, title = "t") =>
@@ -52,6 +52,29 @@ describe("overlayAlerts", () => {
     expect(out.items.map((a) => a.url)).toEqual(["c", "b"]);
     expect(out.delta).toBe(0);
     expect([...out.live.keys()]).toEqual(["b"]);
+  });
+});
+
+describe("default branches and stored alerts", () => {
+  it("shows how a default branch's checks stand now, unless the lists were read later", () => {
+    const repos = [{ repo: "o/r", branch: { name: "main", checks: "failing" as const }, unlisted: { prs: 0, issues: 0 } }];
+    const patch = new Map([["o/r", { at: 10, branch: { name: "main", checks: "passing" as const } }]]);
+    expect(overlayRepos(repos, patch, 5)?.[0].branch?.checks).toBe("passing");
+    expect(overlayRepos(repos, patch, 15)?.[0].branch?.checks).toBe("failing");
+  });
+
+  it("applies alerts that came or went during a scan, the latest word winning", () => {
+    const [a, b] = ["a", "b"].map((url) => ({ url }) as SecurityAlert);
+    expect(
+      applyAlerts(
+        [a],
+        [
+          { url: "a", alert: null },
+          { url: "b", alert: b },
+          { url: "b", alert: b },
+        ],
+      ),
+    ).toEqual([b]);
   });
 });
 

@@ -1,17 +1,19 @@
 import { CircleArrowUp } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { catchUp, queryClient, useDeployedBuild, useInbox } from "@/client/api";
+import { addReading, catchUp, queryClient, useDeployedBuild, useInbox } from "@/client/api";
+import { connected } from "@/client/connection";
 import { Button } from "@/components/ui/button";
 import { serverEnvelope, type ServerMessage } from "@/edge/protocol";
 import type { ActionEffect } from "@/lib/actions";
-import { isNewerBuild, type AlertPatch, type ItemPatch } from "@/lib/live";
+import { isNewerBuild, type AlertPatch, type BranchPatch, type ItemPatch } from "@/lib/live";
 import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
 /*
  * Live updates from the Hub Durable Object over /api/live. One socket per tab, held in
- * this module so every panel reads the same patches. Patches are keyed by URL and only
+ * this module so every panel reads the same patches, and nothing else polls while it's up
+ * (see `connected`). Patches are keyed by URL and only
  * overlay the fetched snapshot; when anything might have been missed (a gap in `seq`, or
  * events while no tab was open), the tab resyncs by running Refresh once.
  */
@@ -21,6 +23,8 @@ type State = {
   status: Status;
   items: ReadonlyMap<string, ItemPatch>;
   alerts: ReadonlyMap<string, AlertPatch>;
+  /** How default branches' checks stand, by repo. */
+  branches: ReadonlyMap<string, BranchPatch>;
   /** URLs that changed while the tab was hidden: counted in the tab title until you come back. */
   unseen: ReadonlySet<string>;
   /** When you came back to each of those, so its row replays the live glow where you can see it. */
@@ -35,7 +39,14 @@ type State = {
   announcement?: string;
 };
 
-const OFF: State = { status: "off", items: new Map(), alerts: new Map(), unseen: new Set(), returned: new Map() };
+const OFF: State = {
+  status: "off",
+  items: new Map(),
+  alerts: new Map(),
+  branches: new Map(),
+  unseen: new Set(),
+  returned: new Map(),
+};
 let state: State = OFF;
 const listeners = new Set<() => void>();
 
@@ -43,6 +54,7 @@ function update(fn: (s: State) => State) {
   const before = state.unseen.size;
   state = fn(state);
   if (state.unseen.size !== before) showUnseenInTitle(state.unseen.size);
+  if (connected.get() !== (state.status === "live")) connected.set(state.status === "live");
   listeners.forEach((l) => l());
 }
 
@@ -132,14 +144,36 @@ function connect() {
   };
 }
 
+/** Refetch from the Hub, which has it already: what changed is too much, or too rare, to send. */
+const REFETCH: Partial<Record<ServerMessage["type"], string>> = {
+  activity: "activity",
+  branches: "branches",
+  claude: "claude",
+  inbox: "inbox",
+  security: "security",
+};
+
+/** What the inspector shows of an item isn't in the push. Changed or not, the open one is asked for once. */
+function refreshDetail(url: string) {
+  // After the render, which may already be asking for the changed item under its new key.
+  setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["detail", url] }, { cancelRefetch: false }));
+}
+
 function receive(msg: ServerMessage) {
-  if (msg.type === "welcome" || msg.type === "resync") {
+  if (msg.type === "welcome" || msg.type === "resync" || msg.type === "status") {
+    // Something was sent while this tab was away, or never got here.
+    const missed = lastSeq > 0 && msg.seq !== lastSeq;
     lastSeq = msg.seq;
-    backoff = 1_000;
     // A Hub from before build IDs sends none: nothing to compare against.
     const outdated = msg.build !== undefined && isNewerBuild(msg.build, __BUILD_ID__);
-    update((s) => ({ ...s, status: "live", downSince: undefined, outdated: s.outdated || outdated }));
-    if (msg.type === "resync") resync();
+    if (msg.type === "status") {
+      if (msg.limits) queryClient.setQueryData(["rate-limits"], { ok: true, data: msg.limits });
+      if (outdated) update((s) => ({ ...s, outdated }));
+    } else {
+      backoff = 1_000;
+      update((s) => ({ ...s, status: "live", downSince: undefined, outdated: s.outdated || outdated }));
+    }
+    if (missed || msg.type === "resync") resync();
     return;
   }
   const gap = msg.seq !== lastSeq + 1;
@@ -155,6 +189,7 @@ function receive(msg: ServerMessage) {
       return same ? s : { ...s, items: new Map(s.items).set(item.url, { at, item, sections }) };
     });
     markIfHidden(item.url, `Updated: ${item.title}, ${item.repo}`);
+    refreshDetail(item.url);
   } else if (msg.type === "gone") {
     update((s) => {
       const items = new Map(s.items);
@@ -164,14 +199,16 @@ function receive(msg: ServerMessage) {
   } else if (msg.type === "alert") {
     update((s) => ({ ...s, alerts: new Map(s.alerts).set(msg.alert.url, { at: msg.at, alert: msg.alert }) }));
     markIfHidden(msg.alert.url, `Security alert: ${msg.alert.title}, ${msg.alert.repo}`);
+    refreshDetail(msg.alert.url);
   } else if (msg.type === "alert-gone") {
     update((s) => ({ ...s, alerts: new Map(s.alerts).set(msg.url, { at: msg.at, alert: null }) }));
-  } else if (msg.type === "activity") {
-    void queryClient.invalidateQueries({ queryKey: ["activity"] });
-  } else if (msg.type === "branches") {
-    void queryClient.invalidateQueries({ queryKey: ["branches"] });
-  } else if (msg.type === "claude") {
-    void queryClient.invalidateQueries({ queryKey: ["claude"] });
+  } else if (msg.type === "default-branch") {
+    const { repo, branch, at } = msg;
+    update((s) => ({ ...s, branches: new Map(s.branches).set(repo, { at, branch }) }));
+  } else if (msg.type === "score") {
+    addReading(msg.reading);
+  } else {
+    void queryClient.invalidateQueries({ queryKey: [REFETCH[msg.type]] });
   }
   if (gap) resync();
 }
@@ -199,7 +236,8 @@ function resync() {
 
 /**
  * Keep a live connection while mounted. `fetchedAt` is the snapshot the page rendered;
- * patches it already includes are dropped.
+ * patches it already includes are dropped. Not the alerts': those are read on their own,
+ * and `overlayAlerts` skips the ones that reading has.
  */
 export function useLiveConnection(enabled: boolean, fetchedAt: string) {
   useEffect(() => {
@@ -209,7 +247,7 @@ export function useLiveConnection(enabled: boolean, fetchedAt: string) {
     update((s) => ({
       ...s,
       items: prune(s.items),
-      alerts: prune(s.alerts),
+      branches: prune(s.branches),
       returned: new Map([...s.returned].filter(([, t]) => t > at)),
     }));
   }, [fetchedAt]);

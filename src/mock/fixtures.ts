@@ -337,11 +337,11 @@ export const scores = (): Reading[] =>
       [19 * 24, 28.6, { id: "critical", by: -1, repo: "acme/storefront" }],
       [15 * 24, 26.8, { id: "high", by: 3, repo: "acme/storefront" }],
       [11 * 24, 32.9, { id: "critical", by: -2 }],
-      [8 * 24, 38, { id: "high", by: -5 }],
-      [6 * 24, 43.8, { id: "main", by: -1, repo: `${VIEWER}/dotfiles` }],
-      [4 * 24, 38, { id: "main", by: 1, repo: "acme/mobile" }],
-      [2 * 24 + 5, 44, { id: "critical", by: -1, repo: "acme/api" }, { id: "merge", by: -1, repo: "acme/api" }],
-      [8, 38.1, { id: "critical", by: 1, repo: "acme/api" }],
+      [8 * 24, 38.4, { id: "high", by: -5 }],
+      [6 * 24, 44.4, { id: "main", by: -1, repo: `${VIEWER}/dotfiles` }],
+      [4 * 24, 38.4, { id: "main", by: 1, repo: "acme/mobile" }],
+      [2 * 24 + 5, 44.5, { id: "critical", by: -1, repo: "acme/api" }, { id: "merge", by: -1, repo: "acme/api" }],
+      [8, 38.5, { id: "critical", by: 1, repo: "acme/api" }],
     ] satisfies [number, number, ...Why[]][]
   ).map(([hours, value, ...why], i) => ({ at: Date.parse(ago(hours)), value, why: i ? why : undefined }));
 
