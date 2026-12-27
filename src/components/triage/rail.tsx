@@ -10,8 +10,6 @@ import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type Repo
 import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
-import { FxMenu } from "./refresh-button";
-import { FxNumber } from "./refresh-fx";
 import { SmallTree } from "./tree";
 
 /** Before "All repos". */
@@ -168,7 +166,6 @@ export function Rail({
       </div>
       <div className="flex flex-col items-start gap-0.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground">
         <NotificationsToggle />
-        <FxMenu />
       </div>
     </>
   );
@@ -239,7 +236,7 @@ function Item({
               <span className="sr-only">not checked yet</span>
             </span>
           ) : (
-            <FxNumber value={count} />
+            count
           )}
         </span>
       )}

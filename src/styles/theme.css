@@ -1,5 +1,5 @@
 /* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
-   Surfaces are plain neutrals; a hue always means something (--tone, set by data-tone), but for pink, which is the app's own. */
+   Surfaces are plain neutrals with a trace of the mood; a hue always means something (--tone, set by data-tone), but for pink, which is the app's own. */
 
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
@@ -47,6 +47,8 @@
   --on-pink: #ffffff;
   --pink-wash: rgb(204 31 109 / 0.11);
   --tint: 7%;
+  --mood-page: 5%;
+  --mood-panel: 4%;
   --selection: rgb(11 92 196 / 0.18);
 }
 
@@ -71,6 +73,8 @@
   --on-pink: #14060d;
   --pink-wash: rgb(255 95 168 / 0.16);
   --tint: 10%;
+  --mood-page: 6%;
+  --mood-panel: 5%;
   --selection: rgb(107 176 255 / 0.3);
 }
 

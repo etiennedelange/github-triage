@@ -1,13 +1,15 @@
-import { CircleArrowUp } from "lucide-react";
+import { CircleArrowUp, RefreshCw } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { addReading, catchUp, queryClient, useDeployedBuild, useInbox } from "@/client/api";
 import { connected } from "@/client/connection";
+import { sync, useSyncing } from "@/client/sync";
 import { Button } from "@/components/ui/button";
 import { serverEnvelope, type ServerMessage } from "@/edge/protocol";
 import type { ActionEffect } from "@/lib/actions";
 import { isNewerBuild, type AlertPatch, type BranchPatch, type ItemPatch } from "@/lib/live";
 import { ago } from "@/lib/triage";
+import { cn } from "@/lib/utils";
 
 /*
  * Live updates from the Hub Durable Object over /api/live. One socket per tab, held in
@@ -26,8 +28,6 @@ type State = {
   branches: ReadonlyMap<string, BranchPatch>;
   /** URLs that changed while the tab was hidden: counted in the tab title until you come back. */
   unseen: ReadonlySet<string>;
-  /** When you came back to each of those, so its row replays the live glow where you can see it. */
-  returned: ReadonlyMap<string, number>;
   /** When the connection last dropped out of live: the board was current up to then. */
   lastLiveAt?: number;
   /** When the connection went down (cleared once live again); 0 when it's down for good. */
@@ -44,7 +44,6 @@ const OFF: State = {
   alerts: new Map(),
   branches: new Map(),
   unseen: new Set(),
-  returned: new Map(),
 };
 let state: State = OFF;
 const listeners = new Set<() => void>();
@@ -67,7 +66,7 @@ function showUnseenInTitle(n: number) {
 
 /**
  * A patch for `url` arrived: if nobody can see it land, remember it for when they're back;
- * if they can, say what changed for anyone who can't see the row glow.
+ * if they can, say what changed for anyone who can't see its mark.
  */
 function markIfHidden(url: string, words: string) {
   if (document.visibilityState !== "hidden") return update((s) => ({ ...s, announcement: words }));
@@ -76,12 +75,7 @@ function markIfHidden(url: string, words: string) {
 
 function onVisible() {
   if (document.visibilityState !== "visible" || !state.unseen.size) return;
-  const now = Date.now();
-  update((s) => {
-    const returned = new Map(s.returned);
-    for (const url of s.unseen) returned.set(url, now);
-    return { ...s, unseen: new Set(), returned };
-  });
+  update((s) => ({ ...s, unseen: new Set() }));
 }
 
 export function useLive(): State {
@@ -183,7 +177,7 @@ function receive(msg: ServerMessage) {
     const { item, sections, at } = msg;
     update((s) => {
       const prev = s.items.get(item.url);
-      // Poll windows overlap: an identical repeat keeps its old time so the row doesn't flash again.
+      // Poll windows overlap: an identical repeat keeps its old time so nothing renders again.
       const same = prev && JSON.stringify(prev.item) === JSON.stringify(item) && prev.sections.join() === sections.join();
       return same ? s : { ...s, items: new Map(s.items).set(item.url, { at, item, sections }) };
     });
@@ -243,12 +237,7 @@ export function useLiveConnection(enabled: boolean, fetchedAt: string) {
     const at = Date.parse(fetchedAt);
     knownUpTo = Math.max(knownUpTo, at);
     const prune = <P extends { at: number }>(m: ReadonlyMap<string, P>) => new Map([...m].filter(([, p]) => p.at > at));
-    update((s) => ({
-      ...s,
-      items: prune(s.items),
-      branches: prune(s.branches),
-      returned: new Map([...s.returned].filter(([, t]) => t > at)),
-    }));
+    update((s) => ({ ...s, items: prune(s.items), branches: prune(s.branches) }));
   }, [fetchedAt]);
 
   useEffect(() => {
@@ -303,15 +292,47 @@ function useGraceEnd(downSince: number | undefined) {
   }, [downSince]);
 }
 
+/** A drop within the grace period says nothing yet; after it, attempts to reconnect stay "Offline". */
+function useIsOffline(): boolean {
+  const { status, downSince } = useLive();
+  useGraceEnd(downSince);
+  return status !== "live" && downSince !== undefined && downFor(downSince) >= OFFLINE_GRACE_MS;
+}
+
+/** Only while changes can't come by themselves. */
+export function SyncButton() {
+  const syncing = useSyncing();
+  if (!useIsOffline()) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={syncing}
+      onClick={() => void sync()}
+      title="Refetch everything from GitHub (r)"
+      aria-label={syncing ? "Syncing" : "Sync"}
+      className="text-amber hover:text-amber"
+    >
+      <RefreshCw data-icon="inline-start" className={cn(syncing && "animate-spin motion-reduce:animate-none")} />
+      {/* Both labels share one grid cell so the button never changes width (no layout shift). */}
+      <span className="hidden sm:grid">
+        <span aria-hidden className="invisible col-start-1 row-start-1">
+          Syncing
+        </span>
+        <span className="col-start-1 row-start-1">{syncing ? "Syncing" : "Sync"}</span>
+      </span>
+    </Button>
+  );
+}
+
 /**
  * Header status, only when the board may be out of date: offline, it says when it was last current.
  * Live is the normal case, so nothing shows; a screen reader is told.
  */
 export function LiveStatus() {
-  const { status, lastLiveAt, downSince } = useLive();
-  useGraceEnd(downSince);
-  // A drop within the grace period says nothing yet; after it, attempts to reconnect stay "Offline".
-  const offline = status !== "live" && downSince !== undefined && downFor(downSince) >= OFFLINE_GRACE_MS;
+  const { status, lastLiveAt } = useLive();
+  const offline = useIsOffline();
+  const syncing = useSyncing();
   const inbox = useInbox();
   const fetchedAt = inbox.data?.ok ? Date.parse(inbox.data.data.fetchedAt) : undefined;
   const currentAt = Math.max(lastLiveAt ?? 0, fetchedAt ?? 0) || undefined;
@@ -326,11 +347,19 @@ export function LiveStatus() {
       </span>
     );
   }
+  // Asked for with the keyboard, where no button shows it's under way.
+  if (syncing && !offline) {
+    return (
+      <span role="status" className="block text-xs text-muted-foreground">
+        Syncing
+      </span>
+    );
+  }
   if (offline) {
     return (
       <span
         role="status"
-        title={`Offline: reconnecting. Refresh for the latest.${since ? ` Last current ${since}.` : ""}`}
+        title={`Offline: reconnecting. Sync for the latest.${since ? ` Last current ${since}.` : ""}`}
         className="flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-amber"
       >
         <span className="size-2 shrink-0 rounded-full bg-amber" />
@@ -345,7 +374,7 @@ export function LiveStatus() {
   ) : null;
 }
 
-/** Reads each live change aloud, politely: the glow on a row says nothing to a screen reader. */
+/** Reads each live change aloud, politely: the mark on a row says nothing by itself. */
 export function LiveAnnouncer() {
   const { announcement } = useLive();
   return (

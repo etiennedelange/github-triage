@@ -43,6 +43,25 @@ describe("the fake GitHub", () => {
     expect(await numbers(first)).toEqual([13]);
   });
 
+  it("has other people do things too, and take them back a round later", async () => {
+    const auth = signIn();
+    const next = () => write<{ key: string; last: boolean }>(auth, "POST", "/mock/next", {});
+    const now = async () => {
+      const { review, untriaged, incoming } = await fetchInbox(auth, OWNERS);
+      return {
+        checks:
+          review.items.find((i) => i.number === 233)?.kind === "pr" && review.items.flatMap((i) => (i.number === 233 ? [i.checks] : [])),
+        opened: untriaged.items.some((i) => i.number === 237),
+        merged: !incoming.items.some((i) => i.number === 235),
+      };
+    };
+    expect(await now()).toEqual({ checks: ["pending"], opened: false, merged: false });
+    expect((await Promise.all([next(), next(), next()])).map((e) => e?.last)).toEqual([false, false, true]);
+    expect(await now()).toEqual({ checks: ["failing"], opened: true, merged: true });
+    await Promise.all([next(), next(), next()]);
+    expect(await now()).toEqual({ checks: ["passing"], opened: false, merged: false });
+  });
+
   it("refuses what it doesn't know", async () => {
     await expect(rest(signIn(), "/nope")).rejects.toMatchObject({ status: 404 });
   });

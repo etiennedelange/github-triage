@@ -19,6 +19,7 @@ import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
 import { menuContent, menuItem } from "./filter-menus";
 import { ActionButton, itemActions, revokeUrl, type ItemAction } from "./item-actions";
+import { checksWere, Edit, stateWas, useEdits } from "./redline";
 import { Comments } from "./row";
 
 /** `settled`: you've stopped on this item, so it's worth asking GitHub about. */
@@ -141,6 +142,7 @@ function Missing({ failure, what }: { failure: Failure; what: string }) {
 
 function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
   const { pr, mine } = item;
+  const { news, was, ...edited } = useEdits(item);
   const { data, failure } = detailOf(usePrDetail(pr, settled));
   const checks = data?.checks;
   return (
@@ -148,10 +150,16 @@ function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
       item={item}
       detail={data}
       facts={{
-        State: <PrStateChip pr={pr} mine={mine} asked={item.home === "review"} />,
+        State: (
+          <Edit news={edited.state ? news : undefined} was={edited.state ? stateWas(was) : undefined}>
+            <PrStateChip pr={pr} mine={mine} asked={item.home === "review"} />
+          </Edit>
+        ),
         Checks: pr.checks !== "none" && (
           <a href={`${pr.url}/checks`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:underline">
-            <CiChip state={pr.checks} />
+            <Edit news={edited.checks ? news : undefined} was={edited.checks ? checksWere(was) : undefined}>
+              <CiChip state={pr.checks} />
+            </Edit>
             {/* A ratio only when every check was counted. */}
             {checks && <span className="text-muted-foreground">{checks.partial ? checks.total : `${checks.passed}/${checks.total}`}</span>}
           </a>

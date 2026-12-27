@@ -49,13 +49,13 @@ The large tree is alive: it sways, and drops a leaf every few seconds that grows
 
 ## Colour means urgency
 
-Surfaces and lines are plain neutrals: the page is the extreme (white, near-black), the list one step in from it. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
+Surfaces and lines are plain neutrals, before the mood (below): the page is the extreme (white, near-black), the list one step in from it. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
 
 | Tone    | Means                                                                            |
 | ------- | -------------------------------------------------------------------------------- |
 | Crimson | Leaked secrets, critical alerts, failing checks. Also buttons that remove things |
 | Amber   | Yours to fix: conflicts, changes requested, high alerts, 14+ days untouched      |
-| Blue    | Waiting for your review; focus, and what just changed                            |
+| Blue    | Waiting for your review; focus                                                   |
 | Emerald | Clear to go: ready to merge, checks passing                                      |
 | Violet  | Branch hygiene, and nothing else                                                 |
 | Slate   | Can wait: drafts, lower alerts, bots, stars                                      |
@@ -66,8 +66,10 @@ Surfaces and lines are plain neutrals: the page is the extreme (white, near-blac
 
 - **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
 - **Say what's left out.** "Only what needs action" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
-- **The overall score is about everything** except unassigned issues, which are work to pick up and not a problem, whatever the filters, and snoozing doesn't move it. It sits small in the header of every page and large on Health, never both at once: the small one becomes the large one, and comes back when you scroll past it. Only Health has its line: grey, with each rise in emerald and each drop in crimson. On Health it is the only number set large. It waits until everything has been checked rather than look better than it is.
+- **The overall score is about everything** except unassigned issues, which are work to pick up and not a problem, whatever the filters, and snoozing doesn't move it. The header says it with the tree alone. Health says it in a word first ("Needs care"), then the number in a sentence, then one grey line with a dot on the change you're at: no number is set large, and the list says which way each change went. The line has a fixed number of places to turn, so a busy hour can't knot it. It waits until everything has been checked rather than look better than it is.
 - **Checks are said on their own.** "CI: Failing" sits beside the review or merge state, never inside it, and its icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
+- **The mood is a trace.** Page, panels and highlights take on 4 to 6% of the score's colour, between the three tones, so you feel the state on every page. Never text, lines, buttons or states: red there means "this one needs you", and it has to stand out from a red mood.
+- **A change is an edit (Redline).** The old word is struck out beside the new one, with a mark in the margin in the item's tone: `~` changed, `+` new. It stays until you've seen the item, so nothing is missed by looking away, and it's the only effect for news. Only what changes what you'd do counts; the rest updates quietly.
 - **Colour is never alone.** Every tone comes with words or a labelled icon.
 - **One filled button per item**, the way forward. One more action stands beside it, then Snooze; the rest fold under "More". On Health actions are plain text.
 - **An action has one definition** (`item-actions.tsx`), shared by the inspector, keyboard, palette and Health. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
@@ -83,5 +85,5 @@ Surfaces and lines are plain neutrals: the page is the extreme (white, near-blac
 - **Rows have no buttons.** What you can do is on the page beside them, and on the keys. Repeated on every row, buttons are the loudest thing on screen.
 - **Normal says nothing.** The header names the connection only when it's down.
 - **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail (a filter never folds one, so picking a repo moves nothing), the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
-- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back, its digits rolling as it changes. Only the large health tree moves all the time; add no others. All off under reduced motion.
+- **Motion** answers an action: a row that just changed, panels sliding over, the score's digits rolling and the mood fading as it changes. A state never snaps: its colour, mark and words fade in and out over about 0.4s. Only the large health tree moves all the time; add no others. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.

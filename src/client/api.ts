@@ -137,8 +137,7 @@ export const useSecurity = () => {
  * redone (it's expensive and runs on its own schedule), but the stored one is reread: it may
  * have finished, or dropped a deleted repo, since this tab loaded it.
  */
-/** `onFresh` runs in the same batch as the new data, so what it sets renders with the new rows. */
-export async function refreshAll(onFresh?: () => void): Promise<void> {
+export async function refreshAll(): Promise<void> {
   const [inbox, activity, branches] = await Promise.all([
     api.refresh.$post().then(json),
     api.activity.$post().then(json),
@@ -149,7 +148,6 @@ export async function refreshAll(onFresh?: () => void): Promise<void> {
     queryClient.setQueryData(["inbox"], newest(current<Inbox>("inbox"), inbox));
     queryClient.setQueryData(["activity"], activity);
     queryClient.setQueryData(["branches"], newest(current<BranchReport>("branches"), branches));
-    if (onFresh) notifyManager.schedule(onFresh);
   });
   void queryClient.invalidateQueries({ queryKey: ["rate-limits"] });
 }

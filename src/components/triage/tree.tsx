@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { playTree, type PlayingTree } from "@/client/play-tree";
-import { rating } from "@/lib/score";
+import { moodOf, rating } from "@/lib/score";
 import { growSmallTree, logoSvg, SMALL_BOX, SMALL_LIMBS } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +43,13 @@ export function useTabIcon(value: number | undefined) {
   useEffect(() => {
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]');
     if (link && value !== undefined) link.href = `data:image/svg+xml,${encodeURIComponent(logoSvg(value))}`;
+  }, [value]);
+}
+
+/** The surfaces take a breath of the same colour (globals.css), so the state is felt on every page. */
+export function useMood(value: number | undefined) {
+  useEffect(() => {
+    if (value !== undefined) document.documentElement.style.setProperty("--mood", moodOf(value));
   }, [value]);
 }
 

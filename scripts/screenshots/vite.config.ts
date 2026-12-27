@@ -11,7 +11,11 @@ export default defineConfig({
   plugins: [
     react({ compiler: true }),
     tailwindcss(),
-    cloudflare({ configPath: "scripts/screenshots/wrangler.jsonc", persistState: { path: ".wrangler/screenshots" } }),
+    cloudflare({
+      configPath: "scripts/screenshots/wrangler.jsonc",
+      persistState: { path: ".wrangler/screenshots" },
+      config: ({ vars }) => ({ vars: { ...vars, MOCK_STILL: process.env.MOCK_STILL ?? "" } }),
+    }),
   ],
   define: { __BUILD_ID__: JSON.stringify("screenshots") },
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },

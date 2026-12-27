@@ -9,6 +9,7 @@ import { startApp } from "./app.ts";
 
 const OUT = "docs/screenshots";
 await mkdir(OUT, { recursive: true });
+process.env.MOCK_STILL = "1";
 const app = await startApp(5199);
 
 let browser;

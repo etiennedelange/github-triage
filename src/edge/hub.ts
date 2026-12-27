@@ -5,7 +5,7 @@ import { advanceRun, claudeKey, isActiveRun, pruneRuns, TRIGGER, type ClaudeRun,
 import { fetchAssignees, performAction } from "@/lib/github/actions";
 import { fetchAlertDetail, fetchIssueDetail, fetchPrDetail, type AlertDetail, type IssueDetail, type PrDetail } from "@/lib/github/detail";
 import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/github/claude";
-import { GitHubError, mapLimit, RateLimitError, type GitHubAuth } from "@/lib/github/http";
+import { GitHubError, mapLimit, RateLimitError, write, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from "@/lib/github/branches";
 import { fetchDefaultBranches, fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
@@ -70,6 +70,9 @@ type PushSubs = Record<string, { sub: PushSubscriptionJSON; subject: string; at:
 /** Changes made to the fake GitHub; `since` is when the first was made. */
 type MockLog = { since: number; writes: MockWrite[] };
 const MOCK_RESET_MS = 3_600_000;
+/** On the fake GitHub, other people do something this long after you open the app, and then this far apart. */
+const MOCK_FIRST_MS = 8_000;
+const MOCK_NEXT_MS = 4_000;
 
 /** Changes after which the stored inbox is out of date. */
 const DATES_INBOX = new Set<Change["kind"]>(["subject", "repo-prs", "repo-checks", "default-branch", "repos", "resync"]);
@@ -95,7 +98,7 @@ type Reread = "inbox" | "activity" | "branches";
 type Told = Partial<Record<Reread, number>>;
 /** Queue keys: a subject ("o/r#12"), every open PR in a repo ("prs:o/r", rechecked once as "prs2:o/r"), its default branch ("main:o/r"). */
 type ItemKey = SubjectKey | `prs:${string}` | `prs2:${string}` | `main:${string}`;
-type QueueKey = ItemKey | Reread | "claude";
+type QueueKey = ItemKey | Reread | "claude" | "mock";
 const isItemKey = (k: QueueKey): k is ItemKey => k.includes("/");
 
 type Distribute<T> = T extends unknown ? Omit<T, "seq"> : never;
@@ -762,6 +765,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       await this.schedule();
     }
     if (hasUnfinished(await this.ctx.storage.get<ClaudeRuns>("claudeRuns"))) await this.enqueue(["claude"], CLAUDE_POLL_MS);
+    if (isMocked(this.env) && !this.env.MOCK_STILL) await this.enqueue(["mock"], MOCK_FIRST_MS);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -824,6 +828,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       }
       for (const key of rereads) await attempt(key, () => this.reread(key));
       if (claude) await attempt("claude", () => this.checkClaude());
+      if (due.includes("mock")) await attempt("mock", () => this.mockEvent());
     }
 
     const job = await this.ctx.storage.get<SecurityJob>("securityJob");
@@ -868,6 +873,16 @@ export class Hub extends DurableObject<EdgeEnv> {
     this.broadcast({ type: key, at: Date.now() });
     const told = (await this.ctx.storage.get<Told>("told")) ?? {};
     await this.ctx.storage.put("told", { ...told, [key]: Date.now() } satisfies Told);
+  }
+
+  /** Previews and the demo get no webhooks, so live changes would never show there. */
+  private async mockEvent(): Promise<void> {
+    const event = await this.withAuth((auth) => write<{ key: SubjectKey; last: boolean }>(auth, "POST", "/mock/next", {}));
+    if (!event) return;
+    const at = Date.now();
+    await this.ctx.storage.put({ lastEventAt: at, inboxChangedAt: at });
+    await this.flush([event.key]);
+    if (!event.last) await this.enqueue(["mock"], MOCK_NEXT_MS);
   }
 
   /** Runs move on GitHub without a webhook in local mode, or when a delivery is missed. */

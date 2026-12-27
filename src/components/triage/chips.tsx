@@ -77,22 +77,33 @@ const CI: Record<Exclude<ChecksState, "none">, { icon: LucideIcon; tone: Tone; w
   pending: { icon: CircleDashed, tone: "slate", word: "Pending" },
 };
 
+export const ciWords = (state: Exclude<ChecksState, "none">) => `CI: ${CI[state].word}`;
+
 /** Only ever about the checks; the review and merge state has a chip of its own. Nothing if none ran. */
 export function CiChip({ state }: { state: ChecksState }) {
   if (state === "none") return null;
-  const { icon: Icon, tone, word } = CI[state];
+  const { icon: Icon, tone } = CI[state];
   return (
     <Chip tone={tone}>
       {/* Passing is the normal case, so only its tick is green. */}
       <Icon aria-hidden className={cn("size-3.5", state === "passing" && "text-emerald")} />
-      CI: {word}
+      {ciWords(state)}
     </Chip>
   );
 }
 
 /** Where a pull request stands apart from its checks. `asked`: it's your review it needs. */
 export function PrStateChip({ pr, mine, asked, quiet }: { pr: PullRequest; mine: boolean; asked?: boolean; quiet?: boolean }) {
-  const [tone, words]: [Tone, string] = pr.isDraft
+  const [tone, words] = prState(pr, mine, asked);
+  return (
+    <Chip tone={tone} quiet={quiet}>
+      {words}
+    </Chip>
+  );
+}
+
+export function prState(pr: PullRequest, mine: boolean, asked?: boolean): [Tone, string] {
+  return pr.isDraft
     ? ["slate", "Draft"]
     : pr.conflicting
       ? ["amber", "Merge conflicts"]
@@ -101,19 +112,14 @@ export function PrStateChip({ pr, mine, asked, quiet }: { pr: PullRequest; mine:
         : pr.review === "APPROVED"
           ? ["emerald", "Approved"]
           : [asked ? "blue" : "slate", mine ? "Awaiting review" : "Needs review"];
-  return (
-    <Chip tone={tone} quiet={quiet}>
-      {words}
-    </Chip>
-  );
 }
 
 const SEVERITY_TONE: Record<Severity, Tone> = { critical: "crimson", high: "amber", medium: "slate", low: "slate", unknown: "slate" };
 
+export const severityWords = (s: Severity) => (s === "unknown" ? "No severity" : s[0].toUpperCase() + s.slice(1));
+
 export function SeverityChip({ severity }: { severity: Severity }) {
-  return (
-    <Chip tone={SEVERITY_TONE[severity]}>{severity === "unknown" ? "No severity" : severity[0].toUpperCase() + severity.slice(1)}</Chip>
-  );
+  return <Chip tone={SEVERITY_TONE[severity]}>{severityWords(severity)}</Chip>;
 }
 
 export const BRANCH_STATE = {
