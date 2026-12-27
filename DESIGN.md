@@ -33,7 +33,7 @@ An inbox you empty from the top, and one page for how it is going (Health). A li
 
 A docs site shows thirty lines without strain because every line is set alike. So does this.
 
-- **One weight, one left edge.** Rows are regular weight and share an edge with their heading. Only headings are bold. A hairline and some space part the groups; rows have neither lines nor boxes.
+- **One weight, one left edge.** Rows are regular weight and share an edge with their heading. Only headings are bold. A hairline and some space part the groups; rows have neither lines nor boxes, and enough of a gap that two highlights never touch.
 - **Urgency is said once.** A group's count carries its tone. In a row and on the page, only a state that needs you is coloured.
 - **The page has a head, a text and facts.** The head is where it's from, its title and its buttons, on the page itself: no box, no tint, no coloured edge. Facts (state, checks, author, size, labels) stand in a column beside the text, named; in a narrow pane they run in a line above it.
 - **States are words, not pills.** Boxes are for things you can press.
@@ -73,7 +73,8 @@ Surfaces are plain neutrals: the page is the extreme (white, near-black), the li
 - **An action has one definition** (`item-actions.tsx`), shared by the inspector, keyboard, palette and Health. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
 - **Mono is for code**: numbers, paths, branches, diffs. Repo names are read as words, so they are Sans.
 - **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes. Boxes you
-  type in are outlined in `line-field`, at least 3:1 against what they sit on.
+  type in are outlined in `line-field`, at least 3:1 against what they sit on. The search in the header is a button, so it has a soft
+  fill and no outline.
 - **Focus:** a solid blue ring. For a list item it goes round the whole row; Tab goes to the row
   and skips the small links in its details, which the inspector has too.
 - **Reading and scanning are set differently.** A description is `body`, in `fg-body`, at most 70 characters wide, whole, with its Markdown: headings, lists and code. Raw HTML in it is dropped and images are links. Text you scan stays compact, in `fg-subtle`.

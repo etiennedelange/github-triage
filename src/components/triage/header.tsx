@@ -50,11 +50,11 @@ export function Header({
         type="button"
         onClick={openCommandBar}
         aria-label="Search, filter, or run a triage command"
-        className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field bg-background px-2.5 text-[13px] text-muted-foreground hover:border-muted-foreground max-lg:ml-auto lg:mx-auto lg:max-w-md lg:flex-1"
+        className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted max-lg:ml-auto lg:bg-muted/60 lg:px-3 lg:mx-auto lg:max-w-md lg:flex-1"
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className={cn("hidden truncate lg:inline", query && "text-foreground")}>{query ?? "Search, filter, or triage command…"}</span>
-        <Kbd className="ml-auto hidden shrink-0 lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
+        <Kbd className="ml-auto hidden shrink-0 border-0 bg-transparent px-0 lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
       </button>
       <div className="flex shrink-0 items-center gap-1">
         <Warnings warnings={warnings} />

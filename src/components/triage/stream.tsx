@@ -166,7 +166,7 @@ function SectionRows({
           </h3>
         ))}
       {open && (
-        <ul className="mx-2">
+        <ul className="mx-2 space-y-1">
           {items.map((i) => (
             <Row key={news.key(i.id)} item={i} live={news.isNew(i.id)} />
           ))}

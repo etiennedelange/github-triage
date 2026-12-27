@@ -297,7 +297,7 @@
   [data-fx="graph"]:not([data-phase="idle"]) [data-fx-panel] > ul > li::before {
     content: "";
     position: absolute;
-    inset-block: -1px 0;
+    inset-block: -0.25rem 0; /* Across the gap between rows. */
     left: 6px;
     width: 3px;
     background: var(--tone);

@@ -213,7 +213,7 @@ function Item({
       aria-current={active ? "true" : undefined}
       onClick={() => overlay.set(null)}
       className={cn(
-        "relative flex h-8.5 items-center gap-2.5 rounded-md px-2.5 text-[15px] text-fg-body hover:bg-muted/60",
+        "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[15px] text-fg-body hover:bg-muted/60 [a+&]:mt-1",
         active && "bg-muted text-foreground hover:bg-muted",
       )}
     >
