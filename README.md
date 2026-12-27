@@ -91,7 +91,7 @@ The scan runs in the background in small batches, never inside a page request: s
 
 ### Stars and followers
 
-**Starred activity** lists the latest stars and new watchers on repos you own and your newest followers, from one GraphQL request. Stars carry GitHub's timestamp and arrive live through the Star webhook. GitHub won't list a repo's stargazers to the App's sign-in token, so on the deployed app the Hub records stars from those webhooks instead, and only stars from after it started recording are shown. GitHub has no follow webhook and doesn't document follow times, so followers are checked every five minutes. Their follow time is read from GitHub's follower cursor, which happens to encode it; if that ever stops working, a follower is dated from when the dashboard first saw them. Watchers have neither a webhook nor any date, so they're always dated from when the dashboard first saw them; people already watching when tracking started aren't listed.
+**Starred activity** lists the latest stars and new watchers on repos you own and your newest followers, from one GraphQL request. Stars carry GitHub's timestamp and arrive live through the Star webhook. GitHub won't list a repo's stargazers to the App's sign-in token, so on the deployed app the Hub records stars from those webhooks instead, and only stars from after it started recording are shown. GitHub has no follow webhook and doesn't document follow times, so while a tab is open the Hub checks followers about every six minutes, and tells the tabs when there's a new one. Their follow time is read from GitHub's follower cursor, which happens to encode it; if that ever stops working, a follower is dated from when the dashboard first saw them. Watchers have neither a webhook nor any date, so they're always dated from when the dashboard first saw them; people already watching when tracking started aren't listed.
 
 ### Stale branches
 
@@ -103,13 +103,13 @@ One number from 0 to 100 for everything you triage except unassigned issues, in 
 
 Each open item has a weight (`src/lib/score.ts`). A critical alert or a failing default branch weighs 35, a high alert or one of your PRs with failing checks 8, down to 1 for a bot PR or an issue assigned to you and 0.5 for a leftover branch. The score is `100 × 100 / (100 + total weight)`, so a total of 100 halves it, and fixing something always helps. It is shown to a tenth, so one merged PR still shows when a lot is open (below about 30 it takes a few). Unassigned issues, your own fresh PRs and drafts cost nothing, and snoozing doesn't change the score.
 
-It uses no GitHub requests: the browser works it out from the lists it already has, so it moves with live updates. The Hub only stores what it was, when it changes, and what changed: how many more or fewer of each kind of problem, and the repo if it was all in one. It keeps every change for a week, then one a day for 90 days. Changes from before causes were stored say "Cause not recorded". Changes are recorded while a tab is open. Until the PRs, alerts and branches have all been checked, it shows the last recorded score. Default branch checks are read with the inbox, so a fix on `main` counts from the next load or Sync.
+It uses no GitHub requests: the browser works it out from the lists it already has, so it moves with live updates. The Hub only stores what it was, when it changes, and what changed: how many more or fewer of each kind of problem, and the repo if it was all in one. It keeps every change for a week, then one a day for 90 days. Changes from before causes were stored say "Cause not recorded". Changes are recorded while a tab is open, once they've lasted five seconds, and show in every open tab. Until the PRs, alerts and branches have all been checked, it shows the last recorded score. Default branch checks are pushed too, so a fix on `main` counts as soon as its checks finish.
 
 ### Fix with Claude
 
 Issues have an **Ask @claude** button, in the inspector and on the row when you hover or focus it. It opens a comment starting with `@claude` that you can edit, and posts it on the issue. The [Claude GitHub Action](https://github.com/anthropics/claude-code-action) then picks it up and works on a fix. When the popover opens, the Hub checks that repo's `.github/workflows` for the Action. If it's missing, the popover says so and won't post, because nothing would answer. Set the Action up by running `/install-github-app` in Claude Code in that repo.
 
-After you post, the row shows how far the run has got: _Asked Claude_, then _Claude working_ when `claude[bot]` comments, then _Branch ready_ when it pushes `claude/issue-<n>-…`, which links to the compare view to open the PR. If a PR is opened from that branch, the row shows _PR opened_. On a PR, a plain comment from Claude, such as an automatic review's, shows as _Claude replied_; only the Action's progress comment counts as _Claude working_. Progress arrives through the Issue comment, Push and Pull request webhooks. While Claude is still picking the run up or working, the tab also polls every 30 seconds. On those reads the Hub checks GitHub directly for Claude's comment, the branch and a PR from it, so runs advance in local mode (no webhooks) and after a missed delivery. It stops checking once a run reaches a PR or is a day old.
+After you post, the row shows how far the run has got: _Asked Claude_, then _Claude working_ when `claude[bot]` comments, then _Branch ready_ when it pushes `claude/issue-<n>-…`, which links to the compare view to open the PR. If a PR is opened from that branch, the row shows _PR opened_. On a PR, a plain comment from Claude, such as an automatic review's, shows as _Claude replied_; only the Action's progress comment counts as _Claude working_. Progress arrives through the Issue comment, Push and Pull request webhooks. While Claude is still picking the run up or working and a tab is open, the Hub also checks GitHub directly every 30 seconds for Claude's comment, the branch and a PR from it, so runs advance in local mode (no webhooks) and after a missed delivery. It stops checking once a run reaches a PR or is a day old.
 
 It needs write access to issues (see [What it can change on GitHub](#what-it-can-change-on-github)). Without it, GitHub's 403 is shown in the popover.
 
@@ -153,7 +153,10 @@ The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds y
 
 - A webhook is reduced to the one PR or issue it's about (`src/edge/events.ts`). A 1.5s debounce collapses bursts, such as 20 check suites finishing, into **one** GraphQL request for just those items. Each item is then filed into lists with the same rules as the inbox searches (`sectionsFor` in `src/lib/triage.ts`), and only that item is pushed.
 - Security alert webhooks carry the alert itself, so they're pushed with no API call.
+- What's too much to send, such as the stale branches, the Hub rereads itself, once, and then tells the tabs to fetch it from the Hub.
 - With no tab open, the Hub does no work. It only notes that something changed, and the next tab to open resyncs once.
+
+Each tab has one WebSocket, which every page and panel shares. While it's up nothing in the browser polls: request budgets, new builds and score changes come over it as well. If it drops, the timers take over until it's back.
 
 The browser overlays these updates on the snapshot it fetched. A row that arrives or changes glows once. If a tab could have missed something (it was offline, or it was rendered from an older cached snapshot), it runs **Sync** once.
 
@@ -163,7 +166,7 @@ The browser overlays these updates on the snapshot it fetched. A row that arrive
    - Callback URL: `https://<your-host>/auth/callback`. Leave **Expire user authorization tokens** on.
    - Webhook URL: `https://<your-host>/api/github/webhook`, with a random secret.
    - Repository permissions: read access to Metadata, Pull requests, Issues, Checks, Commit statuses, Contents, Dependabot alerts, Code scanning alerts and Secret scanning alerts. Make it **Read and write** for the [actions you want to use](#what-it-can-change-on-github), and add Actions to re-run checks. If you change this on an existing App, GitHub asks you to accept the new permissions on each installation. Organization permission: Members (read), so team review requests count.
-   - Subscribe to events: Pull request, Pull request review, Issues, Issue comment, Check suite, Push, Repository, Star, Dependabot alert, Code scanning alert, Secret scanning alert. Installation events are sent to every App anyway.
+   - Subscribe to events: Pull request, Pull request review, Issues, Issue comment, Check suite, Push, Repository, Star, Dependabot alert, Code scanning alert, Secret scanning alert. Add Status if your CI uses commit statuses. Installation events are sent to every App anyway.
    - Generate a client secret, then **install** the App on your account and on any orgs in `TRIAGE_OWNERS`.
 2. **Set the configuration.** In `wrangler.jsonc`, remove `routes`, or replace its `pattern` with a domain on your own Cloudflare account: it holds mine, so the deploy would fail. Without it your host is `github-triage.<your-subdomain>.workers.dev`. Put `ALLOWED_LOGINS` (your login) and optionally `TRIAGE_OWNERS` in `vars`. Then add the secrets:
    ```sh
@@ -185,15 +188,22 @@ To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second G
 
 ### Security scans
 
-A scan is 3 GitHub calls per repo, which can be well over Cloudflare Workers' per-invocation subrequest limit. So the Hub Durable Object owns scanning instead of any request: it runs a bounded batch of repo/scanner calls per alarm tick (`src/edge/hub.ts`), checkpointing progress in its own storage and resuming on the next tick until a full pass completes, then stores the result. The dashboard just reads whatever the Hub last finished. A page load only kicks off a new scan when the stored one is missing or older than 15 minutes; while a scan is running (typically only ever on first deploy) the inbox says so instead of showing an error.
+A scan is 3 GitHub calls per repo, which can be well over Cloudflare Workers' per-invocation subrequest limit. So the Hub Durable Object owns scanning instead of any request: it runs a bounded batch of repo/scanner calls per alarm tick (`src/edge/hub.ts`), checkpointing progress in its own storage and resuming on the next tick until a full pass completes, then stores the result. The dashboard just reads whatever the Hub last finished. Alert webhooks keep the stored scan current. A page load kicks off a new one when it's missing or older than 15 minutes, and so does an open tab every hour (15 minutes in local mode, which has no webhooks). Open tabs are told when a scan finishes; while a scan is running (typically only ever on first deploy) the inbox says so instead of showing an error.
 
 ### Realtime coverage
 
-| Where                                                                                     | How it updates                                                                                                            |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Repos with the App installed                                                              | Webhooks, typically within about 2s                                                                                       |
-| Other repos (e.g. a review request on a public repo)                                      | A search for PRs and issues involving you that changed since the last check, every 2 minutes and only while a tab is open |
-| Checks on PRs from forks, commit statuses (the older API that some CI services still use) | On the next Sync or resync                                                                                                |
+| What                                                                                      | How it updates                                                                               |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| PRs, issues, checks, branches, stars and alerts on repos with the App installed           | Webhooks, typically within about 2s                                                          |
+| Default branch checks, and so Health                                                      | Webhooks, when the checks finish                                                             |
+| Checks on PRs from forks, commit statuses (the older API that some CI services still use) | Webhooks; statuses need the App subscribed to Status events                                  |
+| Health's score, line and causes                                                           | Worked out in the browser as the rest changes; each change is pushed to the other tabs       |
+| Other repos (e.g. a review request on a public repo)                                      | A search for PRs and issues involving you that changed since the last check, every 2 minutes |
+| Followers and watchers                                                                    | About every 6 minutes                                                                        |
+| Request budgets, a new version of the app                                                 | Every 2 minutes                                                                              |
+| Anything a lost webhook, or local mode without them, would miss                           | The Hub rereads the lists and stale branches every 15 minutes                                |
+
+The timed ones run in the Hub, once for all tabs, and only while one is open.
 
 ## Development
 

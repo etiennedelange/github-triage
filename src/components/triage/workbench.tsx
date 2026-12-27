@@ -9,7 +9,7 @@ import type { Activity } from "@/lib/github/activity";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
-import { overlayAlerts, overlayItems } from "@/lib/live";
+import { overlayAlerts, overlayItems, overlayRepos } from "@/lib/live";
 import { gainsOf, scoreOf } from "@/lib/score";
 import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
 import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId } from "@/lib/workbench";
@@ -177,7 +177,7 @@ function useSettled<T>(value: T, ms: number): T {
 function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   // Not before the new inbox is in: connecting tells the Hub what we have, and it answers with what we missed since.
   useLiveConnection(!inbox.outdated, inbox.fetchedAt);
-  const { items: patches, alerts: alertPatches, returned } = useLive();
+  const { items: patches, alerts: alertPatches, branches: branchPatches, returned } = useLive();
   const security: Loaded<SecurityReport> = loaded(useSecurity());
   const branches: Loaded<BranchReport> = loaded(useBranches());
   const activity: Loaded<Activity> = loaded(useActivity());
@@ -194,6 +194,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   // ---------- The items ----------
   const at = Date.parse(inbox.fetchedAt);
   const section = <T extends PullRequest | Issue>(s: InboxSection) => overlayItems(s, inbox[s].items as T[], patches, at);
+  const ownRepos = overlayRepos(inbox.repos, branchPatches, at);
   const lists = {
     review: section<PullRequest>("review"),
     mine: section<PullRequest>("mine"),
@@ -283,7 +284,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 
   // ---------- Around the list ----------
   const waiting = facetsOf(items, parseFilters("")).visible.length;
-  const repos = rankRepos(items, inbox.repos);
+  const repos = rankRepos(items, ownRepos);
   // At least one scanner ran on it, and none failed; one that's switched off has nothing to say.
   const statuses = (r: SecurityReport["repos"][number]) => Object.values(r.scanners).map((s) => s.status);
   const checked = new Set(
@@ -293,7 +294,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
           .map((r) => r.repo)
       : [],
   );
-  const own = new Map(inbox.repos?.map((r) => [r.repo, r]));
+  const own = new Map(ownRepos?.map((r) => [r.repo, r]));
   const health = new Map(
     repos.map((repo) => [
       repo,
@@ -318,7 +319,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     !branches.data.outdated;
   const beyond = (s: InboxSection) => Math.max(0, inbox[s].total + lists[s].delta - lists[s].items.length);
   const score = allIn
-    ? scoreOf(items, inbox.repos, { review: beyond("review"), incoming: beyond("incoming"), assigned: beyond("assigned") }, now)
+    ? scoreOf(items, ownRepos, { review: beyond("review"), incoming: beyond("incoming"), assigned: beyond("assigned") }, now)
     : undefined;
   const line = useScoreLine(score, now);
 
@@ -463,12 +464,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
         }
         stream={
           onHealth ? (
-            <Health
-              line={line}
-              gains={score && gainsOf(score, items, inbox.repos, now)}
-              partial={scanners.includes("forbidden")}
-              now={now}
-            />
+            <Health line={line} gains={score && gainsOf(score, items, ownRepos, now)} partial={scanners.includes("forbidden")} now={now} />
           ) : empty ? (
             <NothingOpen health={line.at(-1)?.value} waiting={waiting} />
           ) : (

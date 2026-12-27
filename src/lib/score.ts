@@ -166,7 +166,13 @@ export function rating(value: number): { word: string; tone: Tone } {
 /** How many more or fewer of one thing are open. `repo`: when they were all in one. */
 export type Why = { id: CauseId; by: number; repo?: string };
 /** What the score became, when (epoch ms) and why. It holds until the next one. No `why`: not known. */
-export type Reading = { at: number; value: number; why?: Why[] };
+export type Reading = {
+  at: number;
+  value: number;
+  why?: Why[];
+  /** On screen only: it moved a moment ago, and is kept if it stays there. */
+  settling?: true;
+};
 /** `counts`: what was open at the last reading, to say what the next one changed. */
 export type ScoreLog = { readings: Reading[]; counts?: Counts };
 
@@ -234,8 +240,8 @@ export const changes = (log: Reading[]): Change[] =>
     .toReversed();
 
 /** What a change was, in words, starting with what moved the score that way most. */
-export function whyWords({ by, why }: Pick<Change, "by" | "why">): string {
-  if (!why?.length) return "Cause not recorded";
+export function whyWords({ by, why, settling }: Pick<Change, "by" | "why" | "settling">): string {
+  if (!why?.length) return settling ? "Just now" : "Cause not recorded";
   // More of something open takes points off, so the reasons for a rise are the ones that went down.
   const pull = (w: Why) => -w.by * spec(w.id).weight * Math.sign(by);
   // Said once at the end when it's the same for all.

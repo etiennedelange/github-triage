@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { growSmallTree, growTree, logoSvg, type SmallTree, type Tree } from "./tree";
 
-const leaves = (t: Tree) => (Object.values(t.leaf).flat().join("").match(/M/g) ?? []).length;
+const leaves = (t: Tree) => t.leaves.filter((l) => l.size > 0).length;
 
 describe("the health tree", () => {
   it("grows the same tree every time, with more leaves the better it's doing", () => {
@@ -13,15 +13,25 @@ describe("the health tree", () => {
   });
 
   it("draws at any score, and blossoms only at the top", () => {
-    for (let v = 0; v <= 100; v += 0.5) expect(JSON.stringify(growTree(v))).not.toContain("NaN");
-    expect(growTree(100).bloom).not.toBe("");
-    expect(growTree(95).bloom).toBe("");
+    for (let v = 0; v <= 100; v += 0.5) expect(JSON.stringify(growTree(v))).not.toContain("null");
+    expect(growTree(100).blooms.some((b) => b.r > 0)).toBe(true);
+    expect(growTree(95).blooms.some((b) => b.r > 0)).toBe(false);
   });
 
   it("is in the rating's colour", () => {
-    const { leaf } = growTree(60);
-    expect(leaf.emerald.join("")).toBe("");
-    expect(leaf.amber.join("").length).toBeGreaterThan(leaf.crimson.join("").length);
+    const out = growTree(60).leaves.filter((l) => l.size > 0);
+    const of = (tone: string) => out.filter((l) => l.tone === tone).length;
+    expect(of("emerald")).toBe(0);
+    expect(of("amber")).toBeGreaterThan(of("crimson"));
+  });
+
+  it("keeps every leaf's place in the list, so one can be followed from score to score", () => {
+    const sizes = [0, 38.5, 100].map((s) => {
+      const { limbs, leaves, fallen, blooms } = growTree(s);
+      return [limbs, leaves, fallen, blooms].map((l) => l.length);
+    });
+    expect(sizes[1]).toEqual(sizes[0]);
+    expect(sizes[2]).toEqual(sizes[0]);
   });
 });
 

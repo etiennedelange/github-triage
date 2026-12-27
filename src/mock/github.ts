@@ -105,6 +105,16 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
         incoming: search("incoming", (pr) => pr.author.login.startsWith("dependabot") === bots),
       };
     }
+    if (query.includes("query DefaultBranches"))
+      return Object.fromEntries(
+        Object.keys(variables)
+          .filter((k) => k.startsWith("r"))
+          .map((k) => k.slice(1))
+          .map((i) => [
+            `b${i}`,
+            repoCounts().find((r) => r.nameWithOwner === `${String(variables[`o${i}`])}/${String(variables[`r${i}`])}`) ?? null,
+          ]),
+      );
     if (query.includes("query Subjects"))
       return Object.fromEntries(
         Object.keys(variables)

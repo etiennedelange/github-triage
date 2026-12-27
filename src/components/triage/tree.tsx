@@ -1,9 +1,10 @@
 // The health tree: small in the logo, the tab and by each repo, large on Health.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
+import { playTree, type PlayingTree } from "@/client/play-tree";
 import { rating } from "@/lib/score";
-import { growSmallTree, growTree, logoSvg, SMALL_BOX, SMALL_LIMBS, type LeafTone } from "@/lib/tree";
+import { growSmallTree, logoSvg, SMALL_BOX, SMALL_LIMBS } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 
 const toneOf = (value: number | undefined) => (value === undefined ? "slate" : rating(value).tone);
@@ -45,28 +46,29 @@ export function useTabIcon(value: number | undefined) {
   }, [value]);
 }
 
-const LIMBS = [11, 7.5, 5, 3.2, 2, 1.4];
-const LEAF_INK: Record<LeafTone, string> = { emerald: "text-emerald", amber: "text-amber", crimson: "text-crimson" };
-
+/** The large one: it sways, drops a leaf now and then, and sheds or grows the rest as the score moves. */
 export function HealthTree({ value, className }: { value: number; className?: string }) {
-  const { wood, leaf, bloom } = growTree(value);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const playing = useRef<PlayingTree>(undefined);
+  useEffect(() => {
+    if (playing.current) playing.current.set(value);
+    else playing.current = playTree(canvas.current!, value);
+  }, [value]);
+  useEffect(
+    () => () => {
+      playing.current?.stop();
+      playing.current = undefined;
+    },
+    [],
+  );
   return (
-    <svg
+    <div
       role="img"
       aria-label={`A tree for a health of ${value}: ${rating(value).word}`}
-      viewBox="-16 0 432 392"
-      className={cn("block h-auto", className)}
+      className={cn("relative aspect-432/392", className)}
     >
-      {wood.map((d, i) => (
-        <path key={LIMBS[i]} d={d} fill="none" className="stroke-muted-foreground" strokeWidth={LIMBS[i]} strokeLinecap="round" />
-      ))}
-      {(Object.keys(leaf) as LeafTone[]).map((tone) => (
-        <g key={tone} fill="currentColor" className={LEAF_INK[tone]}>
-          <path d={leaf[tone][1]} style={{ fill: "color-mix(in srgb, currentColor 65%, var(--bg))" }} />
-          <path d={leaf[tone][0]} />
-        </g>
-      ))}
-      <path d={bloom} fill="#fff" />
-    </svg>
+      {/* Wider than the tree, for leaves that blow away. */}
+      <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-y-0 left-[-7.5%] h-full w-[115%]" />
+    </div>
   );
 }
