@@ -86,26 +86,40 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
  */
 export async function fetchRecentlyUpdated(auth: GitHubAuth, since: string): Promise<(PullRequest | Issue)[]> {
   const window = `archived:false updated:>=${since}`;
-  const data = await graphql<Record<"requested" | "reviewed" | "mine" | "assigned", { nodes: unknown[] }>>(
+  // GitHub charges by how many are asked for, and a check every two minutes finds a few at most.
+  let data = await searchRecent(auth, window, 10);
+  if (Object.values(data).some((s) => s.issueCount > s.nodes.length)) data = await searchRecent(auth, window, 50);
+  const seen = new Set<string>();
+  return Object.values(data)
+    .flatMap((s) => z.array(itemNode).parse(s.nodes))
+    .filter((i) => !seen.has(i.url) && seen.add(i.url));
+}
+
+const searchRecent = (auth: GitHubAuth, window: string, first: number) =>
+  graphql<Record<"requested" | "reviewed" | "mine" | "assigned", { issueCount: number; nodes: unknown[] }>>(
     auth,
     `
-      query RecentlyUpdated($requested: String!, $reviewed: String!, $mine: String!, $assigned: String!) {
-        requested: search(query: $requested, type: ISSUE, first: 30) {
+      query RecentlyUpdated($requested: String!, $reviewed: String!, $mine: String!, $assigned: String!, $first: Int!) {
+        requested: search(query: $requested, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...PR
           }
         }
-        reviewed: search(query: $reviewed, type: ISSUE, first: 30) {
+        reviewed: search(query: $reviewed, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...PR
           }
         }
-        mine: search(query: $mine, type: ISSUE, first: 30) {
+        mine: search(query: $mine, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...PR
           }
         }
-        assigned: search(query: $assigned, type: ISSUE, first: 30) {
+        assigned: search(query: $assigned, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...Issue
           }
@@ -119,13 +133,9 @@ export async function fetchRecentlyUpdated(auth: GitHubAuth, since: string): Pro
       reviewed: `is:pr reviewed-by:@me ${window}`,
       mine: `is:pr author:@me ${window}`,
       assigned: `is:issue assignee:@me ${window}`,
+      first,
     },
   );
-  const seen = new Set<string>();
-  return Object.values(data)
-    .flatMap((s) => z.array(itemNode).parse(s.nodes))
-    .filter((i) => !seen.has(i.url) && seen.add(i.url));
-}
 
 /** Teams you're on, as "org/slug", so team review requests land in "review". Needs Members: read. */
 export async function fetchTeams(auth: GitHubAuth, login: string): Promise<string[]> {

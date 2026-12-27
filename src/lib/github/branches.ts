@@ -93,6 +93,11 @@ export type StaleBranch = {
 
 export type BranchReport = Snapshot & {
   branches: StaleBranch[];
+  /** When every repo was last read, and when they were last listed. `fetchedAt` also moves when a push has one reread. */
+  readAt?: string;
+  listedAt?: string;
+  /** By repo: what it takes to reread one on its own, or to see it needs no reread. Reports from before this have none. */
+  known?: Record<string, { id: string; pushedAt?: string | null }>;
   /** Repos checked. */
   repos: number;
   /** Repos with more branches than were read. */
@@ -125,31 +130,83 @@ export function staleBranches(repos: RepoNode[], now = Date.now()): StaleBranch[
       });
     }
   }
-  return out.sort((a, b) => REASON_RANK[a.reason] - REASON_RANK[b.reason] || a.committedAt.localeCompare(b.committedAt));
+  return out.sort(safestFirst);
 }
 
-/** `owners`: you plus TRIAGE_OWNERS. Up to `max` repos, most recently pushed first. */
-export async function fetchBranches(auth: GitHubAuth, owners: string[], max: number): Promise<BranchReport> {
-  const fetchedAt = new Date().toISOString();
-  const listed = await fetchOwnRepos(auth, {
-    name: "BranchRepos",
-    fields: "id",
-    node: z.object({ nameWithOwner: z.string(), id: z.string() }),
-    owners,
-    max,
-  });
-  const ids = listed.map((r) => r.id);
+const safestFirst = (a: StaleBranch, b: StaleBranch) =>
+  REASON_RANK[a.reason] - REASON_RANK[b.reason] || a.committedAt.localeCompare(b.committedAt);
+
+const isTruncated = (r: RepoNode) => (r.refs?.totalCount ?? 0) > BRANCHES_PER_REPO;
+
+/** `partial`: leave out repos GitHub can't read (just deleted, say) rather than fail. */
+async function readRepos(auth: GitHubAuth, ids: string[], partial = false): Promise<RepoNode[]> {
   const batches = Array.from({ length: Math.ceil(ids.length / REPOS_PER_REQUEST) }, (_, i) =>
     ids.slice(i * REPOS_PER_REQUEST, (i + 1) * REPOS_PER_REQUEST),
   );
   const answers = await mapLimit(batches, REQUESTS_AT_ONCE, async (batch) =>
-    branchesResponse.parse(await graphql(auth, BRANCHES_QUERY, { ids: batch, branches: BRANCHES_PER_REPO })),
+    branchesResponse.parse(await graphql(auth, BRANCHES_QUERY, { ids: batch, branches: BRANCHES_PER_REPO }, { partial })),
   );
-  const repos = answers.flatMap((a) => a.nodes).filter((r) => r !== null);
+  return answers.flatMap((a) => a.nodes).filter((r) => r !== null);
+}
+
+/**
+ * `owners`: you plus TRIAGE_OWNERS. Up to `max` repos, most recently pushed first. Listing them
+ * costs next to nothing and reading them all dozens of points of GitHub's hourly budget, so with a
+ * `previous` report only those pushed to since are read, and the ones in `changed`.
+ */
+export async function fetchBranches(
+  auth: GitHubAuth,
+  owners: string[],
+  max: number,
+  previous?: BranchReport,
+  changed: string[] = [],
+): Promise<BranchReport> {
+  const fetchedAt = new Date().toISOString();
+  const listed = await fetchOwnRepos(auth, {
+    name: "BranchRepos",
+    fields: "id pushedAt",
+    node: z.object({ nameWithOwner: z.string(), id: z.string(), pushedAt: z.string().nullish() }),
+    owners,
+    max,
+  });
+  const before = previous?.known;
+  const due = listed.filter(
+    (r) => !before?.[r.nameWithOwner] || before[r.nameWithOwner].pushedAt !== r.pushedAt || changed.includes(r.nameWithOwner),
+  );
+  const repos = await readRepos(
+    auth,
+    due.map((r) => r.id),
+  );
+  const known = Object.fromEntries(listed.map(({ nameWithOwner, id, pushedAt }) => [nameWithOwner, { id, pushedAt }]));
   return {
-    branches: staleBranches(repos, Date.parse(fetchedAt)),
-    repos: repos.length,
-    truncated: repos.filter((r) => (r.refs?.totalCount ?? 0) > BRANCHES_PER_REPO).map((r) => r.nameWithOwner),
+    ...merge(before ? previous : undefined, repos, fetchedAt, (repo) => repo in known),
+    repos: listed.length,
+    known,
+    readAt: before ? previous.readAt : fetchedAt,
+    listedAt: fetchedAt,
     fetchedAt,
   };
+}
+
+/** `previous` with the repos just read replaced, and the ones not to `keep` left out. */
+function merge(previous: BranchReport | undefined, repos: RepoNode[], at: string, keep: (repo: string) => boolean = () => true) {
+  const read = new Set(repos.map((r) => r.nameWithOwner));
+  const kept = (repo: string) => !read.has(repo) && keep(repo);
+  return {
+    branches: [...(previous?.branches.filter((b) => kept(b.repo)) ?? []), ...staleBranches(repos, Date.parse(at))].sort(safestFirst),
+    truncated: [...(previous?.truncated.filter(kept) ?? []), ...repos.filter(isTruncated).map((r) => r.nameWithOwner)],
+  };
+}
+
+/** The report's repos that changed since it was fetched. `changedAt`: epoch ms by lowercase repo. */
+export function changedRepos(report: BranchReport, changedAt: Record<string, number>): string[] {
+  const since = Date.parse(report.fetchedAt);
+  return Object.keys(report.known ?? {}).filter((repo) => (changedAt[repo.toLowerCase()] ?? 0) >= since);
+}
+
+/** After a push: the report with only `changed` reread. */
+export async function refetchBranches(auth: GitHubAuth, report: BranchReport, changed: string[]): Promise<BranchReport> {
+  const fetchedAt = new Date().toISOString();
+  const ids = changed.flatMap((repo) => report.known?.[repo]?.id ?? []);
+  return { ...report, ...merge(report, await readRepos(auth, ids, true), fetchedAt), fetchedAt };
 }

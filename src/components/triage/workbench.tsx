@@ -24,7 +24,7 @@ import { Rail, RailSkeleton } from "./rail";
 import { rowId } from "./row";
 import { SecurityCoverage, securityNotice } from "./security-notes";
 import { Shortcuts } from "./shortcuts";
-import { ErrorCard, StaleNotice } from "./states";
+import { ErrorCard, quotaBackAt, StaleNotice } from "./states";
 import { OnGitHub, Stream, StreamSkeleton, type RowNews } from "./stream";
 
 /** The inbox comes first; alerts, branches and stars are queries of their own that fill in as they land. */
@@ -312,7 +312,10 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       {branches.state === "ok" && branches.data.stale && show("hygiene") && (
         <Notice>
           <p role="status" className="text-sm text-muted-foreground">
-            GitHub didn't answer just now, so the branches are from {ago(branches.data.fetchedAt)}. It tries again every minute.
+            {quotaBackAt(branches.data.stale)
+              ? `GitHub's request limit is used up until ${quotaBackAt(branches.data.stale)}`
+              : "GitHub didn't answer just now"}
+            , so the branches are from {ago(branches.data.fetchedAt)}. It tries again every minute.
           </p>
         </Notice>
       )}

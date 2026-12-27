@@ -71,12 +71,17 @@ async function loadSnapshot<T extends Snapshot>(key: string, get: (query: { stor
   }
 }
 
-/** While GitHub is failing you see the last good inbox, so keep asking until there's a new one. */
+/**
+ * Whether to keep asking: you see an old snapshot while GitHub is failing, or nothing at all because
+ * its quota is spent. Until that resets the Hub answers without asking GitHub.
+ */
+const retrying = (result: Result<Snapshot> | undefined) => !!(result?.ok ? result.data.stale : result?.error.resetAt);
+
 export const useInbox = () =>
   useQuery({
     queryKey: ["inbox"],
     queryFn: () => loadSnapshot<Inbox>("inbox", async (query) => json(await api.inbox.$get({ query }))),
-    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 30_000 : false),
+    refetchInterval: (q) => (retrying(q.state.data) ? 30_000 : false),
   });
 
 /** Stars arrive live (a webhook invalidates this); follows have no webhook, so poll for them. */
@@ -88,7 +93,7 @@ export const useBranches = () =>
   useQuery({
     queryKey: ["branches"],
     queryFn: () => loadSnapshot<BranchReport>("branches", async (query) => json(await api.branches.$get({ query }))),
-    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.stale ? 60_000 : false),
+    refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : false),
   });
 
 export const useRateLimits = () =>
@@ -122,6 +127,18 @@ export async function refreshAll(onFresh?: () => void): Promise<void> {
     if (onFresh) notifyManager.schedule(onFresh);
   });
   void queryClient.invalidateQueries({ queryKey: ["rate-limits"] });
+}
+
+/**
+ * Catch up after missing live updates. Unlike Refresh it takes what the Hub has if that's current,
+ * so several tabs, or a page still loading, cost GitHub one read. The first round joins a load
+ * already under way; if something changed after that one started, the second gets it.
+ */
+export async function catchUp(): Promise<void> {
+  const keys = ["inbox", "activity", "branches", "security"];
+  for (let round = 0; round < 2; round++) {
+    await Promise.all(keys.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" }, { cancelRefetch: false })));
+  }
 }
 
 // ---------- One item, for the inspector ----------

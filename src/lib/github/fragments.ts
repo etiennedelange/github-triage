@@ -19,8 +19,11 @@ fragment PR on PullRequest {
   }
 }`;
 
-export const ITEM_FRAGMENTS = `${PR_FRAGMENT}
+/** For queries that only read issues. */
+export const ISSUE_FRAGMENT = `
 fragment Issue on Issue {
   __typename ${ITEM_FIELDS}
   assignees(first: 3) { nodes { login } }
 }`;
+
+export const ITEM_FRAGMENTS = `${PR_FRAGMENT}${ISSUE_FRAGMENT}`;
