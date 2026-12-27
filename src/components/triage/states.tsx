@@ -88,18 +88,17 @@ export function ErrorCard({ error, compact, oauth, onRetry }: { error: Failure; 
   );
 }
 
-/** Above a board GitHub couldn't refresh: how old it is. It retries by itself (see useInbox). */
+/** For a board GitHub couldn't refresh: how old it is. It retries by itself (see useInbox). */
 export function StaleNotice({ error, fetchedAt }: { error: Failure; fetchedAt: string }) {
   const { refetch, isFetching } = useInbox();
   const backAt = quotaBackAt(error);
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      <TriangleAlert aria-hidden className="size-4 text-amber" />
+    <div className="space-y-2">
       <p title={error.message}>
         {backAt
           ? `GitHub's request limit is used up until ${backAt}.`
           : `${error.kind === "github" ? "GitHub" : "The server"} didn't answer${error.status && error.status >= 500 ? ` (${error.status})` : ""}.`}{" "}
-        This list loaded {ago(fetchedAt)}.
+        The inbox is from {ago(fetchedAt)}.
       </p>
       {/* Trying before the limit resets can only fail. */}
       {!backAt && (

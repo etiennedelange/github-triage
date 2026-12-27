@@ -26,6 +26,7 @@ import { SecurityCoverage, securityNotice } from "./security-notes";
 import { Shortcuts } from "./shortcuts";
 import { ErrorCard, quotaBackAt, StaleNotice } from "./states";
 import { OnGitHub, Stream, StreamSkeleton, type RowNews } from "./stream";
+import type { Warning } from "./warnings";
 
 /** The inbox comes first; alerts, branches and stars are queries of their own that fill in as they land. */
 export function Workbench() {
@@ -286,37 +287,45 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const securityWarning = securityNotice(security, filters.repo, oauth);
   const aboutAlerts = !filters.queue || filters.queue === "emergency" || filters.queue === "alerts";
   const show = (...queues: QueueId[]) => !filters.queue || queues.includes(filters.queue);
-  const notices = (
-    <>
-      {inbox.stale && (
-        <Notice>
-          <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} />
-        </Notice>
-      )}
-      {low.map(({ name, budget }) => (
-        <Notice key={name}>
-          <p role="status" className="text-sm text-amber">
+  const warnings: Warning[] = [
+    ...(inbox.stale ? [{ key: "inbox", text: <StaleNotice error={inbox.stale} fetchedAt={inbox.fetchedAt} /> }] : []),
+    ...(branches.state === "ok" && branches.data.stale
+      ? [
+          {
+            key: "branches",
+            text: (
+              <p title={branches.data.stale.message}>
+                {!inbox.stale &&
+                  (quotaBackAt(branches.data.stale)
+                    ? `GitHub's request limit is used up until ${quotaBackAt(branches.data.stale)}. `
+                    : "GitHub didn't answer. ")}
+                Stale branches are from {ago(branches.data.fetchedAt)}.
+              </p>
+            ),
+          },
+        ]
+      : []),
+    // Once it's spent, the lines above say so.
+    ...low
+      .filter(({ name }) => name !== "GraphQL" || !inbox.stale?.resetAt)
+      .map(({ name, budget }) => ({
+        key: name,
+        text: (
+          <p>
             GitHub's {name} quota is running low: {budget.remaining.toLocaleString()} of {budget.limit.toLocaleString()} left until{" "}
             {new Date(budget.resetAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}. Live updates may pause.
           </p>
-        </Notice>
-      ))}
+        ),
+      })),
+  ];
+  const notices = (
+    <>
       {aboutAlerts && securityWarning && (
         <Notice title={security.state === "failed" ? "Security alerts" : undefined}>{securityWarning}</Notice>
       )}
       {branches.state === "failed" && show("hygiene") && (
         <Notice title="Branches">
           <ErrorCard error={branches.error} compact oauth={oauth} onRetry={branches.retry} />
-        </Notice>
-      )}
-      {branches.state === "ok" && branches.data.stale && show("hygiene") && (
-        <Notice>
-          <p role="status" className="text-sm text-muted-foreground">
-            {quotaBackAt(branches.data.stale)
-              ? `GitHub's request limit is used up until ${quotaBackAt(branches.data.stale)}`
-              : "GitHub didn't answer just now"}
-            , so the branches are from {ago(branches.data.fetchedAt)}. It tries again every minute.
-          </p>
         </Notice>
       )}
       {filters.queue === "activity" && activity.state === "failed" && (
@@ -388,7 +397,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   return (
     <WorkbenchContext value={workbench}>
       <Shell
-        header={<Header list={{ repos, filters, facets }} />}
+        header={<Header list={{ repos, filters, facets }} warnings={warnings} />}
         rail={
           <Rail filters={filters} facets={facets} repos={repos} health={health} unlisted={unlisted} unchecked={unchecked}>
             {!wide && <ApiBudgets className="pb-1.5" />}

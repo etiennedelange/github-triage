@@ -15,9 +15,10 @@ import { PriorityMenu, RepoMenu } from "./filter-menus";
 import { LiveStatus, NewVersion } from "./live";
 import { RefreshButton } from "./refresh-button";
 import { openShortcuts } from "./shortcuts";
+import { Warnings, type Warning } from "./warnings";
 
 /** `list`: the filters over it, once there is one. */
-export function Header({ list }: { list?: { repos: string[]; filters: Filters; facets: Facets } }) {
+export function Header({ list, warnings = [] }: { list?: { repos: string[]; filters: Filters; facets: Facets }; warnings?: Warning[] }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3 xl:pl-4">
       <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Repos and queues" onClick={() => overlay.set("rail")}>
@@ -49,6 +50,7 @@ export function Header({ list }: { list?: { repos: string[]; filters: Filters; f
         </div>
       )}
       <div className="flex shrink-0 items-center gap-1 lg:ml-auto">
+        <Warnings warnings={warnings} />
         <ApiBudgets className="mr-2 hidden xl:grid" />
         <NewVersion />
         <RefreshButton />
@@ -131,7 +133,7 @@ function BudgetLine({ name, hint, budget }: { name: string; hint: string; budget
   );
 }
 
-/** Which budgets are nearly gone, for the warning over the list. */
+/** Which budgets are nearly gone, for the warning in the header. */
 export function useLowBudgets(): { name: string; budget: Budget }[] {
   const { data } = useRateLimits();
   if (!data?.ok) return [];

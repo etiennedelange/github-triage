@@ -572,9 +572,16 @@ export class Hub extends DurableObject<EdgeEnv> {
     }
   }
 
-  /** Live, uncached: `/rate_limit` costs nothing against either budget. */
+  /**
+   * Live, uncached: `/rate_limit` costs nothing against either budget. GitHub can refuse some queries and
+   * answer others at the same moment, so if this says there's quota after all, the wait for the reset ends.
+   */
   getRateLimits(): Promise<Result<RateLimits>> {
-    return asResult(() => this.withAuth(fetchRateLimits));
+    return asResult(async () => {
+      const limits = await this.withAuth(fetchRateLimits);
+      if (limits.graphql.remaining >= limits.graphql.limit * 0.1) await this.ctx.storage.delete("graphqlPausedUntil");
+      return limits;
+    });
   }
 
   /** Latest completed scan, kicking off a new one in the background if there isn't a fresh enough one. */
