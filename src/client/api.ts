@@ -124,6 +124,18 @@ export async function refreshAll(onFresh?: () => void): Promise<void> {
   void queryClient.invalidateQueries({ queryKey: ["rate-limits"] });
 }
 
+/**
+ * Catch up after missing live updates. Unlike Refresh it takes what the Hub has if that's current,
+ * so several tabs, or a page still loading, cost GitHub one read. The first round joins a load
+ * already under way; if something changed after that one started, the second gets it.
+ */
+export async function catchUp(): Promise<void> {
+  const keys = ["inbox", "activity", "branches", "security"];
+  for (let round = 0; round < 2; round++) {
+    await Promise.all(keys.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" }, { cancelRefetch: false })));
+  }
+}
+
 // ---------- One item, for the inspector ----------
 
 /** Asked again once the item changes (`version`), and kept while you move up and down the list. */

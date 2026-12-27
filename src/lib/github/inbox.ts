@@ -6,20 +6,23 @@ import { z } from "zod";
 import type { Snapshot } from "@/lib/snapshot";
 import { checkState, issueNode, pullRequestNode, type ChecksState, type InboxSection } from "@/lib/triage";
 
-import { ITEM_FRAGMENTS } from "./fragments";
+import { ISSUE_FRAGMENT, PR_FRAGMENT } from "./fragments";
 import { graphql, rest, type GitHubAuth } from "./http";
 import { fetchOwnRepos } from "./repos";
 
 /**
  * One list per request, sent side by side: GitHub drops a query with a 502 at about 10 seconds,
- * and all five lists in one took 6 to 11. Both fragments are used, as GraphQL refuses unused ones.
+ * and all five lists in one took 6 to 11. Each asks only for its own kind: GitHub charges for the fields asked.
  */
-const listQuery = (section: InboxSection, name: string = section, first = 50) => `
+const listQuery = (section: InboxSection, name: string = section, first = 50) => {
+  const issues = section === "assigned" || section === "untriaged";
+  return `
 query Inbox_${name}($q: String!) {
   viewer { login avatarUrl }
-  ${section}: search(query: $q, type: ISSUE, first: ${first}) { issueCount nodes { ...PR ...Issue } }
+  ${section}: search(query: $q, type: ISSUE, first: ${first}) { issueCount nodes { ...${issues ? "Issue" : "PR"} } }
 }
-${ITEM_FRAGMENTS}`;
+${issues ? ISSUE_FRAGMENT : PR_FRAGMENT}`;
+};
 
 const searchOf = <T extends z.ZodType>(node: T) =>
   z.object({ issueCount: z.number(), nodes: z.array(node) }).transform((s) => ({ total: s.issueCount, items: s.nodes }));

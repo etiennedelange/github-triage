@@ -82,7 +82,8 @@ describe("after a push", () => {
     branches: [stale("me/App", "old"), stale("me/other", "kept")],
     repos: 2,
     truncated: ["me/other"],
-    ids: { "me/App": "A", "me/other": "B" },
+    known: { "me/App": { id: "A", pushedAt: "1" }, "me/other": { id: "B", pushedAt: "1" } },
+    readAt: daysAgo(0),
     listedAt: daysAgo(0),
     fetchedAt: daysAgo(0),
   };
@@ -107,5 +108,38 @@ describe("after a push", () => {
     expect(next.branches.map((b) => `${b.repo} ${b.name}`).sort()).toEqual(["me/App new", "me/other kept"]);
     expect(next).toMatchObject({ truncated: ["me/other"], listedAt: report.listedAt });
     expect(gone.branches).toHaveLength(2);
+  });
+
+  it("on Refresh reads only repos pushed to since, new ones, and those a webhook named", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const asked: string[] = [];
+    let listed = [
+      { nameWithOwner: "me/App", id: "A", pushedAt: "1" },
+      { nameWithOwner: "me/other", id: "B", pushedAt: "1" },
+    ];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      const { query, variables } = JSON.parse(init?.body as string) as { query: string; variables: { ids: string[] } };
+      if (query.includes("BranchRepos")) return Response.json({ data: { viewer: { repositories: { nodes: listed } } } });
+      asked.push(...variables.ids);
+      const nodes = variables.ids.map((id) => ({ ...repo([]), nameWithOwner: listed.find((r) => r.id === id)?.nameWithOwner }));
+      return Response.json({ data: { nodes } });
+    });
+    const refresh = async (changed?: string[]) => {
+      asked.length = 0;
+      return [await fetchBranches({ token: "t" }, ["me"], 50, report, changed), [...asked]] as const;
+    };
+    const [same, none] = await refresh();
+    expect(none).toEqual([]);
+    expect(same).toMatchObject({ branches: report.branches, truncated: ["me/other"], readAt: report.readAt });
+    expect((await refresh(["me/other"]))[1]).toEqual(["B"]);
+    // Pushed to, gone from the list, and new.
+    listed = [
+      { nameWithOwner: "me/App", id: "A", pushedAt: "2" },
+      { nameWithOwner: "me/new", id: "C", pushedAt: "1" },
+    ];
+    const [moved, read] = await refresh();
+    vi.unstubAllGlobals();
+    expect(read).toEqual(["A", "C"]);
+    expect(moved).toMatchObject({ branches: [], truncated: [], repos: 2 });
   });
 });

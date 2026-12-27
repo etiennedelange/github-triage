@@ -1,7 +1,7 @@
 import { CircleArrowUp } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { queryClient, refreshAll, useDeployedBuild, useInbox } from "@/client/api";
+import { catchUp, queryClient, useDeployedBuild, useInbox } from "@/client/api";
 import { Button } from "@/components/ui/button";
 import { serverEnvelope, type ServerMessage } from "@/edge/protocol";
 import type { ActionEffect } from "@/lib/actions";
@@ -188,11 +188,11 @@ export function applyEffect({ at, item, alertGone }: ActionEffect) {
   }));
 }
 
-/** Full refetch through the existing Refresh action; the new snapshot supersedes older patches. */
+/** The new snapshot supersedes older patches. */
 function resync() {
   if (resyncing) return;
   resyncing = true;
-  void refreshAll()
+  void catchUp()
     .catch(() => {}) // offline: the next reconnect asks again
     .finally(() => (resyncing = false));
 }

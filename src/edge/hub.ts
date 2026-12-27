@@ -38,11 +38,15 @@ const POLL_OVERLAP_MS = 5 * 60_000;
 const TEAMS_TTL_MS = 24 * 3_600_000;
 /** The stored inbox is served for this long; Refresh and webhook events end it early. */
 const INBOX_MAX_AGE_MS = 60_000;
+/** Longest wait for another request's answer; GitHub drops a query at about ten seconds. */
+const OTHERS_ANSWER_MS = 12_000;
 const DELIVERIES_KEPT = 200;
 /** Stars arrive by webhook; follows don't, so this is how late a new follower can show up. */
 const ACTIVITY_MAX_AGE_MS = 5 * 60_000;
 /** Push and PR-closed webhooks end it early; without webhooks (local mode) this is the lag. */
 const BRANCHES_MAX_AGE_MS = 15 * 60_000;
+/** Until then only repos pushed to are reread. A branch going idle, or a PR closing without a webhook, shows no push. */
+const BRANCHES_READ_ALL_MS = 60 * 60_000;
 
 /** How often an active Claude run is checked on GitHub when its runs are read. */
 const CLAUDE_CHECK_MS = 20_000;
@@ -90,6 +94,8 @@ export class Hub extends DurableObject<EdgeEnv> {
   private readonly tokens: TokenKeeper;
   /** Broadcast counter, mirrored to storage so it survives hibernation without gaps. */
   private seq = 0;
+  /** Which snapshots a request is fetching right now. Only markers: never await another request's work. */
+  private readonly asking = new Map<string, symbol>();
   /** The fake GitHub (see MOCK_GITHUB). */
   private mock?: { fetch: typeof fetch; log: MockLog };
 
@@ -171,8 +177,16 @@ export class Hub extends DurableObject<EdgeEnv> {
     const changes = changesFor(event, payload);
     if (!changes.length) return;
     const at = Date.now();
-    // Also marks the stored inbox out of date (isFresh). It's kept, for when GitHub can't answer.
+    // A tab that connects later compares this with what it shows.
     await this.ctx.storage.put("lastEventAt", at);
+    // Marks the stored inbox out of date (isFresh). It's kept, for when GitHub can't answer.
+    if (changes.some((c) => ["subject", "repo-prs", "resync"].includes(c.kind))) await this.ctx.storage.put("inboxChangedAt", at);
+    if (changes.some((c) => c.kind === "resync")) {
+      // Other repos may be visible now, so what's stored about them all is out of date too.
+      await this.ctx.storage.delete("activity");
+      const report = await this.ctx.storage.get<BranchReport>("branches");
+      if (report) await this.ctx.storage.put("branches", { ...report, readAt: undefined, listedAt: undefined } satisfies BranchReport);
+    }
     const stars = changes.flatMap((c) => (c.kind === "star" ? [c] : []));
     const activity = stars.length > 0;
     if (activity) {
@@ -226,8 +240,8 @@ export class Hub extends DurableObject<EdgeEnv> {
    * From storage while it's current; `force` (Refresh) refetches. `stored`: don't wait for GitHub
    * if there's anything to show; an old snapshot comes back marked `outdated`. When GitHub fails,
    * the last good one comes back marked `stale` rather than nothing.
-   * Concurrent callers may each refetch: sharing one in-flight promise across requests is
-   * exactly what hangs on Workers, and a duplicate GraphQL call is cheap.
+   * A caller that finds another already asking waits for that answer to be stored, by its own timer:
+   * sharing the in-flight promise across requests is exactly what hangs on Workers.
    */
   private snapshot<T extends Snapshot>(
     key: string,
@@ -239,6 +253,12 @@ export class Hub extends DurableObject<EdgeEnv> {
       const cached = await this.ctx.storage.get<T>(key);
       if (!force && cached && (await isCurrent(cached))) return cached;
       if (stored && cached) return { ...cached, outdated: true };
+      if (!force && (await this.othersAnswer(key))) {
+        const theirs = await this.ctx.storage.get<T>(key);
+        if (theirs && (await isCurrent(theirs))) return theirs;
+      }
+      const asking = Symbol(key);
+      this.asking.set(key, asking);
       try {
         const fetched = await fetchNew(cached);
         // A slow answer mustn't replace one GitHub was asked for later.
@@ -249,20 +269,33 @@ export class Hub extends DurableObject<EdgeEnv> {
       } catch (err) {
         console.error(`hub: ${key} failed`, err);
         return lastGood(cached, err);
+      } finally {
+        if (this.asking.get(key) === asking) this.asking.delete(key);
       }
     });
+  }
+
+  /** True once another request that was fetching `key` is done; false if none was, or it takes too long. */
+  private async othersAnswer(key: string): Promise<boolean> {
+    const asking = this.asking.get(key);
+    if (!asking) return false;
+    for (const until = Date.now() + OTHERS_ANSWER_MS; Date.now() < until;) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (this.asking.get(key) !== asking) return true;
+    }
+    return false;
   }
 
   private async owners(): Promise<string[]> {
     return [await this.viewerLogin(), ...splitList(this.env.TRIAGE_OWNERS)];
   }
 
-  /** PRs and issues. Any webhook may have changed them. */
+  /** PRs and issues, until a webhook about one. */
   getInbox(options: ReadOptions = {}): Promise<Result<Inbox>> {
     return this.snapshot(
       "inbox",
       options,
-      async (cached: Inbox) => isFresh(cached, INBOX_MAX_AGE_MS, await this.ctx.storage.get<number>("lastEventAt")),
+      async (cached: Inbox) => isFresh(cached, INBOX_MAX_AGE_MS, await this.ctx.storage.get<number>("inboxChangedAt")),
       async () => {
         const owners = await this.owners();
         return this.withAuth((auth) => fetchInbox(auth, owners));
@@ -300,22 +333,23 @@ export class Hub extends DurableObject<EdgeEnv> {
     });
   }
 
-  /** Stale branches. A push rereads only its repo; all of them are read every 15 minutes, or on Refresh. */
+  /** Stale branches. A push rereads only its repo; every 15 minutes, or on Refresh, any repo with pushes we weren't told of. */
   getBranches(options: ReadOptions = {}): Promise<Result<BranchReport>> {
     const changed = async (report: BranchReport) =>
       changedRepos(report, (await this.ctx.storage.get<Record<string, number>>("branchesChanged")) ?? {});
-    const allRead = (report: BranchReport) => !!report.listedAt && Date.now() - Date.parse(report.listedAt) < BRANCHES_MAX_AGE_MS;
+    const within = (at: string | undefined, ms: number) => !!at && Date.now() - Date.parse(at) < ms;
     return this.snapshot(
       "branches",
       options,
-      async (cached: BranchReport) => allRead(cached) && !(await changed(cached)).length,
+      async (cached: BranchReport) => within(cached.listedAt, BRANCHES_MAX_AGE_MS) && !(await changed(cached)).length,
       async (cached) => {
-        if (!options.force && cached && allRead(cached)) {
-          const repos = await changed(cached);
+        const repos = cached ? await changed(cached) : [];
+        if (!options.force && cached && within(cached.listedAt, BRANCHES_MAX_AGE_MS)) {
           return this.withAuth((auth) => refetchBranches(auth, cached, repos));
         }
         const owners = await this.owners();
-        return this.withAuth((auth) => fetchBranches(auth, owners, Number(this.env.TRIAGE_MAX_REPOS) || 50));
+        const previous = within(cached?.readAt, BRANCHES_READ_ALL_MS) ? cached : undefined;
+        return this.withAuth((auth) => fetchBranches(auth, owners, Number(this.env.TRIAGE_MAX_REPOS) || 50, previous, repos));
       },
     );
   }
@@ -381,7 +415,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       if (!("number" in action)) return { at };
 
       // The stored inbox is now out of date for the next page load.
-      await this.ctx.storage.put("lastEventAt", at);
+      await this.ctx.storage.put({ lastEventAt: at, inboxChangedAt: at });
       const key = subjectKey(action.repo, action.number);
       if (action.type === "rerun") await this.enqueue([key], RERUN_RECHECK_MS);
       // It worked, so failing to reread it isn't a failure: a webhook, the poll or Refresh catches up.

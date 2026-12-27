@@ -127,7 +127,8 @@ export async function graphql<T>(
   };
   if (!res.ok) throw failed(body.message ?? res.statusText, res.status);
   if (body.errors?.length && !(partial && body.data)) throw failed(describeErrors(body.errors), 200);
-  console.log(`github: ${name} took ${Date.now() - started}ms`);
+  const left = res.headers.get("x-ratelimit-remaining");
+  console.log(`github: ${name} took ${Date.now() - started}ms${left ? `, quota left ${left}` : ""}`);
   if (body.errors?.length) onErrors?.(body.errors);
   return body.data as T;
 }
