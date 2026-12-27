@@ -2,16 +2,21 @@
 name: github-triage
 description: What needs you across your GitHub repos, most urgent first.
 colors:
-  light: { ground: "#f6f7f9", panel: "#ffffff", highlight: "#e9ecf1", line: "#d8dde5", fg: "#11161d", fg-subtle: "#535e6e" }
-  dark: { ground: "#0d1117", panel: "#131720", highlight: "#1e2530", line: "#252c38", fg: "#e9edf3", fg-subtle: "#98a3b3" }
+  light:
+    { ground: "#f6f7f9", panel: "#ffffff", highlight: "#e9ecf1", line: "#d8dde5", fg: "#11161d", fg-body: "#3b4553", fg-subtle: "#535e6e" }
+  dark:
+    { ground: "#0d1117", panel: "#131720", highlight: "#1e2530", line: "#252c38", fg: "#e9edf3", fg-body: "#b9c2cf", fg-subtle: "#98a3b3" }
   tones-light: { crimson: "#b91c28", amber: "#855000", blue: "#0b5cc4", emerald: "#0d6b3a", violet: "#6438c4", slate: "#535e6e" }
   tones-dark: { crimson: "#ff7b75", amber: "#eaa94a", blue: "#6bb0ff", emerald: "#4ec583", violet: "#b99bff", slate: "#98a3b3" }
 typography:
   sans: "IBM Plex Sans: everything you read"
   mono: "IBM Plex Mono: numbers, repo slugs, paths, branches, diffs, quotas, keys"
-  title: { size: "20px", weight: 600 }
+  title: { size: "20px", weight: 600, tracking: "-0.01em" }
   row: { size: "15px", weight: 500 }
+  body: { size: "14px", weight: 400, line: "24px", color: "fg-body" }
   detail: { size: "13px", weight: 400 }
+  small: { size: "12px", weight: 400 }
+  diff: { size: "11px", weight: 400 }
 radius: "5px"
 ---
 
@@ -56,6 +61,8 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 - **An action has one definition** (`item-actions.tsx`), shared by the row, inspector, keyboard and palette. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
 - **Mono is for identifiers**, not for labels or decoration.
 - **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes.
+- **Reading and scanning are set differently.** Text you read (an item's description) is `body`, in `fg-body`; text you scan (names, times, counts) stays compact, in `fg-subtle`.
+- **12px is the smallest text**, except the diff preview: at 11px more of each line fits the inspector.
 - **Density:** two lines per row. As the list narrows, extra buttons go first, then the diff size, then the chips move under the title; the inspector always has everything.
 - **Motion** answers an action: the sync animation, a row that just changed, panels sliding over. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.

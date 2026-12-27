@@ -107,9 +107,9 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
     ]);
   return (
     <div className="sticky top-0 z-10 flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 bg-background/95 px-3 py-2.5 backdrop-blur-sm sm:px-4">
-      <h1 className="mr-1 flex items-baseline gap-2 text-xl font-semibold">
+      <h1 className="mr-1 flex items-baseline gap-2 text-xl font-semibold tracking-[-0.01em]">
         <FxText text={queue ? QUEUES[queue].label : "Triage inbox"} />
-        <span className="text-[13px] font-normal whitespace-nowrap text-muted-foreground" aria-live="polite">
+        <span className="text-[13px] font-normal tracking-normal whitespace-nowrap text-muted-foreground" aria-live="polite">
           <FxNumber value={count} /> {!queue && !all ? "actionable " : ""}
           {count === 1 ? "item" : "items"}
         </span>
