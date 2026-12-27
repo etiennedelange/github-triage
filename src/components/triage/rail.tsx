@@ -121,7 +121,7 @@ export function Rail({
                 spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-9 w-full rounded-md border border-field bg-background pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="h-9 w-full rounded-md border border-transparent bg-muted/60 pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
               />
             </div>
           )}

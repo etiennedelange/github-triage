@@ -160,7 +160,7 @@ const KEYS: [keys: string[], what: string][] = [
 const LEGEND: [tone: Tone, label: string, meaning: string][] = [
   ["crimson", "Red", "Leaked secrets, critical alerts, failing checks"],
   ["amber", "Amber", "Yours to fix: conflicts, changes requested, high alerts, 14+ days untouched"],
-  ["blue", "Blue", "Waiting for your review, what's selected, and what just changed"],
+  ["blue", "Blue", "Waiting for your review, keyboard focus, and what just changed"],
   ["emerald", "Green", "Clear to go: ready to merge, checks passing"],
   ["violet", "Violet", "Branches to clean up"],
   ["slate", "Grey", "Can wait: drafts, low alerts, bot updates, stars"],

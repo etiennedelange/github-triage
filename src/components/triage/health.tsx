@@ -235,7 +235,7 @@ function Moves({
       {moves.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet. Each change shows here with its cause.</p>}
       <ul onPointerLeave={(e) => e.pointerType === "mouse" && onPick()}>
         {shown.map((c) => (
-          <li key={c.settling ? "settling" : c.at} data-live={isNew(c) || undefined} className="border-t">
+          <li key={c.settling ? "settling" : c.at} data-live={isNew(c) || undefined} className="border-t py-1">
             <button
               type="button"
               aria-pressed={c === current}
@@ -243,7 +243,7 @@ function Moves({
               onPointerEnter={() => onPick(c.at)}
               onFocus={() => onPick(c.at)}
               className={cn(
-                "flex min-h-11 w-full cursor-pointer items-baseline gap-3 py-2.5 pr-2 text-left focus-visible:-outline-offset-2",
+                "flex min-h-9 w-full cursor-pointer items-baseline gap-3 rounded-md py-2 pr-2 text-left focus-visible:-outline-offset-2",
                 c === current && "bg-muted",
               )}
             >

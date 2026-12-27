@@ -3,9 +3,9 @@ name: github-triage
 description: What needs you across your GitHub repos, most urgent first.
 colors:
   light:
-    { ground: "#f7f7f6", panel: "#ffffff", highlight: "#e6e6e5", line: "#d8dde5", fg: "#11161d", fg-body: "#3b4553", fg-subtle: "#535e6e" }
+    { ground: "#f7f7f6", panel: "#ffffff", highlight: "#e6e6e5", line: "#dededc", fg: "#11161d", fg-body: "#3b4553", fg-subtle: "#535e6e" }
   dark:
-    { ground: "#101114", panel: "#08090b", highlight: "#1f2022", line: "#252c38", fg: "#e9edf3", fg-body: "#b9c2cf", fg-subtle: "#98a3b3" }
+    { ground: "#101114", panel: "#08090b", highlight: "#1f2022", line: "#28292c", fg: "#e9edf3", fg-body: "#b9c2cf", fg-subtle: "#98a3b3" }
   tones-light: { crimson: "#b91c28", amber: "#855000", blue: "#0b5cc4", emerald: "#0d6b3a", violet: "#6438c4", slate: "#535e6e" }
   tones-dark: { crimson: "#ff7b75", amber: "#eaa94a", blue: "#6bb0ff", emerald: "#4ec583", violet: "#b99bff", slate: "#98a3b3" }
   pink: { light: "#cc1f6d", on-light: "#ffffff", dark: "#ff5fa8", on-dark: "#14060d" }
@@ -49,7 +49,7 @@ The large tree is alive: it sways, and drops a leaf every few seconds that grows
 
 ## Colour means urgency
 
-Surfaces are plain neutrals: the page is the extreme (white, near-black), the list one step in from it. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
+Surfaces and lines are plain neutrals: the page is the extreme (white, near-black), the list one step in from it. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
 
 | Tone    | Means                                                                            |
 | ------- | -------------------------------------------------------------------------------- |
@@ -73,8 +73,8 @@ Surfaces are plain neutrals: the page is the extreme (white, near-black), the li
 - **An action has one definition** (`item-actions.tsx`), shared by the inspector, keyboard, palette and Health. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
 - **Mono is for code**: numbers, paths, branches, diffs. Repo names are read as words, so they are Sans.
 - **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes. Boxes you
-  type in are outlined in `line-field`, at least 3:1 against what they sit on. The search in the header is a button, so it has a soft
-  fill and no outline.
+  write in are outlined in `line-field`, at least 3:1 against what they sit on. The two searches, in the header and over the repos,
+  have a soft fill and an icon instead.
 - **Focus:** a solid blue ring. For a list item it goes round the whole row; Tab goes to the row
   and skips the small links in its details, which the inspector has too.
 - **Reading and scanning are set differently.** A description is `body`, in `fg-body`, at most 70 characters wide, whole, with its Markdown: headings, lists and code. Raw HTML in it is dropped and images are links. Text you scan stays compact, in `fg-subtle`.

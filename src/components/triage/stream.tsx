@@ -151,7 +151,10 @@ function SectionRows({
             type="button"
             aria-expanded={open}
             onClick={() => botsOpen.set(!open)}
-            className={cn(heading, "cursor-pointer text-left hover:bg-muted focus-visible:-outline-offset-2")}
+            className={cn(
+              heading,
+              "mx-2 my-1 w-[calc(100%-1rem)] cursor-pointer rounded-md pl-4 text-left hover:bg-muted/60 focus-visible:-outline-offset-2",
+            )}
           >
             <ChevronRight aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
             {label}
