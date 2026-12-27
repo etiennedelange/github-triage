@@ -157,7 +157,7 @@ The browser overlays these updates on the snapshot it fetched. A row that arrive
    - Repository permissions: read access to Metadata, Pull requests, Issues, Checks, Commit statuses, Contents, Dependabot alerts, Code scanning alerts and Secret scanning alerts. Make it **Read and write** for the [actions you want to use](#what-it-can-change-on-github), and add Actions to re-run checks. If you change this on an existing App, GitHub asks you to accept the new permissions on each installation. Organization permission: Members (read), so team review requests count.
    - Subscribe to events: Pull request, Pull request review, Issues, Issue comment, Check suite, Push, Repository, Star, Dependabot alert, Code scanning alert, Secret scanning alert. Installation events are sent to every App anyway.
    - Generate a client secret, then **install** the App on your account and on any orgs in `TRIAGE_OWNERS`.
-2. **Set the configuration.** Put `ALLOWED_LOGINS` (your login) and optionally `TRIAGE_OWNERS` in `wrangler.jsonc` → `vars`. Then add the secrets:
+2. **Set the configuration.** In `wrangler.jsonc`, remove `routes`, or replace its `pattern` with a domain on your own Cloudflare account: it holds mine, so the deploy would fail. Without it your host is `github-triage.<your-subdomain>.workers.dev`. Put `ALLOWED_LOGINS` (your login) and optionally `TRIAGE_OWNERS` in `vars`. Then add the secrets:
    ```sh
    pnpm wrangler secret put GITHUB_CLIENT_ID
    pnpm wrangler secret put GITHUB_CLIENT_SECRET
