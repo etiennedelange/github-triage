@@ -6,12 +6,14 @@ import {
   facets,
   groupItems,
   matches,
+  openLayers,
   PRIORITIES,
   QUEUE_IDS,
   rankRepos,
   repoHealth,
   workItems,
   type Filters,
+  type Layer,
   type WorkInput,
   type WorkItem,
 } from "./workbench";
@@ -223,5 +225,21 @@ describe("repos", () => {
     const list = items({ review: [pr({ repo: "o/b" }), pr({ repo: "o/b" }), pr()] });
     const open = [{ repo: "o/empty" }] as unknown as Parameters<typeof rankRepos>[1];
     expect(rankRepos(list, open)).toEqual(["o/b", "o/a", "o/empty"]);
+  });
+});
+
+describe("what Esc closes", () => {
+  it("goes back through the filters in the order they were set", () => {
+    const steps: Filters[] = [{ queue: "review" }, { queue: "review", repo: "acme/api" }, { queue: "review", repo: "acme/api", q: "fix" }];
+    let layers: Layer[] = [];
+    steps.forEach((now, i) => (layers = openLayers(layers, steps[i - 1] ?? {}, now)));
+    expect(layers).toEqual(["queue", "repo", "q"]);
+    expect(openLayers(layers, steps[2], steps[1])).toEqual(["queue", "repo"]);
+    // Another queue is the last thing opened.
+    expect(openLayers(["queue", "repo"], steps[1], { ...steps[1], queue: "merge" })).toEqual(["repo", "queue"]);
+  });
+
+  it("leaves a view of the whole inbox alone", () => {
+    expect(openLayers([], {}, { all: true })).toEqual([]);
   });
 });

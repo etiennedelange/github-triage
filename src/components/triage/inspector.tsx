@@ -8,6 +8,7 @@ import {
   Star,
   UserPlus,
   Eye,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
@@ -57,6 +58,7 @@ export function Inspector({ settled, activity }: { settled: boolean; activity: L
 const TYPE: Record<WorkItem["kind"], string> = { pr: "PR", issue: "Issue", alert: "Alert", branch: "Branch", event: "Activity" };
 
 function Title({ item }: { item: WorkItem }) {
+  const { close } = useWorkbench();
   const number =
     item.kind === "pr" ? item.pr.number : item.kind === "issue" ? item.issue.number : item.kind === "alert" ? item.alert.number : undefined;
   return (
@@ -77,6 +79,16 @@ function Title({ item }: { item: WorkItem }) {
         >
           <ExternalLink aria-hidden className="size-3.5" />
         </a>
+        {/* On small screens the panel has its own. */}
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Close"
+          title="Close (Esc)"
+          className="-my-1 -ml-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-xl:hidden"
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
       </div>
       <h2
         className={cn(

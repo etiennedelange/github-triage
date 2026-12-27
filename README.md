@@ -49,7 +49,7 @@ The logo is a tree that shows your overall health: full and green when little is
 | `1`–`9`              | Jump to a group                                                        |
 | `r`                  | Sync with GitHub                                                       |
 | `/`, Cmd/Ctrl+K      | Command palette: act on the item, switch queue or repo, filter, search |
-| `Esc`                | Clear the filters                                                      |
+| `Esc`                | Close what you opened last, one at a time, until nothing is open       |
 | `?`                  | All shortcuts, and what the colours mean                               |
 
 ## What it can change on GitHub

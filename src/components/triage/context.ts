@@ -11,10 +11,12 @@ export type Workbench = {
   active?: WorkItem;
   /** Opens it in the inspector; on small screens, over the list. */
   open: (id: string) => void;
+  /** Closes it, leaving nothing selected. */
+  close: () => void;
   /** Selects an item wherever it is, changing the filters if they hide it. */
   jump: (id: string) => void;
 };
-export const WorkbenchContext = createContext<Workbench>({ viewer: "", items: new Map(), open: () => {}, jump: () => {} });
+export const WorkbenchContext = createContext<Workbench>({ viewer: "", items: new Map(), open: () => {}, close: () => {}, jump: () => {} });
 export const useWorkbench = () => use(WorkbenchContext);
 
 /** The bot group in "Incoming" starts folded; how you leave it is remembered. */

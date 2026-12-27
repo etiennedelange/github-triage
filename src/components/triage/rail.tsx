@@ -26,6 +26,7 @@ export function Rail({
   unlisted,
   unchecked,
   onHealth,
+  empty,
   inbox,
   children,
 }: {
@@ -39,6 +40,8 @@ export function Rail({
   unchecked: ReadonlySet<QueueId>;
   /** On the Health page, so none of the inbox's filters are on screen. */
   onHealth: boolean;
+  /** Everything is closed, the inbox too. */
+  empty: boolean;
   /** What the inbox shows with no filters. */
   inbox: number;
   /** Pinned at the bottom. */
@@ -54,7 +57,7 @@ export function Rail({
   const listed = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
   const shown = searching ? searchRepos(repos, query, viewer) : listed;
   const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
-  const home = !onHealth && filterHref(filters) === "/";
+  const home = !onHealth && !empty && filterHref(filters) === "/";
   return (
     <>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
@@ -85,7 +88,11 @@ export function Rail({
               />
             </div>
           )}
-          <Item href={filterHref({ ...filters, repo: undefined })} active={!filters.repo && !home && !onHealth} count={facets.allRepos}>
+          <Item
+            href={filterHref({ ...filters, repo: undefined })}
+            active={!filters.repo && !home && !onHealth && !empty}
+            count={facets.allRepos}
+          >
             All repos
           </Item>
           {shown.map((repo) => {
