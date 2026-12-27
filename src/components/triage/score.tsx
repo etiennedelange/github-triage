@@ -37,10 +37,12 @@ export function useScoreLine(score: Score | undefined, now: number): Reading[] {
     if (fresh === undefined || !loaded) return;
     const next = JSON.parse(fresh) as Score;
     if (last === next.value && posted) return;
+    // Nothing moved, so there's nothing to wait out, and a change right after loading can already say why.
+    const wait = last === next.value ? 0 : SETTLE_MS;
     const id = setTimeout(() => {
       posted = true;
       void recordScore(next).catch(() => {});
-    }, SETTLE_MS);
+    }, wait);
     return () => clearTimeout(id);
   }, [fresh, loaded, last]);
 
