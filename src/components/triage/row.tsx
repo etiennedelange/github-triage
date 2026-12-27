@@ -1,8 +1,6 @@
 import { Bot, ChartPie, Cloud, MessageSquare, Package, ShieldCheck, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
-import { unmark } from "@/client/marks";
-import { Button } from "@/components/ui/button";
 import { botKind, type BotKind } from "@/lib/bots";
 import { relativeAge, type Issue, type PullRequest } from "@/lib/triage";
 import { cn } from "@/lib/utils";
@@ -11,22 +9,16 @@ import { QUEUES, type WorkItem } from "@/lib/workbench";
 import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, iconOf, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeProgress, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
-import { ActionButton, itemActions } from "./item-actions";
 
 export const rowId = (id: string) => `row ${id}`;
 
 /**
- * One item. The line on its left is its urgency; its number sits in the gutter,
- * like a line number in a diff. The one open in the inspector is washed in blue.
- * It says what it is, where and when, and its state if that needs you. Its first action shows on the
- * row you're on or point at; the inspector has the rest.
+ * One item: what it is, then its state if that needs you, where and when. Every row is set alike:
+ * its group says how urgent it is, and the page it opens has the rest.
  */
 export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
   const workbench = useWorkbench();
   const active = workbench.active?.id === item.id;
-  const { icon: Icon, label } = iconOf(item);
-  const action = itemActions(item, workbench).find((a) => !a.inspectorOnly);
-  const number = item.kind === "pr" ? item.pr.number : item.kind === "issue" ? item.issue.number : undefined;
 
   // The title is the keyboard's way in; a click anywhere else on the row does the same.
   const onClick = (e: MouseEvent<HTMLElement>) => {
@@ -44,59 +36,26 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
       data-tone={item.tone}
       onClick={onClick}
       className={cn(
-        "group/row relative flex cursor-pointer items-center gap-x-4 border-t py-3.5 pr-3 pl-1.5 hover:bg-muted/50 sm:pr-5",
+        "relative cursor-pointer rounded-md py-1.5 pr-4 pl-6 hover:bg-muted/60",
         // The whole row is what you are on, so the ring goes round it.
         "has-[[data-row-link]:focus-visible]:outline-2 has-[[data-row-link]:focus-visible]:-outline-offset-2 has-[[data-row-link]:focus-visible]:outline-ring",
-        active && "bg-blue/15 hover:bg-blue/15",
+        active && "bg-muted hover:bg-muted",
       )}
     >
-      {/* Only what's urgent is marked: a line on every row would mark none. */}
-      {item.tone !== "slate" && <span aria-hidden className="absolute inset-y-3.5 left-1.5 w-[3px] rounded-full bg-tone" />}
-      <span className="flex w-10 shrink-0 justify-end self-start font-mono text-[13px] leading-6 text-muted-foreground sm:w-13">
-        <span className="sr-only">{label}</span>
-        {number ?? <Icon aria-hidden className="mt-1 size-4" />}
-      </span>
-      <div className="min-w-0 flex-1">
-        <a
-          href={item.url}
-          data-row-link
-          aria-current={active ? "true" : undefined}
-          title={item.title}
-          className="flex min-w-0 text-base leading-6 font-medium outline-none!"
-        >
-          <span
-            className={cn("truncate max-sm:line-clamp-2 max-sm:whitespace-normal", item.kind === "branch" && "font-mono text-sm leading-6")}
-          >
-            {item.title}
-          </span>
-        </a>
-        {/* One line: what doesn't fit wraps out of sight whole, rather than being cut mid-word. */}
-        <div className="mt-0.5 flex h-6 min-w-0 flex-wrap items-center gap-x-4 overflow-clip text-sm leading-6 whitespace-nowrap text-muted-foreground *:h-6 *:max-w-full">
-          <Meta item={item} />
-        </div>
-        <div className="mt-1 flex flex-wrap gap-x-3 empty:hidden @xl:hidden">
-          <Chips item={item} />
-        </div>
-      </div>
-      {/* Always takes its room, so nothing moves when it shows. */}
-      <div
-        className={cn(
-          "hidden w-28 shrink-0 justify-end @lg:flex",
-          !item.mark &&
-            !active &&
-            "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100",
-        )}
+      <a
+        href={item.url}
+        data-row-link
+        aria-current={active ? "true" : undefined}
+        title={item.title}
+        className={cn("block truncate text-[15px] leading-6 outline-none!", item.kind === "branch" && "font-mono text-sm leading-6")}
       >
-        {item.mark ? (
-          <Button variant="outline" size="xs" onClick={() => unmark(item.id)} aria-label={`Bring back: ${item.title}`}>
-            Bring back
-          </Button>
-        ) : (
-          action && <ActionButton action={action} item={item} />
-        )}
-      </div>
-      <div className="hidden shrink-0 items-center gap-4 @xl:not-empty:flex">
+        <span className="sr-only">{iconOf(item).label}: </span>
+        {item.title}
+      </a>
+      {/* One line: what doesn't fit wraps out of sight whole, rather than being cut mid-word. */}
+      <div className="flex h-5 min-w-0 flex-wrap items-center gap-x-3 overflow-clip text-[13px] leading-5 whitespace-nowrap text-muted-foreground *:h-5 *:max-w-full">
         <Chips item={item} />
+        <Meta item={item} />
       </div>
     </li>
   );
@@ -150,7 +109,7 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
   const { viewer } = useWorkbench();
   // Long names are shortened, so the age always has room.
   const alone = (item.kind === "pr" && item.mine) || item.kind === "event";
-  const repo = item.repo && <RepoName repo={item.repo} className={cn("text-fg-body", alone ? "max-w-3/5!" : "max-w-9/20!")} />;
+  const repo = item.repo && <RepoName repo={item.repo} className={cn(alone ? "max-w-3/5!" : "max-w-1/2!")} />;
   switch (item.kind) {
     case "pr":
     case "issue": {
@@ -188,7 +147,7 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
             <>
               {/* "tool · path" from code scanning. */}
               {item.alert.detail.split(" · ").map((part) => (
-                <span key={part} title={part} className="truncate font-mono text-[13px] leading-6">
+                <span key={part} title={part} className="truncate font-mono text-xs leading-5">
                   {part}
                 </span>
               ))}

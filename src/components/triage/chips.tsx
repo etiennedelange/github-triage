@@ -119,7 +119,7 @@ export const SOURCE: Record<AlertSource, { icon: LucideIcon; label: string }> = 
 
 export function DiffStat({ pr }: { pr: PullRequest }) {
   return (
-    <span className="font-mono text-[13px] whitespace-nowrap">
+    <span className="font-mono text-[0.93em] whitespace-nowrap">
       <span className="text-emerald">+{pr.additions}</span> <span className="text-crimson">-{pr.deletions}</span>
     </span>
   );

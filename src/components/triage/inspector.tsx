@@ -1,30 +1,15 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleCheck,
-  CircleDashed,
-  CircleX,
-  ExternalLink,
-  GitMerge,
-  Star,
-  UserPlus,
-  Eye,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, CircleCheck, CircleDashed, CircleX, ExternalLink, X, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import { useAlertDetail, useIssueDetail, usePrDetail } from "@/client/api";
 import { mark, SNOOZES, unmark } from "@/client/marks";
 import { toast } from "@/client/toasts";
-import { AppLink, filterHref } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Activity } from "@/lib/github/activity";
 import type { CheckOutcome, CheckSummary, DiffFile, PrDetail } from "@/lib/github/detail";
 import type { Failure, Result } from "@/lib/github/result";
-import type { SecurityAlert } from "@/lib/triage";
+import type { Issue, SecurityAlert } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import type { ItemOf, WorkItem } from "@/lib/workbench";
 
@@ -33,73 +18,91 @@ import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
 import { menuContent, menuItem } from "./filter-menus";
 import { ActionButton, itemActions, revokeUrl } from "./item-actions";
-import type { Loaded } from "./loaded";
 import { Comments } from "./row";
 
 /** `settled`: you've stopped on this item, so it's worth asking GitHub about. */
-export function Inspector({ settled, activity }: { settled: boolean; activity: Loaded<Activity> }) {
+export function Inspector({ settled }: { settled: boolean }) {
   const { active } = useWorkbench();
   return (
-    <>
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 2xl:px-7">
-        {active ? (
-          <article key={active.id} aria-label="Selected item" className="space-y-5">
-            <Title item={active} />
-            <Detail item={active} settled={settled} />
-          </article>
-        ) : (
-          <p className="py-16 text-center text-sm text-muted-foreground">Select an item to see it here.</p>
-        )}
-      </div>
-      <RecentActivity activity={activity} />
-    </>
+    <div className="@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {active ? (
+        <article
+          key={active.id}
+          aria-label="Selected item"
+          className="mx-auto grid max-w-184 grid-cols-1 gap-x-14 gap-y-7 px-4 pt-4 pb-16 @2xl:px-10 @2xl:pt-9 @4xl:max-w-272 @4xl:grid-cols-[minmax(0,1fr)_13rem] @4xl:grid-rows-[auto_1fr]"
+        >
+          <Detail item={active} settled={settled} />
+        </article>
+      ) : (
+        <p className="py-24 text-center text-muted-foreground">Pick an item to read it here.</p>
+      )}
+    </div>
   );
 }
 
 const TYPE: Record<WorkItem["kind"], string> = { pr: "PR", issue: "Issue", alert: "Alert", branch: "Branch", event: "Activity" };
 
-function Title({ item }: { item: WorkItem }) {
+/**
+ * One item as a page: what it is and what you can do about it, then its text. The facts sit beside the
+ * text where there's room, as an index does in a book, and in a line above it where there isn't.
+ */
+function Page({
+  item,
+  detail,
+  facts,
+  labelled,
+  children,
+}: {
+  item: WorkItem;
+  detail?: PrDetail;
+  facts: Record<string, ReactNode>;
+  /** The facts mean nothing without their names, so those stay in a narrow pane too. */
+  labelled?: boolean;
+  children?: ReactNode;
+}) {
   const { close } = useWorkbench();
   const number =
     item.kind === "pr" ? item.pr.number : item.kind === "issue" ? item.issue.number : item.kind === "alert" ? item.alert.number : undefined;
+  const icon =
+    "-my-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground";
   return (
-    <header className="space-y-2.5">
-      <div className="flex min-w-0 items-center gap-2 pb-1 text-sm">
-        <p className="shrink-0 whitespace-nowrap text-muted-foreground">
-          {TYPE[item.kind]}
-          {number !== undefined && <span className="font-mono text-foreground"> #{number}</span>}
-        </p>
-        <span className="ml-auto min-w-0">{item.repo && <RepoName repo={item.repo} />}</span>
-        <a
-          href={item.url}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Open on GitHub"
-          title="Open on GitHub (o)"
-          className="-my-1 grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+    <>
+      {/* Its urgency, said once: the line down its side. */}
+      <header data-tone={item.tone} className="space-y-3 border-l-2 border-tone bg-background px-5 py-4 @2xl:px-6 @2xl:py-5">
+        <div className="flex min-w-0 items-center gap-1 text-sm">
+          <p className="mr-auto flex min-w-0 gap-2 whitespace-nowrap text-muted-foreground">
+            {item.repo && (
+              <>
+                <RepoName repo={item.repo} />
+                <span aria-hidden>/</span>
+              </>
+            )}
+            <span className="shrink-0">
+              {TYPE[item.kind]}
+              {number !== undefined && ` #${number}`}
+            </span>
+          </p>
+          <a href={item.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub" title="Open on GitHub (o)" className={icon}>
+            <ExternalLink aria-hidden className="size-4" />
+          </a>
+          {/* On small screens the panel has its own. */}
+          <button type="button" onClick={close} aria-label="Close" title="Close (Esc)" className={cn(icon, "max-lg:hidden")}>
+            <X aria-hidden className="size-4" />
+          </button>
+        </div>
+        <h2
+          className={cn(
+            "leading-[1.25] font-semibold break-words",
+            item.kind === "branch" ? "font-mono text-lg" : "text-2xl tracking-[-0.015em] @2xl:text-[1.75rem]",
+          )}
         >
-          <ExternalLink aria-hidden className="size-3.5" />
-        </a>
-        {/* On small screens the panel has its own. */}
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close"
-          title="Close (Esc)"
-          className="-my-1 -ml-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-xl:hidden"
-        >
-          <X aria-hidden className="size-3.5" />
-        </button>
-      </div>
-      <h2
-        className={cn(
-          "text-2xl leading-[1.25] font-semibold tracking-[-0.015em] break-words",
-          item.kind === "branch" && "font-mono text-base tracking-normal",
-        )}
-      >
-        {item.title}
-      </h2>
-    </header>
+          {item.title}
+        </h2>
+        <Controls item={item} detail={detail} />
+      </header>
+      <Facts facts={facts} labelled={labelled} />
+      <div className="min-w-0 space-y-7 empty:hidden @2xl:pr-2 @4xl:col-start-1">{children}</div>
+    </>
   );
 }
 
@@ -117,10 +120,6 @@ function Detail({ item, settled }: { item: WorkItem; settled: boolean }) {
       return <EventBody item={item} />;
   }
 }
-
-const Byline = ({ children }: { children: ReactNode }) => (
-  <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">{children}</p>
-);
 
 /** What a request for more about an item came to. */
 function detailOf<T>(q: { data?: Result<T>; error: Error | null }): { data?: T; failure?: Failure } {
@@ -143,51 +142,51 @@ function Missing({ failure, what }: { failure: Failure; what: string }) {
 function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
   const { pr, mine } = item;
   const { data, failure } = detailOf(usePrDetail(pr, settled));
+  const checks = data?.checks;
   return (
-    <>
-      <div className="space-y-2.5">
-        <Byline>
-          <span className="text-foreground">{pr.author}</span>
-          <Age iso={pr.updatedAt} stale />
-          <DiffStat pr={pr} />
-          {data && (
-            <>
-              {data.files} {data.files === 1 ? "file" : "files"}
-            </>
-          )}
-          {pr.comments > 0 && (
-            <>
-              <Comments item={pr} />
-            </>
-          )}
-        </Byline>
-        <div className="flex flex-wrap gap-x-3">
-          <PrStateChip pr={pr} mine={mine} asked={item.home === "review"} />
-          <CiChip state={pr.checks} />
-          {pr.claude && <ClaudeStatusPill status={pr.claude} />}
-        </div>
-        {data && (
-          <p className="truncate font-mono text-xs text-muted-foreground" title={`${data.head} into ${data.base}`}>
+    <Page
+      item={item}
+      detail={data}
+      facts={{
+        State: <PrStateChip pr={pr} mine={mine} asked={item.home === "review"} />,
+        Checks: pr.checks !== "none" && (
+          <a href={`${pr.url}/checks`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:underline">
+            <CiChip state={pr.checks} />
+            {/* A ratio only when every check was counted. */}
+            {checks && <span className="text-muted-foreground">{checks.partial ? checks.total : `${checks.passed}/${checks.total}`}</span>}
+          </a>
+        ),
+        Author: pr.author,
+        Updated: <Age iso={pr.updatedAt} stale />,
+        Size: (
+          <>
+            <DiffStat pr={pr} />
+            {data && ` in ${data.files} ${data.files === 1 ? "file" : "files"}`}
+          </>
+        ),
+        Branch: data && (
+          <span className="font-mono text-[13px] break-all">
             {data.head} into {data.base}
-          </p>
-        )}
-      </div>
-      <Controls item={item} detail={data} />
+          </span>
+        ),
+        Comments: pr.comments > 0 && <Comments item={pr} />,
+        Claude: pr.claude && <ClaudeStatusPill status={pr.claude} />,
+        Labels: pr.labels.length > 0 && <Labels labels={pr.labels} />,
+      }}
+    >
       {failure ? (
         <Missing failure={failure} what="the diff and checks" />
       ) : data ? (
         <>
-          {data.checks && <Checks checks={data.checks} url={`${pr.url}/checks`} />}
-          <Diff files={data.diff} total={data.files} url={`${pr.url}/files`} />
+          {/* What it's for, then what it does. */}
+          {checks && checks.notable.length > 0 && <Checks checks={checks} />}
           {data.body && <Body text={data.body} />}
+          <Diff files={data.diff} total={data.files} url={`${pr.url}/files`} />
         </>
       ) : (
-        <div aria-busy aria-label="Loading the diff" className="space-y-2">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-36" />
-        </div>
+        <Lines label="Loading the description" />
       )}
-    </>
+    </Page>
   );
 }
 
@@ -197,40 +196,34 @@ const OUTCOME: Record<CheckOutcome, { icon: LucideIcon; className: string; words
   pending: { icon: CircleDashed, className: "text-muted-foreground", words: "running" },
 };
 
-function Checks({ checks, url }: { checks: CheckSummary; url: string }) {
-  const { total, passed, notable, partial } = checks;
+/** The ones to know about, by name. */
+function Checks({ checks: { notable } }: { checks: CheckSummary }) {
   return (
-    <section aria-label="Checks" className="space-y-1.5 text-sm">
-      <a href={url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-        {/* A ratio only when every check was counted. */}
-        {partial ? `${total} checks` : `${passed}/${total} checks passed`}
-      </a>
-      {notable.length > 0 && (
-        <ul className="space-y-1 text-[13px]">
-          {notable.map((c) => {
-            const { icon: Icon, className, words } = OUTCOME[c.outcome];
-            const name = <span className="truncate">{c.name}</span>;
-            return (
-              <li key={`${c.name} ${c.url}`} className="flex min-w-0 items-center gap-1.5">
-                <Icon aria-hidden className={cn("size-3.5 shrink-0", className)} />
-                {c.url && /^https?:/.test(c.url) ? (
-                  <a
-                    href={c.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="-my-1 min-w-0 truncate rounded-sm py-1 hover:underline focus-visible:-outline-offset-2"
-                  >
-                    {name}
-                  </a>
-                ) : (
-                  name
-                )}
-                <span className="shrink-0 text-muted-foreground">{words}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <section aria-label="Checks" className="text-sm">
+      <ul className="space-y-1.5">
+        {notable.map((c) => {
+          const { icon: Icon, className, words } = OUTCOME[c.outcome];
+          const name = <span className="truncate">{c.name}</span>;
+          return (
+            <li key={`${c.name} ${c.url}`} className="flex min-w-0 items-center gap-1.5">
+              <Icon aria-hidden className={cn("size-3.5 shrink-0", className)} />
+              {c.url && /^https?:/.test(c.url) ? (
+                <a
+                  href={c.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="-my-1 min-w-0 truncate rounded-sm py-1 hover:underline focus-visible:-outline-offset-2"
+                >
+                  {name}
+                </a>
+              ) : (
+                name
+              )}
+              <span className="shrink-0 text-muted-foreground">{words}</span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -287,8 +280,12 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
   );
 }
 
+const Prose = lazy(() => import("./prose"));
+
 const Body = ({ text }: { text: string }) => (
-  <p className="max-w-[68ch] text-base leading-7 break-words whitespace-pre-line text-fg-body">{text}</p>
+  <Suspense fallback={<Lines label="Loading the description" />}>
+    <Prose text={text} />
+  </Suspense>
 );
 
 // ---------- Issue ----------
@@ -297,32 +294,16 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
   const { issue } = item;
   const { data, failure } = detailOf(useIssueDetail(issue, settled));
   return (
-    <>
-      <Byline>
-        <span className="text-foreground">{issue.author}</span>
-        <Age iso={issue.updatedAt} />
-        {issue.comments > 0 && (
-          <>
-            <Comments item={issue} />
-          </>
-        )}
-      </Byline>
-      {issue.labels.length > 0 && (
-        <ul aria-label="Labels" className="flex flex-wrap gap-x-3 gap-y-1">
-          {issue.labels.map((l) => (
-            <li key={l.name} className="flex min-h-5.5 items-center gap-1.5 text-[13px]">
-              <span
-                aria-hidden
-                className="size-2 shrink-0 rounded-full ring-1 ring-foreground/20"
-                style={{ backgroundColor: `#${l.color}` }}
-              />
-              {l.name}
-            </li>
-          ))}
-        </ul>
-      )}
-      {issue.assignees.length > 0 && <Facts facts={{ "Assigned to": issue.assignees.join(", ") }} />}
-      <Controls item={item} />
+    <Page
+      item={item}
+      facts={{
+        Author: issue.author,
+        Updated: <Age iso={issue.updatedAt} />,
+        "Assigned to": issue.assignees.join(", "),
+        Comments: issue.comments > 0 && <Comments item={issue} />,
+        Labels: issue.labels.length > 0 && <Labels labels={issue.labels} />,
+      }}
+    >
       {failure ? (
         <Missing failure={failure} what="the description" />
       ) : data ? (
@@ -330,9 +311,20 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
       ) : (
         <Lines label="Loading the description" />
       )}
-    </>
+    </Page>
   );
 }
+
+const Labels = ({ labels }: { labels: Issue["labels"] }) => (
+  <ul className="flex flex-wrap gap-x-3 gap-y-1">
+    {labels.map((l) => (
+      <li key={l.name} className="flex items-center gap-1.5">
+        <span aria-hidden className="size-2 shrink-0 rounded-full ring-1 ring-foreground/20" style={{ backgroundColor: `#${l.color}` }} />
+        {l.name}
+      </li>
+    ))}
+  </ul>
+);
 
 const Lines = ({ label }: { label: string }) => (
   <div aria-busy aria-label={label} className="space-y-2">
@@ -342,21 +334,26 @@ const Lines = ({ label }: { label: string }) => (
   </div>
 );
 
-function Facts({ facts }: { facts: Record<string, ReactNode> }) {
+function Facts({ facts, labelled }: { facts: Record<string, ReactNode>; labelled?: boolean }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+    <dl
+      className={cn(
+        "gap-x-4 gap-y-1.5 text-sm @4xl:sticky @4xl:top-9 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:block @4xl:space-y-4 @4xl:self-start @4xl:pt-5",
+        labelled ? "grid grid-cols-[auto_1fr]" : "flex flex-wrap items-center",
+      )}
+    >
       {Object.entries(facts)
         .filter(([, value]) => value)
         .map(([name, value]) => (
-          <div key={name} className="contents">
-            <dt className="text-muted-foreground">{name}</dt>
+          <div key={name} className={cn("min-w-0 @4xl:block", labelled && "contents")}>
+            <dt className={cn("text-muted-foreground @4xl:not-sr-only @4xl:mb-0.5", !labelled && "sr-only")}>{name}</dt>
             <dd className="min-w-0 break-words">{value}</dd>
           </div>
         ))}
     </dl>
   );
 }
-const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-xs">{children}</span>;
+const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-[13px]">{children}</span>;
 
 // ---------- Security alert ----------
 
@@ -365,27 +362,26 @@ function AlertBody({ item, settled }: { item: ItemOf<"alert">; settled: boolean 
   const { data, failure } = detailOf(useAlertDetail(alert, settled));
   const { jump } = useWorkbench();
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <SeverityChip severity={alert.severity} />
-        <Chip tone="slate">{SOURCE[alert.source].label}</Chip>
-      </div>
-      <Facts
-        facts={{
-          Package: alert.source === "dependabot" && alert.detail && <Mono>{alert.detail}</Mono>,
-          // The detail is "tool · path"; the path is below, with its line.
-          "Found by": alert.source === "code-scanning" && alert.detail.split(" · ")[0],
-          File: data?.path && <Mono>{data.path}</Mono>,
-          Affected: data?.affected && <Mono>{data.affected}</Mono>,
-          "Fixed in": data?.fixedIn && <Mono>{data.fixedIn}</Mono>,
-          Rule: alert.source === "code-scanning" && data?.id && <Mono>{data.id}</Mono>,
-          Advisory: alert.source === "dependabot" && data?.id && <Mono>{data.id}</Mono>,
-          "Key is": data?.validity !== "unknown" && data?.validity,
-          Found: <Age iso={alert.createdAt} verb="Found" />,
-        }}
-      />
+    <Page
+      item={item}
+      labelled
+      facts={{
+        Severity: <SeverityChip severity={alert.severity} />,
+        Source: SOURCE[alert.source].label,
+        Package: alert.source === "dependabot" && alert.detail && <Mono>{alert.detail}</Mono>,
+        // The detail is "tool · path"; the path is below, with its line.
+        "Found by": alert.source === "code-scanning" && alert.detail.split(" · ")[0],
+        File: data?.path && <Mono>{data.path}</Mono>,
+        Affected: data?.affected && <Mono>{data.affected}</Mono>,
+        "Fixed in": data?.fixedIn && <Mono>{data.fixedIn}</Mono>,
+        Rule: alert.source === "code-scanning" && data?.id && <Mono>{data.id}</Mono>,
+        Advisory: alert.source === "dependabot" && data?.id && <Mono>{data.id}</Mono>,
+        "Key is": data?.validity !== "unknown" && data?.validity,
+        Found: <Age iso={alert.createdAt} verb="Found" />,
+      }}
+    >
       {failure ? <Missing failure={failure} what="the alert's details" /> : !data && <Lines label="Loading the alert's details" />}
-      <section className="space-y-1 text-[15px] leading-snug">
+      <section className="max-w-[70ch] space-y-2 text-[17px] leading-7">
         <h3 className="sr-only">What to do</h3>
         <p>{guidance(alert, data?.fixedIn, !!data)}</p>
         {fix && (
@@ -398,9 +394,8 @@ function AlertBody({ item, settled }: { item: ItemOf<"alert">; settled: boolean 
           </button>
         )}
       </section>
-      <Controls item={item} />
       {data?.description && <Body text={data.description} />}
-    </>
+    </Page>
   );
 }
 
@@ -425,42 +420,36 @@ function BranchBody({ item }: { item: ItemOf<"branch"> }) {
   const { branch } = item;
   const state = BRANCH_STATE[branch.reason];
   return (
-    <>
-      <Chip tone={state.tone}>{state.words}</Chip>
-      <Facts
-        facts={{
-          "Pull request": branch.pr ? (
-            <a href={branch.pr.url} target="_blank" rel="noreferrer" className="hover:underline">
-              <Mono>#{branch.pr.number}</Mono>, {branch.reason}
-            </a>
-          ) : (
-            "None"
-          ),
-          "Last commit": <Age iso={branch.committedAt} verb="Last commit" />,
-          Author: branch.author,
-        }}
-      />
-      <p className="text-sm text-muted-foreground">{state.hint}.</p>
-      <Controls item={item} />
-    </>
+    <Page
+      item={item}
+      labelled
+      facts={{
+        State: <Chip tone={state.tone}>{state.words}</Chip>,
+        "Pull request": branch.pr ? (
+          <a href={branch.pr.url} target="_blank" rel="noreferrer" className="hover:underline">
+            <Mono>#{branch.pr.number}</Mono>, {branch.reason}
+          </a>
+        ) : (
+          "None"
+        ),
+        "Last commit": <Age iso={branch.committedAt} verb="Last commit" />,
+        Author: branch.author,
+      }}
+    >
+      <p className="max-w-[70ch] text-[17px] leading-7 text-fg-body">{state.hint}.</p>
+    </Page>
   );
 }
 
 function EventBody({ item }: { item: ItemOf<"event"> }) {
   const { user, at } = item.event;
   return (
-    <>
+    <Page item={item} facts={{ Seen: <Age iso={at} verb="Seen" /> }}>
       <div className="flex items-center gap-3">
         <img src={user.avatarUrl} alt="" width={40} height={40} className="size-10 rounded-full" />
-        <div className="text-[13px]">
-          <p className="font-medium">{user.login}</p>
-          <p className="text-muted-foreground">
-            <Age iso={at} verb="Seen" />
-          </p>
-        </div>
+        <p className="font-medium">{user.login}</p>
       </div>
-      <Controls item={item} />
-    </>
+    </Page>
   );
 }
 
@@ -472,7 +461,7 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
   const first = actions.find((a) => a.tone === "positive") ?? actions.find((a) => a.tone !== "danger");
   const rest = actions.filter((a) => a !== first);
   return (
-    <section aria-label="Actions" className="flex flex-wrap items-center gap-2 not-last:border-b not-last:pb-5">
+    <section aria-label="Actions" className="flex flex-wrap items-center gap-2 pt-1">
       {first && (
         <ActionButton
           action={first}
@@ -528,124 +517,9 @@ function Snooze({ item }: { item: WorkItem }) {
   );
 }
 
-// ---------- Recent activity ----------
-
-const EVENTS_SHOWN = 4;
-const names = (list: string[]) =>
-  list.length > 3 ? `${list.slice(0, 2).join(", ")} and ${list.length - 2} others` : list.join(", ").replace(/, ([^,]*)$/, " and $1");
-
-/** Passive news: who starred, watched or followed, and what became ready to merge. */
-function RecentActivity({ activity }: { activity: Loaded<Activity> }) {
-  const { items, jump } = useWorkbench();
-  const data = activity.state === "ok" ? activity.data : undefined;
-  // One line per repo and kind: three stars on a repo are one piece of news.
-  const lines = new Map<string, { icon: LucideIcon; who: string[]; what: ReactNode; at: string }>();
-  for (const e of data?.events ?? []) {
-    const repo = e.kind === "follow" ? "" : e.repo;
-    const line = lines.get(`${e.kind} ${repo}`);
-    if (line) line.who.push(e.user.login);
-    else
-      lines.set(`${e.kind} ${repo}`, {
-        icon: { star: Star, watch: Eye, follow: UserPlus }[e.kind],
-        who: [e.user.login],
-        what:
-          e.kind === "follow" ? (
-            "followed you"
-          ) : (
-            <>
-              {e.kind === "star" ? "starred" : "started watching"} <Mono>{repo}</Mono>
-            </>
-          ),
-        at: e.at,
-      });
-  }
-  const news = [
-    ...[...lines.values()].map((l) => ({
-      key: `${l.at}${l.who[0]}`,
-      at: l.at,
-      icon: l.icon,
-      text: (
-        <>
-          {names(l.who)} {l.what}
-        </>
-      ),
-      id: undefined,
-    })),
-    ...[...items.values()].flatMap((i) =>
-      i.kind === "pr" && i.queue === "merge"
-        ? [
-            {
-              key: i.id,
-              at: i.pr.updatedAt,
-              icon: GitMerge,
-              text: (
-                <>
-                  Ready to merge: <Mono>#{i.pr.number}</Mono> {i.title}
-                </>
-              ),
-              id: i.id,
-            },
-          ]
-        : [],
-    ),
-  ]
-    .toSorted((a, b) => b.at.localeCompare(a.at))
-    .slice(0, EVENTS_SHOWN);
-  return (
-    // Folded: it's news, not work, and what you're reading needs the room.
-    <details className="group/news shrink-0 border-t text-[13px] text-muted-foreground">
-      <summary className="flex h-11 cursor-pointer list-none items-center gap-2 px-5 hover:text-foreground focus-visible:-outline-offset-2 2xl:px-7 [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/news:rotate-90 motion-reduce:transition-none" />
-        Recent activity
-      </summary>
-      <div className="space-y-2 px-5 pb-4 2xl:px-7">
-        {activity.state === "pending" ? (
-          <Lines label="Loading recent activity" />
-        ) : news.length ? (
-          <ul className="text-[13px] text-muted-foreground">
-            {news.map(({ key, icon: Icon, text, at, id }) => (
-              <li key={key} className="flex min-h-6 items-center gap-2">
-                <Icon aria-hidden className="size-3.5 shrink-0" />
-                {id ? (
-                  <button
-                    type="button"
-                    onClick={() => jump(id)}
-                    className="h-6 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline focus-visible:-outline-offset-2"
-                  >
-                    {text}
-                  </button>
-                ) : (
-                  <span className="min-w-0 truncate">{text}</span>
-                )}
-                <span className="ml-auto shrink-0">
-                  <Age iso={at} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-muted-foreground">
-            {activity.state === "failed" ? "Couldn't load stars and followers." : "Nothing new."}
-          </p>
-        )}
-        {data && (
-          <p className="text-[13px] text-muted-foreground">
-            {data.stars.toLocaleString()} {data.stars === 1 ? "star" : "stars"}, {data.watchers.toLocaleString()}{" "}
-            {data.watchers === 1 ? "watcher" : "watchers"}, {data.followers.toLocaleString()}{" "}
-            {data.followers === 1 ? "follower" : "followers"}
-          </p>
-        )}
-        <AppLink href={filterHref({ queue: "activity" })} className="inline-block py-1 hover:text-foreground hover:underline">
-          See all
-        </AppLink>
-      </div>
-    </details>
-  );
-}
-
 export function InspectorSkeleton() {
   return (
-    <div aria-hidden className="space-y-4 p-4">
+    <div aria-hidden className="mx-auto w-full max-w-184 space-y-5 px-5 py-8 lg:px-10">
       <Skeleton className="h-4 w-1/2" />
       <Skeleton className="h-12" />
       <Skeleton className="h-4 w-2/3" />

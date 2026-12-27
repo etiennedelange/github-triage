@@ -4,7 +4,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 > **A personal tool.** This is built for my own use and shared as-is. It's meant for **one GitHub account** per deployment (`ALLOWED_LOGINS`). Each login gets its own Hub Durable Object for its tokens, cache and live updates, but every webhook goes to every allowed login's Hub, so it isn't built for people who shouldn't see each other's repos. Feel free to deploy your own copy under the [license](#license).
 
-![The workbench in dark mode: repos and queues on the left, the inbox grouped by urgency in the middle, and the selected pull request with its diff and controls on the right](docs/screenshots/dashboard-dark.png)
+![The workbench in dark mode: the inbox grouped by urgency on the left, and the selected pull request as a page beside it, with its buttons, description, diff and facts](docs/screenshots/dashboard-dark.png)
 
 <details>
 <summary>Light mode</summary>
@@ -29,12 +29,12 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 | **Security alerts**        | High, medium and low alerts, and any with no severity                                               |              |
 | **Your open PRs**          | The rest of your open PRs: nothing for you to do yet, drafts last                                   |              |
 | **Incoming & bot PRs**     | Other people's PRs, and Dependabot's 25 latest, that aren't ready to merge. Bots fold into one line |              |
-| **Starred activity**       | New stars, watchers and followers. Only here and under Recent activity, never in the inbox          |              |
+| **Starred activity**       | New stars, watchers and followers. Only here, never in the inbox                                    |              |
 | **Snoozed & triaged**      | What you put aside. Shown in the rail only while it holds something                                 |              |
 
-**Action required** is on by default and leaves out the queues that can wait; a line under the list says how many items that is. Picking a queue always shows all of it. The repo, priority and search filters and **Hide bots** combine with it, live in the URL, and every count is the number of rows you get by clicking it.
+**Only what needs action**, under **Filter**, is on by default and leaves out the queues that can wait; a line under the list says how many items that is. Picking a queue always shows all of it. The repo, priority and search filters and **Hide bots** combine with it, live in the URL, and every count is the number of rows you get by clicking it.
 
-**The inspector** shows the selected item: a PR's checks and the start of its diff, an alert's affected version and fix, an issue's description, a branch's PR. It widens with the window. Its buttons, the one on the row you're on, the shortcuts and the command palette all run the same actions. Below 1280px, the rail and the inspector slide over the list.
+**The inspector** is the selected item as a page: its description with its Markdown, a PR's checks and the start of its diff, an alert's affected version and fix, a branch's PR. Its buttons, the shortcuts and the command palette all run the same actions. The first button in the header shows the queues and repos beside the list, or hides them; a very wide window starts with them. Below 1024px the page slides over the list.
 
 The logo is a tree that shows your overall health: full and green when little is open, amber and thinning when things need work, red and nearly bare when you're in trouble, and a dashed outline until everything has been checked. The browser tab's icon follows it, and Health shows it large, as it was at any change you pick. The small tree by a repo says how that one is doing, in words when you hover: red for a failing default branch, critical alerts or failing checks on your PRs, amber for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, a dashed outline when they weren't. Your own repos are listed without your username; with more than six repos, **Show all** opens the rest and a box that filters them by name. Queues with nothing in them fold away under the others.
 

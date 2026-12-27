@@ -17,7 +17,7 @@ query PrDetail($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
     pullRequest(number: $number) {
-      bodyText headRefOid headRefName baseRefName changedFiles
+      body headRefOid headRefName baseRefName changedFiles
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${CONTEXTS}) { totalCount nodes {
         __typename
         ... on CheckRun { name status conclusion detailsUrl }
@@ -47,7 +47,7 @@ const prResponse = z.object({
     rebaseMergeAllowed: z.boolean(),
     viewerDefaultMergeMethod: z.enum(["MERGE", "SQUASH", "REBASE"]),
     pullRequest: z.object({
-      bodyText: z.string(),
+      body: z.string(),
       headRefOid: z.string(),
       headRefName: z.string(),
       baseRefName: z.string(),
@@ -128,6 +128,7 @@ const isNoise = (path: string) =>
   /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|Cargo\.lock|go\.sum|dist\/)|\.(snap|min\.js)$/.test(path);
 
 export type PrDetail = {
+  /** Markdown. */
   body: string;
   sha: string;
   head: string;
@@ -156,7 +157,7 @@ export async function fetchPrDetail(auth: GitHubAuth, repo: string, number: numb
   const allowed = { merge: data.mergeCommitAllowed, squash: data.squashMergeAllowed, rebase: data.rebaseMergeAllowed };
   const preferred = data.viewerDefaultMergeMethod.toLowerCase();
   return {
-    body: clip(pr.bodyText),
+    body: clip(pr.body),
     sha: pr.headRefOid,
     head: pr.headRefName,
     base: pr.baseRefName,
@@ -168,10 +169,11 @@ export async function fetchPrDetail(auth: GitHubAuth, repo: string, number: numb
   };
 }
 
-const clip = (text: string, max = 1_200) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+const clip = (text: string, max = 20_000) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 // ---------- Issues ----------
 
+/** `body`: Markdown. */
 export type IssueDetail = { body: string };
 
 export async function fetchIssueDetail(auth: GitHubAuth, repo: string, number: number): Promise<IssueDetail> {
@@ -182,15 +184,15 @@ export async function fetchIssueDetail(auth: GitHubAuth, repo: string, number: n
       query IssueDetail($owner: String!, $name: String!, $number: Int!) {
         repository(owner: $owner, name: $name) {
           issue(number: $number) {
-            bodyText
+            body
           }
         }
       }
     `,
     { owner, name, number },
   );
-  const parsed = z.object({ repository: z.object({ issue: z.object({ bodyText: z.string() }) }) }).parse(data);
-  return { body: clip(parsed.repository.issue.bodyText) };
+  const parsed = z.object({ repository: z.object({ issue: z.object({ body: z.string() }) }) }).parse(data);
+  return { body: clip(parsed.repository.issue.body) };
 }
 
 // ---------- Security alerts ----------
@@ -251,7 +253,7 @@ export async function fetchAlertDetail(auth: GitHubAuth, repo: string, source: A
     detail = (source === "dependabot" ? dependabotDetail : codeDetail).parse(raw);
   }
   return {
-    description: clip(detail.description ?? "", 700),
+    description: clip(detail.description ?? ""),
     path: detail.path ?? undefined,
     affected: detail.affected ?? undefined,
     fixedIn: detail.fixedIn ?? undefined,

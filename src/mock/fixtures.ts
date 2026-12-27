@@ -529,12 +529,31 @@ export function repoCounts() {
 // ---------- What the inspector asks for ----------
 
 const BODIES: Record<string, string> = {
-  "oss-lab/parser#412":
-    "Files over about 200 MB ran the parser out of memory, because it read them whole before the first token.\n\nThis reads 64 KB at a time and keeps only the unfinished token between chunks. Peak memory on the 1 GB sample is now flat.",
+  "oss-lab/parser#412": `Files over about 200 MB ran the parser out of memory, because it read them whole before the first token.
+
+## What changes
+
+- Reads 64 KB at a time and keeps only the unfinished token between chunks.
+- \`tokens()\` is still an async generator, so **callers don't change**.
+- Peak memory on the 1 GB sample is now flat.
+
+## Worth a look
+
+A chunk can end inside a multi-byte character. \`createReadStream\` handles that when it's given an encoding, see the [Node docs](https://nodejs.org/api/stream.html).`,
   "acme/api#233": "Adds a sliding-window limit per API key to every public endpoint. Internal calls are not limited.",
   "acme/storefront#88": "Lets signed-in customers pay with a saved card. The card form only shows if they have none, or ask for it.",
-  "acme/storefront#95":
-    "On a mid-range phone over 4G, product images take several seconds to appear. They're served at full desktop size.\n\nSteps: open any category page on a phone, scroll down.",
+  "acme/storefront#95": `On a mid-range phone over 4G, product images take several seconds to appear. They're served at full desktop size.
+
+### Steps
+
+1. Open any category page on a phone.
+2. Scroll down.
+
+### Ideas
+
+- [x] Measure a category page: 11 MB of images
+- [ ] Send a \`srcset\` with a 400 px size
+- [ ] Load what's below the fold when it's near`,
   "acme-international/design-system-components#61":
     "In dark mode the focus ring on buttons has the same colour as the surface behind it, so you can't see where you are.",
   "acme/api#236":

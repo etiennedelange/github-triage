@@ -28,6 +28,7 @@ export function Rail({
   onHealth,
   empty,
   inbox,
+  onPick,
 }: {
   filters: Filters;
   facets: Facets;
@@ -43,6 +44,8 @@ export function Rail({
   empty: boolean;
   /** What the inbox shows with no filters. */
   inbox: number;
+  /** You went somewhere, so there's something to read again. */
+  onPick: () => void;
 }) {
   const [all, setAll] = useState(false);
   const [allQueues, setAllQueues] = useState(false);
@@ -63,7 +66,11 @@ export function Rail({
   return (
     <>
       {/* Like every pane that scrolls, `relative`: or what is absolute in it (sr-only too) makes the page itself scroll. */}
-      <div className="relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain scroll-py-2 px-2.5 py-4">
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+      <div
+        onClick={(e) => (e.target as HTMLElement).closest("a") && onPick()}
+        className="relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain scroll-py-2 px-2.5 py-4"
+      >
         <nav aria-label="Pages">
           <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
             Inbox
@@ -87,7 +94,7 @@ export function Rail({
                 count={count}
                 unchecked={unchecked.has(q)}
                 tone={count ? tone : "slate"}
-                icon={<Icon aria-hidden className={cn("size-4 shrink-0", count ? "text-tone" : "text-muted-foreground")} />}
+                icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
               >
                 {label}
               </Item>
@@ -161,7 +168,7 @@ export function Rail({
 }
 
 const Heading = ({ id, children }: { id: string; children: ReactNode }) => (
-  <h2 id={id} className="px-2.5 pb-2 text-[13px] text-muted-foreground">
+  <h2 id={id} className="px-2.5 pb-1.5 text-[15px] font-semibold">
     {children}
   </h2>
 );
@@ -206,8 +213,8 @@ function Item({
       aria-current={active ? "true" : undefined}
       onClick={() => overlay.set(null)}
       className={cn(
-        "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[15px] hover:bg-muted/60",
-        active && "bg-muted font-semibold hover:bg-muted",
+        "relative flex h-8.5 items-center gap-2.5 rounded-md px-2.5 text-[15px] text-fg-body hover:bg-muted/60",
+        active && "bg-muted text-foreground hover:bg-muted",
       )}
     >
       {icon}
@@ -216,7 +223,7 @@ function Item({
         <span
           className={cn(
             "min-w-4 text-right text-sm tabular-nums",
-            count ? (tone === "slate" ? "text-foreground" : "font-semibold text-tone") : "text-muted-foreground",
+            count ? (tone === "slate" ? "text-muted-foreground" : "font-semibold text-tone") : "text-muted-foreground",
           )}
         >
           {unchecked && count === 0 ? (

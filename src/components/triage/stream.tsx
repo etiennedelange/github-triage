@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ExternalLink, X } from "lucide-react";
+import { ChevronRight, ExternalLink, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AppLink, filterHref, setFilters } from "@/client/url";
@@ -8,9 +8,8 @@ import { repoLabel } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, type Facets, type Filters, type Group, type QueueId, type Section } from "@/lib/workbench";
 
-import { QUEUE_ICON } from "./chips";
 import { botsOpen, useWorkbench } from "./context";
-import { PriorityMenu, RepoMenu } from "./filter-menus";
+import { FilterMenu, PRIORITY } from "./filter-menus";
 import { FxNumber, FxText } from "./refresh-fx";
 import { Row } from "./row";
 
@@ -28,7 +27,6 @@ export function Stream({
   filters,
   facets,
   groups,
-  repos,
   bots,
   complete,
   notices,
@@ -39,7 +37,6 @@ export function Stream({
   filters: Filters;
   facets: Facets;
   groups: Group[];
-  repos: string[];
   /** The bot group is open. */
   bots: boolean;
   /** False while something may be missing: no all-clear then. */
@@ -54,15 +51,15 @@ export function Stream({
 }) {
   return (
     <>
-      <StreamHeader filters={filters} count={facets.visible.length} repos={repos} facets={facets} />
+      <StreamHeader filters={filters} count={facets.visible.length} />
       <div className="pb-10">
-        <div className="empty:hidden *:border-t">{notices}</div>
+        <div className="empty:hidden">{notices}</div>
         {groups.map((g) => (
           <GroupCard key={g.queue} group={g} only={g.queue === filters.queue} bots={bots} news={news} />
         ))}
         {groups.length === 0 && <Empty filters={filters} complete={complete} held={facets.held} />}
         {facets.held > 0 && groups.length > 0 && <Held filters={filters} held={facets.held} />}
-        <div className="space-y-1 border-t px-4 py-4 text-sm text-muted-foreground empty:hidden sm:pl-18.5">
+        <div className="space-y-1 py-4 pr-5 pl-8 text-sm text-muted-foreground empty:hidden">
           {notes}
           {more}
         </div>
@@ -71,72 +68,45 @@ export function Stream({
   );
 }
 
-function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-sm whitespace-nowrap",
-        on ? "border-line-strong bg-muted" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-      )}
-    >
-      {on && <Check aria-hidden className="size-3" />}
-      {children}
-    </button>
-  );
-}
-
-function StreamHeader({ filters, count, repos, facets }: { filters: Filters; count: number; repos: string[]; facets: Facets }) {
+function StreamHeader({ filters, count }: { filters: Filters; count: number }) {
   const { viewer } = useWorkbench();
   const { repo, queue, priority, q, all, hideBots } = filters;
-  const chips: [label: ReactNode, off: Partial<Filters>, name: string][] = [];
+  const chips: [label: string, off: Partial<Filters>, name: string][] = [];
   if (q) chips.push([`“${q}”`, { q: undefined }, "search"]);
   if (repo) chips.push([repoLabel(repo, viewer), { repo: undefined }, "repo filter"]);
-  if (priority)
-    chips.push([
-      priority === "critical" ? "Critical" : `${priority[0].toUpperCase()}${priority.slice(1)} and up`,
-      { priority: undefined },
-      "priority filter",
-    ]);
+  if (priority) chips.push([PRIORITY[priority], { priority: undefined }, "priority filter"]);
+  if (hideBots) chips.push(["No bots", { hideBots: false }, "bot filter"]);
+  if (all && !queue) chips.push(["Including what can wait", { all: false }, "wider view"]);
   return (
-    <div className="sticky top-0 z-10 flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 bg-background/95 px-3 py-3.5 backdrop-blur-sm sm:px-5">
-      <h1 className="mr-1 flex items-baseline gap-2.5 text-2xl font-semibold tracking-[-0.015em]">
-        <FxText text={queue ? QUEUES[queue].label : "Triage inbox"} />
-        <span className="text-sm font-normal tracking-normal whitespace-nowrap text-muted-foreground" aria-live="polite">
-          <FxNumber value={count} /> {!queue && !all ? "actionable " : ""}
-          {count === 1 ? "item" : "items"}
-        </span>
-      </h1>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {/* A queue you picked always shows all of itself. */}
-        {!queue && (
-          <Toggle on={!all} onClick={() => setFilters({ all: !all })}>
-            Action required
-          </Toggle>
-        )}
-        <Toggle on={!!hideBots} onClick={() => setFilters({ hideBots: !hideBots })}>
-          Hide bots
-        </Toggle>
-        {chips.map(([label, off, name]) => (
-          <button
-            key={name}
-            type="button"
-            onClick={() => setFilters(off)}
-            aria-label={`Clear the ${name}`}
-            className="inline-flex h-7.5 max-w-60 cursor-pointer items-center gap-1 rounded-md bg-muted px-2.5 text-sm hover:bg-border"
-          >
-            <span className="truncate">{label}</span>
-            <X aria-hidden className="size-3 shrink-0" />
-          </button>
-        ))}
+    <div className="sticky top-0 z-10 space-y-3 bg-background/95 pt-5 pr-4 pb-3 pl-8 backdrop-blur-sm">
+      <div className="flex items-center gap-2">
+        <h1 className="flex min-w-0 flex-1 items-baseline gap-2.5 text-xl font-semibold @md:text-2xl tracking-[-0.015em]">
+          <span className="truncate">
+            <FxText text={queue ? QUEUES[queue].label : "Inbox"} />
+          </span>
+          <span className="text-lg font-normal tracking-normal text-muted-foreground" aria-live="polite">
+            <FxNumber value={count} />
+            <span className="sr-only"> {count === 1 ? "item" : "items"}</span>
+          </span>
+        </h1>
+        <FilterMenu filters={filters} />
       </div>
-      {/* Where the header has no room for them. */}
-      <div className="flex items-center gap-1.5 lg:hidden">
-        <RepoMenu repos={repos} filters={filters} facets={facets} />
-        <PriorityMenu filters={filters} />
-      </div>
+      {chips.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map(([label, off, name]) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => setFilters(off)}
+              aria-label={`Clear the ${name}`}
+              className="inline-flex h-7.5 max-w-full cursor-pointer items-center gap-1.5 rounded-md bg-muted px-2.5 text-sm hover:bg-border"
+            >
+              <span className="truncate">{label}</span>
+              <X aria-hidden className="size-3 shrink-0" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -144,24 +114,12 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
 /** `only`: the page is this queue, so the page's title has said it. */
 function GroupCard({ group: { queue, count, sections }, only, bots, news }: { group: Group; only: boolean; bots: boolean; news: RowNews }) {
   const { title, tone } = QUEUES[queue];
-  const Icon = QUEUE_ICON[queue];
   return (
-    <section
-      id={queue}
-      data-fx-panel
-      data-tone={tone}
-      aria-labelledby={`${queue}-title`}
-      className={cn("@container", !only && "pt-9 [div:empty+&]:pt-2")}
-    >
-      <h2
-        id={`${queue}-title`}
-        className={cn("flex h-12 items-center gap-4 pr-4 pl-1.5 text-lg font-semibold text-tone", only && "sr-only")}
-      >
-        <span className="flex w-10 shrink-0 justify-end sm:w-13">
-          <Icon aria-hidden className="size-4.5" />
-        </span>
+    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="pt-5 [div:empty+&]:pt-0">
+      <div aria-hidden className="mx-8 mb-3 border-t [div:empty+section>&]:hidden" />
+      <h2 id={`${queue}-title`} className={cn("flex h-9 items-center gap-2 pr-4 pl-8 text-[15px] font-semibold", only && "sr-only")}>
         <FxText text={title} />
-        <span className="font-normal">
+        <span className="text-tone">
           <FxNumber value={count} />
         </span>
       </h2>
@@ -173,7 +131,7 @@ function GroupCard({ group: { queue, count, sections }, only, bots, news }: { gr
 }
 
 function SectionRows({
-  section: { label, hint, items },
+  section: { label, items },
   open,
   foldable,
   news,
@@ -184,7 +142,7 @@ function SectionRows({
   news: RowNews;
 }) {
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
-  const heading = "flex h-11 w-full items-center gap-2 border-t pr-4 pl-15.5 text-sm font-medium sm:pl-18.5";
+  const heading = "flex h-8 w-full items-center gap-2 pr-4 pl-8 text-[13px] text-muted-foreground";
   return (
     <>
       {label &&
@@ -205,11 +163,10 @@ function SectionRows({
           <h3 className={heading}>
             {label}
             <span className="font-normal text-muted-foreground">{items.length}</span>
-            {hint && <span className="truncate font-normal text-muted-foreground max-sm:hidden">{hint}</span>}
           </h3>
         ))}
       {open && (
-        <ul>
+        <ul className="mx-2">
           {items.map((i) => (
             <Row key={news.key(i.id)} item={i} live={news.isNew(i.id)} />
           ))}
@@ -220,7 +177,7 @@ function SectionRows({
 }
 
 const Held = ({ filters, held }: { filters: Filters; held: number }) => (
-  <p className="border-t py-5 pr-4 pl-15.5 text-sm text-muted-foreground sm:pl-18.5">
+  <p className="pt-6 pr-5 pl-8 text-sm text-muted-foreground">
     {held} more {held === 1 ? "item" : "items"} can wait: assigned issues, lower alerts, and pull requests with nothing for you to do yet.{" "}
     <AppLink href={filterHref({ ...filters, all: true })} className="font-medium text-blue underline-offset-4 hover:underline">
       Show everything
@@ -291,18 +248,14 @@ export function StreamSkeleton() {
   ];
   return (
     <div aria-busy aria-label="Loading your inbox">
-      <Skeleton className="m-4 h-7 w-72 max-w-[80%]" />
+      <Skeleton className="mt-6 mb-4 ml-8 h-7 w-40" />
       {groups.map(([queue, rows]) => (
-        <div key={queue} className="pt-4">
-          <Skeleton className="mb-2.5 ml-4 h-5 w-48" />
+        <div key={queue} className="pt-6 pr-6 pl-8">
+          <Skeleton className="mb-3 h-4 w-36" />
           {Array.from({ length: rows }, (_, i) => (
-            <div key={i} className="flex h-20 items-center gap-4 border-t px-4">
-              <Skeleton className="size-4 rounded-full" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-3.5 w-3/5" />
-                <Skeleton className="h-2.5 w-2/5" />
-              </div>
-              <Skeleton className="hidden h-6 w-20 sm:block" />
+            <div key={i} className="space-y-2.5 py-3">
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-3 w-1/2" />
             </div>
           ))}
         </div>
