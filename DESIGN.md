@@ -81,6 +81,6 @@ Surfaces and lines are plain neutrals: the page is the extreme (white, near-blac
 - **12px is the smallest text**, and only for footnotes and keys.
 - **A row says only what helps you pick it:** title, repo, age, and its state if something is off. Labels, passing checks and who commented last are in the inspector; diff size shows only where you're asked to review.
 - **Rows have no buttons.** What you can do is on the page beside them, and on the keys. Repeated on every row, buttons are the loudest thing on screen.
-- **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail, the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
+- **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail (a filter never folds one, so picking a repo moves nothing), the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
 - **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back, its digits rolling as it changes. Only the large health tree and the live dot move all the time; add no others. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.
