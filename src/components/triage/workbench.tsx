@@ -318,12 +318,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     !branches.data.outdated;
   const beyond = (s: InboxSection) => Math.max(0, inbox[s].total + lists[s].delta - lists[s].items.length);
   const score = allIn
-    ? scoreOf(
-        items,
-        inbox.repos,
-        { review: beyond("review"), incoming: beyond("incoming"), untriaged: beyond("untriaged"), assigned: beyond("assigned") },
-        now,
-      )
+    ? scoreOf(items, inbox.repos, { review: beyond("review"), incoming: beyond("incoming"), assigned: beyond("assigned") }, now)
     : undefined;
   const line = useScoreLine(score, now);
 

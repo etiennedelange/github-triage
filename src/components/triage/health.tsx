@@ -53,7 +53,8 @@ export function Health({ line, gains, partial, now }: { line: Reading[]; gains?:
         <Gains gains={gains} />
       </div>
       <p className="mt-9 text-xs text-muted-foreground">
-        Out of 100, over everything you triage. Snoozing doesn't change it. Changes are recorded while GitHub Triage is open.
+        Out of 100, over everything you triage except unassigned issues. Snoozing doesn't change it. Changes are recorded while GitHub
+        Triage is open.
         {partial && " Some alert scanners aren't readable, so their alerts aren't counted."}
       </p>
     </div>

@@ -53,6 +53,7 @@ const CAUSES = {
     weight: 1,
     gone: (n) => `${n} fewer ${n === 1 ? "PR" : "PRs"} ready to merge`,
   },
+  // No longer counted: work nobody has started isn't a problem. Kept so the history can still name it.
   intake: { one: "unassigned issue", many: "unassigned issues", weight: 1 },
   assigned: { one: "issue assigned to you", many: "issues assigned to you", weight: 1 },
   branches: { one: "leftover branch", many: "leftover branches", weight: 0.5, most: 15 },
@@ -83,7 +84,7 @@ function causeOf(item: WorkItem, now: number): CauseId | undefined {
     case "branch":
       return "branches";
     case "issue":
-      return item.home === "assigned" ? "assigned" : "intake";
+      return item.home === "assigned" ? "assigned" : undefined;
     case "pr": {
       if (item.home === "review" || item.home === "merge") return item.home;
       if (item.home === "incoming") return item.bot ? "bots" : "incoming";
@@ -106,7 +107,7 @@ const tenth = (n: number) => Math.round(n * 10) / 10;
 export function scoreOf(
   items: WorkItem[],
   repos: RepoOpen[] = [],
-  unlisted: Partial<Record<InboxSection, number>> = {},
+  unlisted: Partial<Record<Exclude<InboxSection, "untriaged">, number>> = {},
   now = Date.now(),
 ): Score {
   const counts: Counts = {};
@@ -118,7 +119,6 @@ export function scoreOf(
   for (const r of repos) if (r.branch?.checks === "failing") add("main", r.repo, 1);
   add("review", "", unlisted.review ?? 0);
   add("bots", "", unlisted.incoming ?? 0);
-  add("intake", "", unlisted.untriaged ?? 0);
   add("assigned", "", unlisted.assigned ?? 0);
   for (const item of items) {
     const id = causeOf(item, now);
@@ -178,7 +178,8 @@ const EVERY_CHANGE_DAYS = 7;
 export function whyOf(before: Counts, after: Counts): Why[] {
   return CAUSE_IDS.flatMap((id) => {
     const by = countOf(after, id) - countOf(before, id);
-    if (!by) return [];
+    // Counts from when unassigned issues still counted: that they stopped isn't them being cleared.
+    if (!by || id === "intake") return [];
     const [was, is] = [before[id] ?? {}, after[id] ?? {}];
     const repos = [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((r) => was[r] !== is[r]);
     return [{ id, by, repo: (repos.length === 1 && repos[0]) || undefined }];
