@@ -31,7 +31,7 @@ export function ClaudeAction({ issue, wide }: { issue: Issue; wide?: boolean }) 
 const STATUS: Record<ClaudeStatus["state"], { label: string; tone: Tone; hint: string }> = {
   asked: { label: "Asked Claude", tone: "slate", hint: "An @claude comment is waiting for the Claude Action to pick it up" },
   working: { label: "Claude working", tone: "amber", hint: "The Claude Action is working on the latest @claude request" },
-  done: { label: "Claude replied", tone: "emerald", hint: "The Claude Action finished the latest @claude request" },
+  done: { label: "Claude replied", tone: "emerald", hint: "Claude is done: open its latest comment" },
   error: { label: "Claude failed", tone: "crimson", hint: "The Claude Action hit an error on the latest @claude request" },
 };
 
