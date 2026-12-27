@@ -11,7 +11,7 @@ import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from 
 import { fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
-import { logScore, type Reading } from "@/lib/score";
+import { logScore, type Counts, type Reading, type Score, type ScoreLog } from "@/lib/score";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
 import type { MockWrite } from "@/mock/github";
@@ -367,22 +367,22 @@ export class Hub extends DurableObject<EdgeEnv> {
   // ---------- RPC: the overall score's history (storage only, never GitHub) ----------
 
   getScores(): Promise<Result<Reading[]>> {
-    return asResult(() => this.scores());
+    return asResult(async () => (await this.scores()).readings);
   }
 
-  recordScore(value: number): Promise<Result<Reading[]>> {
+  recordScore(score: Score): Promise<Result<Reading[]>> {
     return asResult(async () => {
       const log = await this.scores();
-      const next = logScore(log, value, Date.now());
-      if (next !== log) await this.ctx.storage.put("scores", next);
-      return next;
+      const next = logScore(log, score, Date.now());
+      if (next !== log) await this.ctx.storage.put({ scores: next.readings, "scores:counts": next.counts });
+      return next.readings;
     });
   }
 
-  private async scores(): Promise<Reading[]> {
-    const log = await this.ctx.storage.get<Reading[]>("scores");
-    if (log) return log;
-    return isMocked(this.env) ? (await import("@/mock/fixtures")).scores() : [];
+  private async scores(): Promise<ScoreLog> {
+    const readings = await this.ctx.storage.get<Reading[]>("scores");
+    if (readings) return { readings, counts: await this.ctx.storage.get<Counts>("scores:counts") };
+    return { readings: isMocked(this.env) ? (await import("@/mock/fixtures")).scores() : [] };
   }
 
   // ---------- RPC: one item, for the inspector (uncached: the browser keeps it) ----------

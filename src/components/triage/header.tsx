@@ -18,7 +18,7 @@ import { RefreshButton } from "./refresh-button";
 import { openShortcuts } from "./shortcuts";
 import { Warnings, type Warning } from "./warnings";
 
-/** `list`: the filters over it, once there is one. `score`: the overall score, when there's no rail to hold it. */
+/** `list`: the filters over it, once there is one. `score`: the overall score, small. */
 export function Header({
   list,
   score,

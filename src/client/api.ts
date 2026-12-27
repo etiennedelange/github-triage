@@ -8,7 +8,7 @@ import { hc, type ClientResponse } from "hono/client";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { Result } from "@/lib/github/result";
-import type { Reading } from "@/lib/score";
+import type { Reading, Score } from "@/lib/score";
 import { newest, type Snapshot } from "@/lib/snapshot";
 import type { SecurityAlert } from "@/lib/triage";
 import type { ApiType } from "@/worker";
@@ -103,8 +103,8 @@ export const useRateLimits = () =>
 /** What the overall score has been. Kept by the Hub; GitHub isn't asked. */
 export const useScores = () => useQuery({ queryKey: ["score"], queryFn: async () => json(await api.score.$get()) });
 
-export async function recordScore(value: number): Promise<void> {
-  const log: Result<Reading[]> = await json(await api.score.$post({ json: { value } }));
+export async function recordScore(score: Score): Promise<void> {
+  const log: Result<Reading[]> = await json(await api.score.$post({ json: score }));
   if (log.ok) queryClient.setQueryData(["score"], log);
 }
 

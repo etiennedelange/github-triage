@@ -1,6 +1,7 @@
+import { Activity, ListTodo } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { AppLink, filterHref } from "@/client/url";
+import { AppLink, filterHref, HEALTH } from "@/client/url";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type RepoHealth } from "@/lib/workbench";
@@ -22,7 +23,8 @@ export function Rail({
   health,
   unlisted,
   unchecked,
-  score,
+  onHealth,
+  inbox,
   children,
 }: {
   filters: Filters;
@@ -33,8 +35,10 @@ export function Rail({
   unlisted: Map<string, number>;
   /** Queues that GitHub hasn't fully answered for: nothing in them isn't the same as none. */
   unchecked: ReadonlySet<QueueId>;
-  /** Pinned at the top. */
-  score?: ReactNode;
+  /** On the Health page, so none of the inbox's filters are on screen. */
+  onHealth: boolean;
+  /** What the inbox shows with no filters. */
+  inbox: number;
   /** Pinned at the bottom. */
   children?: ReactNode;
 }) {
@@ -43,15 +47,23 @@ export function Rail({
   // The filtered repo is always listed, so there's a way back out of it.
   const shown = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
   const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
+  const home = !onHealth && filterHref(filters) === "/";
   return (
     <>
-      {score}
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
+        <nav aria-label="Pages">
+          <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
+            Inbox
+          </Item>
+          <Item href={HEALTH} active={onHealth} icon={<Activity aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
+            Health
+          </Item>
+        </nav>
         <nav aria-labelledby="repos-title">
           <Heading id="repos-title">
             {repos.length} {repos.length === 1 ? "repo" : "repos"}
           </Heading>
-          <Item href={filterHref({ ...filters, repo: undefined })} active={!filters.repo} count={facets.allRepos}>
+          <Item href={filterHref({ ...filters, repo: undefined })} active={!filters.repo && !home && !onHealth} count={facets.allRepos}>
             All repos
           </Item>
           {shown.map((repo) => {
@@ -132,7 +144,8 @@ function Item({
 }: {
   href: string;
   active: boolean;
-  count: number;
+  /** Left out where there's nothing to count. */
+  count?: number;
   unchecked?: boolean;
   tone?: string;
   icon?: ReactNode;
@@ -153,21 +166,23 @@ function Item({
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      <span
-        className={cn(
-          "min-w-4 text-right text-[13px] tabular-nums",
-          count ? (tone === "slate" ? "text-foreground" : "font-semibold text-tone") : "text-muted-foreground",
-        )}
-      >
-        {unchecked && count === 0 ? (
-          <span title="Not checked yet">
-            <span aria-hidden>–</span>
-            <span className="sr-only">not checked yet</span>
-          </span>
-        ) : (
-          <FxNumber value={count} />
-        )}
-      </span>
+      {count !== undefined && (
+        <span
+          className={cn(
+            "min-w-4 text-right text-[13px] tabular-nums",
+            count ? (tone === "slate" ? "text-foreground" : "font-semibold text-tone") : "text-muted-foreground",
+          )}
+        >
+          {unchecked && count === 0 ? (
+            <span title="Not checked yet">
+              <span aria-hidden>–</span>
+              <span className="sr-only">not checked yet</span>
+            </span>
+          ) : (
+            <FxNumber value={count} />
+          )}
+        </span>
+      )}
     </AppLink>
   );
 }

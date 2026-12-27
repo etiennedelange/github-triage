@@ -11,6 +11,7 @@ import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, isMocked, splitList, type EdgeEnv } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
 import { actionRequest, repoName } from "@/lib/actions";
+import { CAUSE_IDS } from "@/lib/score";
 
 export { Hub } from "@/edge/hub";
 
@@ -41,6 +42,12 @@ const alertQuery = parse(
   }),
 );
 const repoQuery = parse(z.object({ repo: repoName }));
+
+/** The score, and what was open per cause and repo. */
+const scoreReading = z.object({
+  value: z.number().min(0).max(100),
+  counts: z.partialRecord(z.enum(CAUSE_IDS), z.record(z.string().max(200), z.number().int().positive())),
+});
 
 /** `?stored=1`: answer with what's stored, however old, rather than wait for GitHub. */
 const storedQuery = parse(z.object({ stored: z.literal("1").optional() }));
@@ -81,9 +88,7 @@ const api = new Hono<AppEnv>()
   .post("/action", validator("json", parse(actionRequest)), async (c) => c.json(await hub(c).act(c.req.valid("json"))))
   // The browser works the score out from its live list; the Hub only remembers it. Neither asks GitHub.
   .get("/score", async (c) => c.json(await hub(c).getScores()))
-  .post("/score", validator("json", parse(z.object({ value: z.number().min(0).max(100) }))), async (c) =>
-    c.json(await hub(c).recordScore(c.req.valid("json").value)),
-  )
+  .post("/score", validator("json", parse(scoreReading)), async (c) => c.json(await hub(c).recordScore(c.req.valid("json"))))
   .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
   .get("/claude/setup", validator("query", repoQuery), async (c) => c.json(await hub(c).claudeSetup(c.req.valid("query").repo)))
   .post("/claude", validator("json", parse(claudeRequest)), async (c) => {

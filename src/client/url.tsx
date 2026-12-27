@@ -1,26 +1,52 @@
-// URL state without a router: the app is one screen, and its filters are the query string, so a
-// filtered view can be bookmarked, shared between tabs and left with Back.
+// URL state without a router: the app is the inbox, whose filters are the query string, and the
+// Health page. So a view can be bookmarked, shared between tabs and left with Back.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes } from "react";
+import { flushSync } from "react-dom";
 
 import { isPriority, isQueue, type Filters } from "@/lib/workbench";
 
 const listeners = new Set<() => void>();
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  window.addEventListener("popstate", listener);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("popstate", listener);
+const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener));
+
+export const HEALTH = "/health";
+const onHealth = () => location.pathname === HEALTH;
+/** The page on screen, which is behind the URL until `show` has run. */
+let page = onHealth();
+
+/**
+ * Renders the URL. Between the inbox and Health the score moves from its place on one to its place on
+ * the other (`view-transition-name` in score.tsx and health.tsx). Resolves once the new page is there.
+ */
+async function show(animate = true): Promise<void> {
+  const emit = () => {
+    page = onHealth();
+    listeners.forEach((l) => l());
   };
+  const turned = page !== onHealth();
+  if (!turned || !animate || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return emit();
+  const transition = document.startViewTransition(() => flushSync(emit));
+  // Rejects when another navigation cuts it short, which is fine.
+  transition.ready.catch(() => {});
+  await transition.updateCallbackDone;
 }
 
-export function navigate(href: string) {
+// The browser may have animated it already, for a swipe back.
+window.addEventListener("popstate", (e) => void show(!e.hasUAVisualTransition));
+
+export async function navigate(href: string): Promise<void> {
   if (href === `${location.pathname}${location.search}`) return;
   history.pushState(null, "", href);
-  listeners.forEach((l) => l());
+  await show();
 }
+
+export const useOnHealth = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => page,
+    () => false,
+  );
 
 /** The filters in a query string; anything invalid is left out. */
 export function parseFilters(search: string): Filters {
@@ -74,7 +100,7 @@ export function AppLink({ href, onClick, children, ...props }: AnchorHTMLAttribu
         onClick?.(e);
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        navigate(href);
+        void navigate(href);
       }}
     >
       {children}

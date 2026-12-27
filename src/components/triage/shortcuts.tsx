@@ -114,7 +114,7 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
         arrowup: inList(e.target) ? () => step?.(-1) : undefined,
         o: openActive,
         enter: inList(e.target) ? openActive : undefined,
-        i: () => overlay.set("inspector"),
+        i: active && (() => overlay.set("inspector")),
         a: perform("a", "Select an issue that isn't yours to assign it to yourself."),
         m: perform("m", "Select a pull request that's ready to merge."),
         d: perform("d", "Select a branch to delete."),
@@ -122,7 +122,7 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
         "/": openCommandBar,
         "?": () => dialog.current?.showModal(),
         // Clears the filters, but not a view you chose of the whole inbox.
-        escape: () => navigate(filterHref({ all: parseFilters(location.search).all })),
+        escape: () => void navigate(filterHref({ all: parseFilters(location.search).all })),
       };
       const action = /^[1-9]$/.test(key) ? () => focusGroup(Number(key) - 1) : actions[key];
       if (!action) return;

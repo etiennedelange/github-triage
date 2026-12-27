@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { SNOOZES } from "@/client/marks";
-import { filterHref, navigate, setFilters } from "@/client/url";
+import { filterHref, HEALTH, navigate, setFilters } from "@/client/url";
 import { search, type Entry } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Filters, type WorkItem } from "@/lib/workbench";
@@ -56,13 +56,14 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
             : []),
         ]
       : []),
-    { id: "inbox", kind: "Queue", title: "Triage inbox", detail: "all queues home", run: () => navigate("/") },
+    { id: "inbox", kind: "Queue", title: "Triage inbox", detail: "all queues home", run: () => void navigate("/") },
+    { id: "health", kind: "Page", title: "Health", detail: "overall score history", run: () => void navigate(HEALTH) },
     ...RAIL_QUEUES.map((queue) => ({
       id: `queue ${queue}`,
       kind: "Queue",
       title: QUEUES[queue].label,
       detail: QUEUES[queue].title,
-      run: () => navigate(filterHref({ queue })),
+      run: () => void navigate(filterHref({ queue })),
     })),
     {
       id: "all",

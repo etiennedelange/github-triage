@@ -4,26 +4,27 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { useActivity, useBranches, useInbox, useSecurity, useSession } from "@/client/api";
 import { useMarks } from "@/client/marks";
 import { createStore } from "@/client/store";
-import { filterHref, navigate, useFilters } from "@/client/url";
+import { filterHref, navigate, parseFilters, useFilters, useOnHealth } from "@/client/url";
 import type { Activity } from "@/lib/github/activity";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
 import { overlayAlerts, overlayItems } from "@/lib/live";
-import { scoreOf } from "@/lib/score";
+import { gainsOf, scoreOf } from "@/lib/score";
 import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
 import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId } from "@/lib/workbench";
 
 import { CommandBar } from "./command-bar";
 import { botsOpen, overlay, WorkbenchContext, type Workbench as WorkbenchValue } from "./context";
 import { ActionDialog, Toasts } from "./dialogs";
+import { Health } from "./health";
 import { ApiBudgets, Header, useLowBudgets } from "./header";
 import { Inspector, InspectorSkeleton } from "./inspector";
 import { useLive, useLiveConnection } from "./live";
 import { loaded, type Loaded } from "./loaded";
 import { Rail, RailSkeleton } from "./rail";
 import { rowId } from "./row";
-import { ScoreMeter } from "./score";
+import { ScoreLink, useScoreLine } from "./score";
 import { SecurityCoverage, securityNotice } from "./security-notes";
 import { Shortcuts } from "./shortcuts";
 import { ErrorCard, quotaBackAt, StaleNotice } from "./states";
@@ -34,6 +35,7 @@ import type { Warning } from "./warnings";
 export function Workbench() {
   const inbox = useInbox();
   const oauth = useSession().data?.oauth ?? false;
+  const onHealth = useOnHealth();
   if (inbox.data?.ok) return <Loaded inbox={inbox.data.data} oauth={oauth} />;
   const error = inbox.data ? inbox.data.error : inbox.isError ? { kind: "unexpected" as const, message: inbox.error.message } : undefined;
   return (
@@ -50,7 +52,7 @@ export function Workbench() {
             <StreamSkeleton />
           )
         }
-        inspector={error ? null : <InspectorSkeleton />}
+        inspector={onHealth ? undefined : error ? null : <InspectorSkeleton />}
       />
       <Shortcuts />
     </>
@@ -69,8 +71,8 @@ const useWide = () =>
     () => true,
   );
 
-/** Three panes that scroll on their own. Below 1280px the outer two slide over the list. */
-function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "stream" | "inspector", ReactNode>) {
+/** Three panes that scroll on their own. Below 1280px the outer two slide over the list. Health has no inspector. */
+function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "stream", ReactNode> & { inspector?: ReactNode }) {
   const wide = useWide();
   const over = overlay.useValue();
   return (
@@ -79,7 +81,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
         href="#stream"
         className="sr-only rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50"
       >
-        Skip to the list
+        Skip to the content
       </a>
       {header}
       <div className="flex min-h-0 flex-1">
@@ -92,7 +94,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
           {/* Room around the list when the pane has it; rows use the full width of a narrow one. */}
           <div className="mx-auto max-w-7xl @3xl:px-6 @3xl:pt-4 @6xl:px-10">{stream}</div>
         </main>
-        {wide && (
+        {wide && inspector !== undefined && (
           <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card 2xl:w-95">
             {inspector}
           </aside>
@@ -103,7 +105,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
           <Slide open={over === "rail"} side="left" title="Repos and queues">
             {rail}
           </Slide>
-          <Slide open={over === "inspector"} side="right" title="Selected item">
+          <Slide open={over === "inspector" && inspector !== undefined} side="right" title="Selected item">
             {inspector}
           </Slide>
         </>
@@ -173,6 +175,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const branches: Loaded<BranchReport> = loaded(useBranches());
   const activity: Loaded<Activity> = loaded(useActivity());
   const filters = useFilters();
+  const onHealth = useOnHealth();
   const marks = useMarks();
   const now = useNow();
   const botsPreference = botsOpen.useValue();
@@ -222,7 +225,8 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const view = filterHref(filters);
   const found = selectable.findIndex((i) => i.id === picked.id);
   const index = found !== -1 ? found : picked.view === view ? Math.min(picked.index, selectable.length - 1) : 0;
-  const active = selectable.at(index === -1 ? 0 : index);
+  // Nothing is selected on Health, so the keys can't act on something you don't see.
+  const active = onHealth ? undefined : selectable.at(index === -1 ? 0 : index);
 
   const select = (id: string) =>
     selection.set({
@@ -253,11 +257,12 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       if (!item) return;
       const to = matches(item, filters) ? filters : { queue: item.queue };
       if (item.bot && item.queue === "incoming") botsOpen.set(true);
-      navigate(filterHref(to));
       selection.set({ id, index: 0, view: filterHref(to) });
-      // On small screens you may have come from the open inspector: it now shows this item.
-      if (wide) reveal(id);
-      else overlay.set("inspector");
+      void navigate(filterHref(to)).then(() => {
+        // On small screens you may have come from the open inspector: it now shows this item.
+        if (wide) reveal(id);
+        else overlay.set("inspector");
+      });
     },
   };
   const settled = useSettled(active?.id, 200) === active?.id;
@@ -297,23 +302,15 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     !branches.data.stale &&
     !branches.data.outdated;
   const beyond = (s: InboxSection) => Math.max(0, inbox[s].total + lists[s].delta - lists[s].items.length);
-  const score = (
-    <ScoreMeter
-      score={
-        allIn
-          ? scoreOf(
-              items,
-              inbox.repos,
-              { review: beyond("review"), incoming: beyond("incoming"), untriaged: beyond("untriaged"), assigned: beyond("assigned") },
-              now,
-            )
-          : undefined
-      }
-      partial={scanners.includes("forbidden")}
-      now={now}
-      compact={!wide}
-    />
-  );
+  const score = allIn
+    ? scoreOf(
+        items,
+        inbox.repos,
+        { review: beyond("review"), incoming: beyond("incoming"), untriaged: beyond("untriaged"), assigned: beyond("assigned") },
+        now,
+      )
+    : undefined;
+  const line = useScoreLine(score, now);
 
   // Set while the alerts may not be the whole picture: no all-clear then.
   const securityWarning = securityNotice(security, filters.repo, oauth);
@@ -429,7 +426,13 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   return (
     <WorkbenchContext value={workbench}>
       <Shell
-        header={<Header list={{ repos, filters, facets }} score={!wide && score} warnings={warnings} />}
+        header={
+          <Header
+            list={onHealth ? undefined : { repos, filters, facets }}
+            score={<ScoreLink line={line} now={now} onHealth={onHealth} />}
+            warnings={warnings}
+          />
+        }
         rail={
           <Rail
             filters={filters}
@@ -438,29 +441,39 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             health={health}
             unlisted={unlisted}
             unchecked={unchecked}
-            score={wide && score}
+            onHealth={onHealth}
+            inbox={facetsOf(items, parseFilters("")).visible.length}
           >
             {!wide && <ApiBudgets className="pb-1.5" />}
           </Rail>
         }
         stream={
-          <Stream
-            filters={filters}
-            facets={facets}
-            groups={groups}
-            repos={repos}
-            bots={bots}
-            complete={complete}
-            notices={notices}
-            notes={notes}
-            more={more}
-            news={news}
-          />
+          onHealth ? (
+            <Health
+              line={line}
+              gains={score && gainsOf(score, items, inbox.repos, now)}
+              partial={scanners.includes("forbidden")}
+              now={now}
+            />
+          ) : (
+            <Stream
+              filters={filters}
+              facets={facets}
+              groups={groups}
+              repos={repos}
+              bots={bots}
+              complete={complete}
+              notices={notices}
+              notes={notes}
+              more={more}
+              news={news}
+            />
+          )
         }
-        inspector={<Inspector settled={settled} activity={activity} />}
+        inspector={onHealth ? undefined : <Inspector settled={settled} activity={activity} />}
       />
       <CommandBar filters={filters} repos={repos} />
-      <Shortcuts step={step} />
+      <Shortcuts step={onHealth ? undefined : step} />
       <ActionDialog />
       <Toasts />
     </WorkbenchContext>

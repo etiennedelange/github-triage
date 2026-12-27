@@ -3,6 +3,8 @@
 // Names, titles, labels, branches and numbers are short and long on purpose, so a layout that
 // only fits short ones shows it here.
 
+import type { Reading, Why } from "@/lib/score";
+
 export const VIEWER = "demo-maintainer-account";
 /** Inline, so it needs no server. */
 const AVATAR = `data:image/svg+xml,${encodeURIComponent(
@@ -326,22 +328,22 @@ export function inbox() {
 }
 
 /** The overall score over the last month, as the Hub would have kept it. */
-export const scores = () =>
-  [
-    [30 * 24, 21.9],
-    [27 * 24, 18.6],
-    [24 * 24, 25.6],
-    [19 * 24, 32.2],
-    [15 * 24, 28.9],
-    [11 * 24, 34.8],
-    [8 * 24, 31.1],
-    [6 * 24, 27.8],
-    [5 * 24 + 3, 33.7],
-    [4 * 24, 32.2],
-    [2 * 24 + 5, 38.1],
-    [30, 34.8],
-    [6, 37.0],
-  ].map(([hours, value]) => ({ at: Date.parse(ago(hours)), value }));
+export const scores = (): Reading[] =>
+  (
+    [
+      [31 * 24, 22],
+      [27 * 24, 20.4, { id: "critical", by: 1, repo: "acme/api" }],
+      [24 * 24, 26, { id: "critical", by: -3 }],
+      [19 * 24, 28.6, { id: "critical", by: -1, repo: "acme/storefront" }],
+      [15 * 24, 26.8, { id: "high", by: 3, repo: "acme/storefront" }],
+      [11 * 24, 32.9, { id: "critical", by: -2 }],
+      [8 * 24, 38, { id: "high", by: -5 }],
+      [6 * 24, 43.8, { id: "main", by: -1, repo: `${VIEWER}/dotfiles` }],
+      [4 * 24, 38, { id: "main", by: 1, repo: "acme/mobile" }],
+      [2 * 24 + 5, 44, { id: "critical", by: -1, repo: "acme/api" }, { id: "merge", by: -1, repo: "acme/api" }],
+      [8, 38.1, { id: "critical", by: 1, repo: "acme/api" }],
+    ] satisfies [number, number, ...Why[]][]
+  ).map(([hours, value, ...why], i) => ({ at: Date.parse(ago(hours)), value, why: i ? why : undefined }));
 
 export function rateLimit() {
   const reset = Math.floor(Date.now() / 1000) + 2400;
