@@ -8,12 +8,13 @@ import { cn } from "@/lib/utils";
 
 import { RepoName } from "./chips";
 import { useWorkbench } from "./context";
-import { ActionButton, itemActions } from "./item-actions";
+import { ActionButton, itemActions, plainAction } from "./item-actions";
 import { DAY, inkOf, moveSince, pastLarge, Points, SHOWN_DAYS, spanWords, windowOf } from "./score";
 import { HealthTree } from "./tree";
 
-const CHANGES_SHOWN = 8;
-const GAINS_SHOWN = 6;
+/** Of each list. */
+const CHANGES_SHOWN = 5;
+const GAINS_SHOWN = 5;
 
 const iso = (at: number) => new Date(at).toISOString();
 const when = (at: number) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -164,7 +165,7 @@ function Chart({
               <span className="absolute right-full mr-2.5 -translate-y-1/2 text-xs text-muted-foreground tabular-nums">{t}</span>
             </span>
           ))}
-          <div className="absolute inset-0" style={{ viewTransitionName: "score-line" }}>
+          <div className="absolute inset-0">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full overflow-visible" fill="none">
               {shown.map((r, i) => (
                 <path
@@ -235,7 +236,7 @@ function Moves({
       {moves.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet. Each change shows here with its cause.</p>}
       <ul onPointerLeave={(e) => e.pointerType === "mouse" && onPick()}>
         {shown.map((c) => (
-          <li key={c.settling ? "settling" : c.at} data-live={isNew(c) || undefined} className="border-t py-1">
+          <li key={c.settling ? "settling" : c.at} data-live={isNew(c) || undefined} className="py-0.5">
             <button
               type="button"
               aria-pressed={c === current}
@@ -289,7 +290,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
           const branch = gain.repo?.branch;
           const action = item && itemActions(item, workbench).find((a) => !a.inspectorOnly);
           return (
-            <li key={item?.id ?? repo} className="flex min-h-11 items-center gap-3 border-t py-2.5">
+            <li key={item?.id ?? repo} className="flex min-h-11 items-center gap-3 py-2">
               <span className="w-12 shrink-0 self-start text-right font-mono text-[13px] leading-5 text-emerald">{signed(by)}</span>
               <div className="min-w-0 flex-1">
                 {item ? (
@@ -306,9 +307,9 @@ function Gains({ gains }: { gains?: Gain[] }) {
                 <RepoName repo={repo} className="text-xs text-muted-foreground" />
               </div>
               {item
-                ? action && <ActionButton action={action} item={item} />
+                ? action && <ActionButton action={action} item={item} plain />
                 : branch && (
-                    <Button size="xs" variant="outline" asChild>
+                    <Button size="xs" variant="link" className={plainAction} asChild>
                       <a
                         href={`https://github.com/${repo}/commits/${branch.name}`}
                         target="_blank"

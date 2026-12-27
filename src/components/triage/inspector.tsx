@@ -2,6 +2,7 @@ import { ChevronDown, CircleCheck, CircleDashed, CircleX, ExternalLink, X, type 
 import { DropdownMenu } from "radix-ui";
 import { lazy, Suspense, type ReactNode } from "react";
 
+import { useBusy } from "@/client/act";
 import { useAlertDetail, useIssueDetail, usePrDetail } from "@/client/api";
 import { mark, SNOOZES, unmark } from "@/client/marks";
 import { toast } from "@/client/toasts";
@@ -17,7 +18,7 @@ import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, PrStateChip, SeverityChip, S
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
 import { menuContent, menuItem } from "./filter-menus";
-import { ActionButton, itemActions, revokeUrl } from "./item-actions";
+import { ActionButton, itemActions, revokeUrl, type ItemAction } from "./item-actions";
 import { Comments } from "./row";
 
 /** `settled`: you've stopped on this item, so it's worth asking GitHub about. */
@@ -458,7 +459,12 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
   const actions = itemActions(item, useWorkbench(), detail);
   // One filled button at most: the way forward.
   const first = actions.find((a) => a.tone === "positive") ?? actions.find((a) => a.tone !== "danger");
-  const rest = actions.filter((a) => a !== first);
+  const others = actions.filter((a) => a !== first);
+  // An issue has "Ask @claude" there.
+  const second = others.length > 1 && item.kind !== "issue" ? (others.find((a) => a.beside) ?? others[0]) : undefined;
+  const rest = others.filter((a) => a !== second);
+  // A menu of one would only hide it.
+  const [third, folded] = rest.length > 1 ? [undefined, rest] : [rest[0], []];
   return (
     <section aria-label="Actions" className="flex flex-wrap items-center gap-2 pt-1">
       {first && (
@@ -470,9 +476,7 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
           className="px-3.5 has-data-[icon=inline-start]:pr-3.5 has-data-[icon=inline-start]:pl-3"
         />
       )}
-      {rest.map((a) => (
-        <ActionButton key={a.id} action={a} item={item} size="sm" />
-      ))}
+      {[second, third].map((a) => a && <ActionButton key={a.id} action={a} item={item} size="sm" />)}
       {item.kind === "issue" && <ClaudeAction issue={item.issue} />}
       {item.mark ? (
         <Button variant="outline" size="sm" onClick={() => unmark(item.id)}>
@@ -481,6 +485,7 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
       ) : (
         item.kind !== "event" && <Snooze item={item} />
       )}
+      {folded.length > 0 && <More actions={folded} item={item} />}
     </section>
   );
 }
@@ -510,6 +515,44 @@ function Snooze({ item }: { item: WorkItem }) {
               {s.label}
             </DropdownMenu.Item>
           ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+/** What you do less often. All of it is on the keys or in the command palette too. */
+function More({ actions, item }: { actions: ItemAction[]; item: WorkItem }) {
+  const busy = useBusy().has(item.id);
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button variant="outline" size="sm" aria-label={`More actions: ${item.title}`}>
+          More
+          <ChevronDown data-icon="inline-end" className="opacity-80" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content sideOffset={4} className={menuContent}>
+          {actions.map((a) => {
+            const className = cn(menuItem, a.tone === "danger" && "text-destructive");
+            const Icon = a.icon;
+            const icon = <Icon aria-hidden className="size-3.5 text-muted-foreground" />;
+            return a.href !== undefined ? (
+              <DropdownMenu.Item key={a.id} className={className} title={a.hint} asChild>
+                <a href={a.href} target="_blank" rel="noreferrer" aria-label={`${a.label} (opens a new tab)`}>
+                  {icon}
+                  {a.label}
+                  {Icon !== ExternalLink && <ExternalLink aria-hidden className="ml-auto size-3.5 text-muted-foreground" />}
+                </a>
+              </DropdownMenu.Item>
+            ) : (
+              <DropdownMenu.Item key={a.id} className={className} title={a.hint} disabled={busy} onSelect={a.run}>
+                {icon}
+                {a.label}
+              </DropdownMenu.Item>
+            );
+          })}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

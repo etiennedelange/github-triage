@@ -16,11 +16,11 @@ const useRun = (issue: Issue): ClaudeRun | undefined => {
   return data?.ok ? data.data[claudeKey(issue.repo, issue.number)] : undefined;
 };
 
-/** Where Claude has got to on an issue. Nothing if it wasn't asked. */
-export function ClaudeProgress({ issue, tabIndex }: { issue: Issue; tabIndex?: -1 }) {
+/** Where Claude has got to on an issue. Nothing if it wasn't asked. `inRow`: Tab skips it, and good news is grey. */
+export function ClaudeProgress({ issue, inRow }: { issue: Issue; inRow?: boolean }) {
   const run = useRun(issue);
-  if (run) return <RunPill run={run} tabIndex={tabIndex} />;
-  return issue.claude ? <ClaudeStatusPill status={issue.claude} tabIndex={tabIndex} /> : null;
+  if (run) return <RunPill run={run} inRow={inRow} />;
+  return issue.claude ? <ClaudeStatusPill status={issue.claude} inRow={inRow} /> : null;
 }
 
 /**
@@ -45,7 +45,7 @@ const STATUS: Record<ClaudeStatus["state"], { label: string; tone: Tone; hint: s
 };
 
 /** Where the newest @claude comment on a PR or issue has got, whoever posted it and wherever. */
-export function ClaudeStatusPill({ status, tabIndex }: { status: ClaudeStatus; tabIndex?: -1 }) {
+export function ClaudeStatusPill({ status, inRow }: { status: ClaudeStatus; inRow?: boolean }) {
   const s = STATUS[status.state];
   return (
     <a
@@ -53,10 +53,10 @@ export function ClaudeStatusPill({ status, tabIndex }: { status: ClaudeStatus; t
       target="_blank"
       rel="noreferrer"
       title={s.hint}
-      tabIndex={tabIndex}
+      tabIndex={inRow ? -1 : undefined}
       className="inline-flex items-center underline-offset-4 hover:underline"
     >
-      <Chip tone={s.tone}>
+      <Chip tone={s.tone} quiet={inRow}>
         <Sparkles aria-hidden className="size-3" />
         {s.label}
       </Chip>
@@ -71,7 +71,7 @@ const STATE: Record<ClaudeState, { label: string; tone: Tone; hint: string }> = 
   pr: { label: "PR opened", tone: "emerald", hint: "The pull request from Claude's branch" },
 };
 
-function RunPill({ run, tabIndex }: { run: ClaudeRun; tabIndex?: -1 }) {
+function RunPill({ run, inRow }: { run: ClaudeRun; inRow?: boolean }) {
   const s = STATE[run.state];
   return (
     <a
@@ -79,10 +79,10 @@ function RunPill({ run, tabIndex }: { run: ClaudeRun; tabIndex?: -1 }) {
       target="_blank"
       rel="noreferrer"
       title={s.hint}
-      tabIndex={tabIndex}
+      tabIndex={inRow ? -1 : undefined}
       className="inline-flex items-center underline-offset-4 hover:underline"
     >
-      <Chip tone={s.tone}>
+      <Chip tone={s.tone} quiet={inRow}>
         <Sparkles aria-hidden className="size-3" />
         {s.label}
       </Chip>

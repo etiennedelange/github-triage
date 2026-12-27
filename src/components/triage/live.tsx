@@ -8,7 +8,6 @@ import { serverEnvelope, type ServerMessage } from "@/edge/protocol";
 import type { ActionEffect } from "@/lib/actions";
 import { isNewerBuild, type AlertPatch, type BranchPatch, type ItemPatch } from "@/lib/live";
 import { ago } from "@/lib/triage";
-import { cn } from "@/lib/utils";
 
 /*
  * Live updates from the Hub Durable Object over /api/live. One socket per tab, held in
@@ -275,12 +274,6 @@ export function useLiveConnection(enabled: boolean, fetchedAt: string) {
   }, [enabled]);
 }
 
-const LABEL: Record<Exclude<Status, "off">, string> = {
-  connecting: "Connecting…",
-  live: "Live: updates appear as they happen on GitHub",
-  offline: "Offline: reconnecting. Refresh for the latest.",
-};
-
 /** Re-render every `ms` while `on`, so relative times stay true. */
 function useTick(on: boolean, ms = 30_000) {
   const [, setTick] = useState(0);
@@ -311,57 +304,45 @@ function useGraceEnd(downSince: number | undefined) {
 }
 
 /**
- * Header status: whether the board is current. Live needs no timestamp (changes arrive as
- * they happen); offline, or without live updates, it says when the data was last current.
+ * Header status, only when the board may be out of date: offline, it says when it was last current.
+ * Live is the normal case, so nothing shows; a screen reader is told.
  */
 export function LiveStatus() {
-  const { status: raw, lastLiveAt, downSince } = useLive();
+  const { status, lastLiveAt, downSince } = useLive();
   useGraceEnd(downSince);
-  const down = downSince !== undefined && downFor(downSince) >= OFFLINE_GRACE_MS;
-  // Within the grace period a drop reads as reconnecting; after it, reconnect attempts stay "Offline".
-  const status: Status = raw === "offline" && !down ? "connecting" : raw === "connecting" && down ? "offline" : raw;
+  // A drop within the grace period says nothing yet; after it, attempts to reconnect stay "Offline".
+  const offline = status !== "live" && downSince !== undefined && downFor(downSince) >= OFFLINE_GRACE_MS;
   const inbox = useInbox();
   const fetchedAt = inbox.data?.ok ? Date.parse(inbox.data.data.fetchedAt) : undefined;
   const currentAt = Math.max(lastLiveAt ?? 0, fetchedAt ?? 0) || undefined;
-  useTick(status !== "live" && currentAt !== undefined);
+  const outdated = inbox.data?.ok && inbox.data.data.outdated;
+  useTick((offline || !!outdated) && currentAt !== undefined);
   const since = currentAt === undefined ? undefined : ago(new Date(currentAt).toISOString());
 
-  if (inbox.data?.ok && inbox.data.data.outdated) {
+  if (outdated) {
     return (
       <span role="status" className="block truncate text-xs text-muted-foreground">
         Updating <span className="max-sm:hidden">your list</span> from {since}
       </span>
     );
   }
-  if (status === "off") {
-    return since ? <span className="text-xs text-muted-foreground">Synced {since}</span> : null;
-  }
-  return (
-    <span
-      role="status"
-      title={status === "offline" && since ? `${LABEL.offline} Last current ${since}.` : LABEL[status]}
-      className={cn(
-        "flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap",
-        status === "offline" ? "text-amber" : "text-muted-foreground",
-      )}
-    >
+  if (offline) {
+    return (
       <span
-        data-status={status}
-        className={cn(
-          "live-dot relative size-2 shrink-0 rounded-full",
-          status === "live" ? "bg-emerald" : status === "connecting" ? "bg-muted-foreground" : "bg-amber",
-        )}
-      />
-      {status === "live" ? (
-        <span>Live</span>
-      ) : status === "connecting" ? (
-        <span>Connecting</span>
-      ) : (
-        // Offline is always named: it's the one state where the board may be out of date.
+        role="status"
+        title={`Offline: reconnecting. Refresh for the latest.${since ? ` Last current ${since}.` : ""}`}
+        className="flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-amber"
+      >
+        <span className="size-2 shrink-0 rounded-full bg-amber" />
         <span className="truncate">Offline{since && `, last current ${since}`}</span>
-      )}
+      </span>
+    );
+  }
+  return status === "live" ? (
+    <span role="status" className="sr-only">
+      Live
     </span>
-  );
+  ) : null;
 }
 
 /** Reads each live change aloud, politely: the glow on a row says nothing to a screen reader. */

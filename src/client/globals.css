@@ -391,14 +391,6 @@
   [data-live] {
     animation: live-glow 2.4s ease-out both;
   }
-  .live-dot[data-status="live"]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: inherit;
-    animation: live-pulse 2.4s ease-out infinite;
-  }
 }
 /* A step the score has just taken, on Health. */
 @media (prefers-reduced-motion: no-preference) {
@@ -411,16 +403,6 @@
   25% {
     background-color: color-mix(in oklab, var(--info) 14%, transparent);
     box-shadow: inset 2px 0 0 var(--info);
-  }
-}
-@keyframes live-pulse {
-  from {
-    opacity: 0.6;
-    scale: 1;
-  }
-  to {
-    opacity: 0;
-    scale: 2.6;
   }
 }
 
@@ -526,16 +508,13 @@
 }
 
 /* The score moves between the header and Health (src/client/url.tsx). */
-::view-transition-group(score),
-::view-transition-group(score-line) {
+::view-transition-group(score) {
   animation-duration: 480ms;
   animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
 }
 /* Fill the moving box: the small and large ones aren't the same shape. */
 ::view-transition-old(score),
-::view-transition-new(score),
-::view-transition-old(score-line),
-::view-transition-new(score-line) {
+::view-transition-new(score) {
   width: 100%;
   height: 100%;
 }

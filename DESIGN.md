@@ -34,7 +34,7 @@ An inbox you empty from the top, and one page for how it is going (Health). A li
 A docs site shows thirty lines without strain because every line is set alike. So does this.
 
 - **One weight, one left edge.** Rows are regular weight and share an edge with their heading. Only headings are bold. A hairline and some space part the groups; rows have neither lines nor boxes, and enough of a gap that two highlights never touch.
-- **Urgency is said once.** A group's count carries its tone. In a row and on the page, only a state that needs you is coloured.
+- **Urgency is said once.** A group's count carries its tone; in the rail only the emergencies do. In a row, only what is wrong is coloured (red or amber): "Approved", "Claude replied" and a diff's size are grey.
 - **The page has a head, a text and facts.** The head is where it's from, its title and its buttons, on the page itself: no box, no tint, no coloured edge. Facts (state, checks, author, size, labels) stand in a column beside the text, named; in a narrow pane they run in a line above it.
 - **States are words, not pills.** Boxes are for things you can press.
 - **Details never break mid-word.** A row's detail line drops what doesn't fit; your own repos go by name alone, and on others the owner is cut before the name. The demo data has short and long names to test this.
@@ -66,10 +66,10 @@ Surfaces and lines are plain neutrals: the page is the extreme (white, near-blac
 
 - **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
 - **Say what's left out.** "Only what needs action" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
-- **The overall score is about everything** except unassigned issues, which are work to pick up and not a problem, whatever the filters, and snoozing doesn't move it. It sits small in the header of every page and large on Health, never both at once: the small one becomes the large one, and comes back when you scroll past it. Its line is grey, with each rise in emerald and each drop in crimson. On Health it is the only number set large. It waits until everything has been checked rather than look better than it is.
+- **The overall score is about everything** except unassigned issues, which are work to pick up and not a problem, whatever the filters, and snoozing doesn't move it. It sits small in the header of every page and large on Health, never both at once: the small one becomes the large one, and comes back when you scroll past it. Only Health has its line: grey, with each rise in emerald and each drop in crimson. On Health it is the only number set large. It waits until everything has been checked rather than look better than it is.
 - **Checks are said on their own.** "CI: Failing" sits beside the review or merge state, never inside it, and its icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
 - **Colour is never alone.** Every tone comes with words or a labelled icon.
-- **One filled button per item**, the way forward. Everything else is outlined.
+- **One filled button per item**, the way forward. One more action stands beside it, then Snooze; the rest fold under "More". On Health actions are plain text.
 - **An action has one definition** (`item-actions.tsx`), shared by the inspector, keyboard, palette and Health. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
 - **Mono is for code**: numbers, paths, branches, diffs. Repo names are read as words, so they are Sans.
 - **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes. Boxes you
@@ -81,6 +81,7 @@ Surfaces and lines are plain neutrals: the page is the extreme (white, near-blac
 - **12px is the smallest text**, and only for footnotes and keys.
 - **A row says only what helps you pick it:** title, repo, age, and its state if something is off. Labels, passing checks and who commented last are in the inspector; diff size shows only where you're asked to review.
 - **Rows have no buttons.** What you can do is on the page beside them, and on the keys. Repeated on every row, buttons are the loudest thing on screen.
+- **Normal says nothing.** The header names the connection only when it's down.
 - **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail (a filter never folds one, so picking a repo moves nothing), the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
-- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back, its digits rolling as it changes. Only the large health tree and the live dot move all the time; add no others. All off under reduced motion.
+- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back, its digits rolling as it changes. Only the large health tree moves all the time; add no others. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.

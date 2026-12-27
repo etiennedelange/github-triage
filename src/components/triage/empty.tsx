@@ -1,5 +1,3 @@
-import { AppLink } from "@/client/url";
-
 import { Kbd } from "./chips";
 import { useShortcutsOn } from "./shortcuts";
 import { HealthTree } from "./tree";
@@ -22,9 +20,6 @@ export function NothingOpen({ health, waiting }: { health?: number; waiting: num
           ? `${waiting} ${waiting === 1 ? "item is" : "items are"} waiting in your inbox.`
           : "Open the inbox, a queue or a repo to start."}
       </p>
-      <AppLink href="/" className="mt-5 inline-flex h-8 items-center rounded-md border bg-card px-3 text-sm font-medium hover:bg-muted">
-        Open the inbox
-      </AppLink>
       {keys && (
         <dl className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[13px] text-muted-foreground max-sm:hidden">
           {HINTS.map(([on, what]) => (
