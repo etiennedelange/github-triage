@@ -1,4 +1,4 @@
-// What the command bar finds. Pure.
+// What the command bar and the repo list find. Pure.
 
 export type Entry = { id: string; title: string; detail: string; repo?: string };
 
@@ -23,4 +23,16 @@ export function search<T extends Entry>(entries: T[], query: string, limit = 12)
     .toSorted((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((m) => m.entry);
+}
+
+/** A repo as you read it: just the name when it's yours, the whole slug when it's someone else's. */
+export function repoLabel(repo: string, viewer: string): string {
+  const [owner, name] = repo.split("/");
+  return name && owner.toLowerCase() === viewer.toLowerCase() ? name : repo;
+}
+
+/** Repos matching what you typed, best first. Your own login isn't searched, as it's in every one of yours. */
+export function searchRepos(repos: string[], query: string, viewer: string): string[] {
+  const entries = repos.map((repo) => ({ id: repo, title: repoLabel(repo, viewer), detail: "" }));
+  return search(entries, query, Infinity).map((e) => e.id);
 }

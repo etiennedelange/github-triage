@@ -36,7 +36,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **The inspector** shows the selected item: a PR's checks and the start of its diff, an alert's affected version and fix, an issue's description, a branch's PR. Its buttons, the row's, the shortcuts and the command palette all run the same actions. Below 1280px, the rail and the inspector slide over the list.
 
-The dot by a repo says how it's doing, in words when you hover: red for a failing default branch, critical alerts or failing checks on your PRs, amber for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, hollow when they weren't.
+The dot by a repo says how it's doing, in words when you hover: red for a failing default branch, critical alerts or failing checks on your PRs, amber for high alerts, conflicts or requested changes, green when its alerts were checked and nothing was found, hollow when they weren't. Your own repos are listed without your username; with more than six repos, a box above the list filters them by name.
 
 | Key                  | What it does                                                           |
 | -------------------- | ---------------------------------------------------------------------- |

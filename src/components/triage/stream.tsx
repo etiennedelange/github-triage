@@ -4,11 +4,12 @@ import type { ReactNode } from "react";
 import { AppLink, filterHref, setFilters } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { repoLabel } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, type Facets, type Filters, type Group, type QueueId, type Section } from "@/lib/workbench";
 
 import { QUEUE_ICON } from "./chips";
-import { botsOpen } from "./context";
+import { botsOpen, useWorkbench } from "./context";
 import { PriorityMenu, RepoMenu } from "./filter-menus";
 import { FxNumber, FxText } from "./refresh-fx";
 import { Row } from "./row";
@@ -88,13 +89,14 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
 }
 
 function StreamHeader({ filters, count, repos, facets }: { filters: Filters; count: number; repos: string[]; facets: Facets }) {
+  const { viewer } = useWorkbench();
   const { repo, queue, priority, q, all, hideBots } = filters;
   const chips: [label: ReactNode, off: Partial<Filters>, name: string][] = [];
   if (q) chips.push([`“${q}”`, { q: undefined }, "search"]);
   if (repo)
     chips.push([
       <span key="repo" className="font-mono">
-        {repo}
+        {repoLabel(repo, viewer)}
       </span>,
       { repo: undefined },
       "repo filter",

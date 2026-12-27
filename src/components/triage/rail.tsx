@@ -1,13 +1,14 @@
-import { Activity, ListTodo } from "lucide-react";
+import { Activity, ListTodo, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AppLink, filterHref, HEALTH } from "@/client/url";
 import { Skeleton } from "@/components/ui/skeleton";
+import { searchRepos } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type RepoHealth } from "@/lib/workbench";
 
 import { QUEUE_ICON, RepoName } from "./chips";
-import { overlay } from "./context";
+import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { FxMenu } from "./refresh-button";
 import { FxNumber } from "./refresh-fx";
@@ -43,9 +44,13 @@ export function Rail({
   children?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
+  const [query, setQuery] = useState("");
+  const { viewer } = useWorkbench();
+  const searching = query.trim() !== "";
   const top = repos.slice(0, all ? undefined : REPOS_SHOWN);
   // The filtered repo is always listed, so there's a way back out of it.
-  const shown = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
+  const listed = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
+  const shown = searching ? searchRepos(repos, query, viewer) : listed;
   const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
   const home = !onHealth && filterHref(filters) === "/";
   return (
@@ -63,6 +68,21 @@ export function Rail({
           <Heading id="repos-title">
             {repos.length} {repos.length === 1 ? "repo" : "repos"}
           </Heading>
+          {repos.length > REPOS_SHOWN && (
+            <div className="relative mx-0.5 mb-1.5">
+              <Search aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Filter repos"
+                placeholder="Filter repos"
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-8 w-full rounded-md border bg-background pr-2 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+              />
+            </div>
+          )}
           <Item href={filterHref({ ...filters, repo: undefined })} active={!filters.repo && !home && !onHealth} count={facets.allRepos}>
             All repos
           </Item>
@@ -83,7 +103,10 @@ export function Rail({
               </Item>
             );
           })}
-          {repos.length > REPOS_SHOWN && (
+          <p role="status" className={cn("text-xs text-muted-foreground", searching && !shown.length ? "px-2.5 py-1.5" : "sr-only")}>
+            {searching && (shown.length ? `${shown.length} matching` : "No repos match")}
+          </p>
+          {!searching && repos.length > REPOS_SHOWN && (
             <button
               type="button"
               aria-expanded={all}
