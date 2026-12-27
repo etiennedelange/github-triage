@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   CircleX,
@@ -40,9 +41,9 @@ export function Inspector({ settled, activity }: { settled: boolean; activity: L
   const { active } = useWorkbench();
   return (
     <>
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 2xl:px-7">
         {active ? (
-          <article key={active.id} aria-label="Selected item" className="space-y-4">
+          <article key={active.id} aria-label="Selected item" className="space-y-5">
             <Title item={active} />
             <Detail item={active} settled={settled} />
           </article>
@@ -63,12 +64,12 @@ function Title({ item }: { item: WorkItem }) {
     item.kind === "pr" ? item.pr.number : item.kind === "issue" ? item.issue.number : item.kind === "alert" ? item.alert.number : undefined;
   return (
     <header className="space-y-2.5">
-      <div className="flex min-w-0 items-center gap-2 border-b pb-3 text-xs">
+      <div className="flex min-w-0 items-center gap-2 pb-1 text-sm">
         <p className="shrink-0 whitespace-nowrap text-muted-foreground">
           {TYPE[item.kind]}
           {number !== undefined && <span className="font-mono text-foreground"> #{number}</span>}
         </p>
-        <span className="ml-auto min-w-0">{item.repo && <RepoName repo={item.repo} className="text-xs" />}</span>
+        <span className="ml-auto min-w-0">{item.repo && <RepoName repo={item.repo} />}</span>
         <a
           href={item.url}
           target="_blank"
@@ -92,7 +93,7 @@ function Title({ item }: { item: WorkItem }) {
       </div>
       <h2
         className={cn(
-          "text-xl leading-tight font-semibold tracking-[-0.01em] break-words",
+          "text-2xl leading-[1.25] font-semibold tracking-[-0.015em] break-words",
           item.kind === "branch" && "font-mono text-base tracking-normal",
         )}
       >
@@ -118,7 +119,7 @@ function Detail({ item, settled }: { item: WorkItem; settled: boolean }) {
 }
 
 const Byline = ({ children }: { children: ReactNode }) => (
-  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">{children}</p>
+  <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">{children}</p>
 );
 
 /** What a request for more about an item came to. */
@@ -199,13 +200,13 @@ const OUTCOME: Record<CheckOutcome, { icon: LucideIcon; className: string; words
 function Checks({ checks, url }: { checks: CheckSummary; url: string }) {
   const { total, passed, notable, partial } = checks;
   return (
-    <section aria-label="Checks" className="space-y-1.5 text-[13px]">
+    <section aria-label="Checks" className="space-y-1.5 text-sm">
       <a href={url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
         {/* A ratio only when every check was counted. */}
         {partial ? `${total} checks` : `${passed}/${total} checks passed`}
       </a>
       {notable.length > 0 && (
-        <ul className="space-y-1 text-xs">
+        <ul className="space-y-1 text-[13px]">
           {notable.map((c) => {
             const { icon: Icon, className, words } = OUTCOME[c.outcome];
             const name = <span className="truncate">{c.name}</span>;
@@ -259,7 +260,7 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
           </figcaption>
           {/* Focusable, so a keyboard can scroll it sideways. */}
           {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <pre tabIndex={0} className="overflow-x-auto py-1 font-mono text-[11px] leading-[1.65] focus-visible:-outline-offset-2">
+          <pre tabIndex={0} className="overflow-x-auto py-1 font-mono text-[13px] leading-[1.65] focus-visible:-outline-offset-2">
             <code className="block w-max min-w-full">
               {f.lines.map((line, i) => (
                 <span
@@ -287,7 +288,7 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
 }
 
 const Body = ({ text }: { text: string }) => (
-  <p className="line-clamp-[12] text-sm leading-6 break-words whitespace-pre-line text-fg-body">{text}</p>
+  <p className="max-w-[68ch] text-base leading-7 break-words whitespace-pre-line text-fg-body">{text}</p>
 );
 
 // ---------- Issue ----------
@@ -343,7 +344,7 @@ const Lines = ({ label }: { label: string }) => (
 
 function Facts({ facts }: { facts: Record<string, ReactNode> }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
       {Object.entries(facts)
         .filter(([, value]) => value)
         .map(([name, value]) => (
@@ -439,7 +440,7 @@ function BranchBody({ item }: { item: ItemOf<"branch"> }) {
           Author: branch.author,
         }}
       />
-      <p className="text-[13px] text-muted-foreground">{state.hint}.</p>
+      <p className="text-sm text-muted-foreground">{state.hint}.</p>
       <Controls item={item} />
     </>
   );
@@ -471,15 +472,20 @@ function Controls({ item, detail }: { item: WorkItem; detail?: PrDetail }) {
   const first = actions.find((a) => a.tone === "positive") ?? actions.find((a) => a.tone !== "danger");
   const rest = actions.filter((a) => a !== first);
   return (
-    <section
-      aria-label="Actions"
-      className={cn("grid grid-cols-2 gap-1.5 not-last:border-b not-last:pb-4", first ? "*:last:even:col-span-2" : "*:last:odd:col-span-2")}
-    >
-      {first && <ActionButton action={first} item={item} filled size="default" className="col-span-2" />}
+    <section aria-label="Actions" className="flex flex-wrap items-center gap-2 not-last:border-b not-last:pb-5">
+      {first && (
+        <ActionButton
+          action={first}
+          item={item}
+          filled
+          size="sm"
+          className="px-3.5 has-data-[icon=inline-start]:pr-3.5 has-data-[icon=inline-start]:pl-3"
+        />
+      )}
       {rest.map((a) => (
         <ActionButton key={a.id} action={a} item={item} size="sm" />
       ))}
-      {item.kind === "issue" && <ClaudeAction issue={item.issue} wide />}
+      {item.kind === "issue" && <ClaudeAction issue={item.issue} />}
       {item.mark ? (
         <Button variant="outline" size="sm" onClick={() => unmark(item.id)}>
           Bring back
@@ -510,7 +516,7 @@ function Snooze({ item }: { item: WorkItem }) {
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content sideOffset={4} className={cn(menuContent, "w-(--radix-dropdown-menu-trigger-width)")}>
+        <DropdownMenu.Content sideOffset={4} className={cn(menuContent, "min-w-(--radix-dropdown-menu-trigger-width)")}>
           {SNOOZES.map((s) => (
             <DropdownMenu.Item key={s.label} className={menuItem} onSelect={() => snooze(item, s.until())}>
               {s.label}
@@ -586,55 +592,54 @@ function RecentActivity({ activity }: { activity: Loaded<Activity> }) {
     .toSorted((a, b) => b.at.localeCompare(a.at))
     .slice(0, EVENTS_SHOWN);
   return (
-    <section aria-labelledby="activity-title" className="shrink-0 space-y-2 border-t px-4 py-3">
-      <div className="flex items-baseline justify-between">
-        <h2 id="activity-title" className="text-[13px] font-medium">
-          Recent activity
-        </h2>
-        <AppLink
-          href={filterHref({ queue: "activity" })}
-          className="-my-1 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
-        >
+    // Folded: it's news, not work, and what you're reading needs the room.
+    <details className="group/news shrink-0 border-t text-[13px] text-muted-foreground">
+      <summary className="flex h-11 cursor-pointer list-none items-center gap-2 px-5 hover:text-foreground focus-visible:-outline-offset-2 2xl:px-7 [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/news:rotate-90 motion-reduce:transition-none" />
+        Recent activity
+      </summary>
+      <div className="space-y-2 px-5 pb-4 2xl:px-7">
+        {activity.state === "pending" ? (
+          <Lines label="Loading recent activity" />
+        ) : news.length ? (
+          <ul className="text-[13px] text-muted-foreground">
+            {news.map(({ key, icon: Icon, text, at, id }) => (
+              <li key={key} className="flex min-h-6 items-center gap-2">
+                <Icon aria-hidden className="size-3.5 shrink-0" />
+                {id ? (
+                  <button
+                    type="button"
+                    onClick={() => jump(id)}
+                    className="h-6 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline focus-visible:-outline-offset-2"
+                  >
+                    {text}
+                  </button>
+                ) : (
+                  <span className="min-w-0 truncate">{text}</span>
+                )}
+                <span className="ml-auto shrink-0">
+                  <Age iso={at} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-muted-foreground">
+            {activity.state === "failed" ? "Couldn't load stars and followers." : "Nothing new."}
+          </p>
+        )}
+        {data && (
+          <p className="text-[13px] text-muted-foreground">
+            {data.stars.toLocaleString()} {data.stars === 1 ? "star" : "stars"}, {data.watchers.toLocaleString()}{" "}
+            {data.watchers === 1 ? "watcher" : "watchers"}, {data.followers.toLocaleString()}{" "}
+            {data.followers === 1 ? "follower" : "followers"}
+          </p>
+        )}
+        <AppLink href={filterHref({ queue: "activity" })} className="inline-block py-1 hover:text-foreground hover:underline">
           See all
         </AppLink>
       </div>
-      {activity.state === "pending" ? (
-        <Lines label="Loading recent activity" />
-      ) : news.length ? (
-        <ul className="text-xs text-muted-foreground">
-          {news.map(({ key, icon: Icon, text, at, id }) => (
-            <li key={key} className="flex min-h-6 items-center gap-2">
-              <Icon aria-hidden className="size-3.5 shrink-0" />
-              {id ? (
-                <button
-                  type="button"
-                  onClick={() => jump(id)}
-                  className="h-6 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline focus-visible:-outline-offset-2"
-                >
-                  {text}
-                </button>
-              ) : (
-                <span className="min-w-0 truncate">{text}</span>
-              )}
-              <span className="ml-auto shrink-0">
-                <Age iso={at} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {activity.state === "failed" ? "Couldn't load stars and followers." : "Nothing new."}
-        </p>
-      )}
-      {data && (
-        <p className="text-xs text-muted-foreground">
-          {data.stars.toLocaleString()} {data.stars === 1 ? "star" : "stars"}, {data.watchers.toLocaleString()}{" "}
-          {data.watchers === 1 ? "watcher" : "watchers"}, {data.followers.toLocaleString()}{" "}
-          {data.followers === 1 ? "follower" : "followers"}
-        </p>
-      )}
-    </section>
+    </details>
   );
 }
 

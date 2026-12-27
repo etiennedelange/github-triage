@@ -19,7 +19,7 @@ import { botsOpen, overlay, WorkbenchContext, type Workbench as WorkbenchValue }
 import { ActionDialog, Toasts } from "./dialogs";
 import { NothingOpen } from "./empty";
 import { Health } from "./health";
-import { ApiBudgets, Header, useLowBudgets } from "./header";
+import { Header, useLowBudgets } from "./header";
 import { Inspector, InspectorSkeleton } from "./inspector";
 import { useLive, useLiveConnection } from "./live";
 import { loaded, type Loaded } from "./loaded";
@@ -87,7 +87,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
       {header}
       <div className="flex min-h-0 flex-1">
         {wide && (
-          <aside aria-label="Repos and queues" className="flex w-60 shrink-0 flex-col border-r bg-card">
+          <aside aria-label="Repos and queues" className="flex w-64 shrink-0 flex-col border-r bg-card">
             {rail}
           </aside>
         )}
@@ -99,7 +99,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
           {stream}
         </main>
         {wide && inspector !== undefined && (
-          <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card 2xl:w-95">
+          <aside aria-label="Inspector" className="flex w-[clamp(22rem,31vw,42rem)] shrink-0 flex-col border-l bg-card">
             {inspector}
           </aside>
         )}
@@ -127,8 +127,8 @@ function Slide({ open, side, title, children }: { open: boolean; side: "left" | 
           aria-describedby={undefined}
           className={
             side === "left"
-              ? "fixed inset-y-0 left-0 z-40 flex w-68 max-w-[85vw] flex-col border-r bg-card outline-none data-open:animate-in data-open:slide-in-from-left motion-reduce:animate-none"
-              : "fixed inset-y-0 right-0 z-40 flex w-100 max-w-[94vw] flex-col border-l bg-card outline-none data-open:animate-in data-open:slide-in-from-right motion-reduce:animate-none"
+              ? "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r bg-card outline-none data-open:animate-in data-open:slide-in-from-left motion-reduce:animate-none"
+              : "fixed inset-y-0 right-0 z-40 flex w-120 max-w-[94vw] flex-col border-l bg-card outline-none data-open:animate-in data-open:slide-in-from-right motion-reduce:animate-none"
           }
         >
           <div className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4 text-sm">
@@ -462,9 +462,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             onHealth={onHealth}
             empty={empty}
             inbox={waiting}
-          >
-            {!wide && <ApiBudgets className="pb-1.5" />}
-          </Rail>
+          />
         }
         stream={
           onHealth ? (
@@ -502,7 +500,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 }
 
 const Notice = ({ title, children }: { title?: string; children: ReactNode }) => (
-  <div className="py-3 pr-4 pl-14.5 sm:pl-17.5">
+  <div className="py-3 pr-4 pl-15.5 sm:pl-18.5">
     {title && <h2 className="mb-1 text-xs text-muted-foreground">{title}</h2>}
     {children}
   </div>

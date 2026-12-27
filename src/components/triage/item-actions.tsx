@@ -37,7 +37,7 @@ export type ItemAction = {
   tone?: "positive" | "danger";
   /** Its keyboard shortcut. */
   shortcut?: "a" | "m" | "d";
-  /** Not on the row, only in the inspector and the palette. */
+  /** Never the row's one action. */
   inspectorOnly?: boolean;
   hint?: string;
 } & ({ href: string; run?: never } | { run: () => void; href?: never });
@@ -254,15 +254,12 @@ export function ActionButton({
   action,
   item,
   filled,
-  quiet,
   size = "xs",
   className,
 }: {
   action: ItemAction;
   item: WorkItem;
   filled?: boolean;
-  /** Words only, until you point at it. */
-  quiet?: boolean;
   size?: ComponentProps<typeof Button>["size"];
   className?: string;
 }) {
@@ -271,7 +268,7 @@ export function ActionButton({
   const props = {
     size,
     title: action.hint,
-    variant: filled ? ("default" as const) : quiet ? ("ghost" as const) : ("outline" as const),
+    variant: filled ? ("default" as const) : ("outline" as const),
     className: cn(action.tone === "danger" && "text-destructive hover:text-destructive", className),
   };
   // Names the item: a list of rows would otherwise hold many "Approve" buttons.

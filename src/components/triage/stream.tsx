@@ -58,11 +58,11 @@ export function Stream({
       <div className="pb-10">
         <div className="empty:hidden *:border-t">{notices}</div>
         {groups.map((g) => (
-          <GroupCard key={g.queue} group={g} bots={bots} news={news} />
+          <GroupCard key={g.queue} group={g} only={g.queue === filters.queue} bots={bots} news={news} />
         ))}
         {groups.length === 0 && <Empty filters={filters} complete={complete} held={facets.held} />}
         {facets.held > 0 && groups.length > 0 && <Held filters={filters} held={facets.held} />}
-        <div className="space-y-1 border-t px-4 py-3 text-[13px] text-muted-foreground empty:hidden sm:pl-17.5">
+        <div className="space-y-1 border-t px-4 py-4 text-sm text-muted-foreground empty:hidden sm:pl-18.5">
           {notes}
           {more}
         </div>
@@ -78,7 +78,7 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6.5 cursor-pointer items-center gap-1 rounded-md border px-2 text-[13px] whitespace-nowrap",
+        "inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-sm whitespace-nowrap",
         on ? "border-line-strong bg-muted" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
@@ -93,14 +93,7 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
   const { repo, queue, priority, q, all, hideBots } = filters;
   const chips: [label: ReactNode, off: Partial<Filters>, name: string][] = [];
   if (q) chips.push([`“${q}”`, { q: undefined }, "search"]);
-  if (repo)
-    chips.push([
-      <span key="repo" className="font-mono">
-        {repoLabel(repo, viewer)}
-      </span>,
-      { repo: undefined },
-      "repo filter",
-    ]);
+  if (repo) chips.push([repoLabel(repo, viewer), { repo: undefined }, "repo filter"]);
   if (priority)
     chips.push([
       priority === "critical" ? "Critical" : `${priority[0].toUpperCase()}${priority.slice(1)} and up`,
@@ -108,10 +101,10 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
       "priority filter",
     ]);
   return (
-    <div className="sticky top-0 z-10 flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 bg-background/95 px-3 py-2.5 backdrop-blur-sm sm:px-4">
-      <h1 className="mr-1 flex items-baseline gap-2 text-xl font-semibold tracking-[-0.01em]">
+    <div className="sticky top-0 z-10 flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 bg-background/95 px-3 py-3.5 backdrop-blur-sm sm:px-5">
+      <h1 className="mr-1 flex items-baseline gap-2.5 text-2xl font-semibold tracking-[-0.015em]">
         <FxText text={queue ? QUEUES[queue].label : "Triage inbox"} />
-        <span className="text-[13px] font-normal tracking-normal whitespace-nowrap text-muted-foreground" aria-live="polite">
+        <span className="text-sm font-normal tracking-normal whitespace-nowrap text-muted-foreground" aria-live="polite">
           <FxNumber value={count} /> {!queue && !all ? "actionable " : ""}
           {count === 1 ? "item" : "items"}
         </span>
@@ -132,7 +125,7 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
             type="button"
             onClick={() => setFilters(off)}
             aria-label={`Clear the ${name}`}
-            className="inline-flex h-6.5 max-w-60 cursor-pointer items-center gap-1 rounded-md bg-muted px-2 text-[13px] hover:bg-border"
+            className="inline-flex h-7.5 max-w-60 cursor-pointer items-center gap-1 rounded-md bg-muted px-2.5 text-sm hover:bg-border"
           >
             <span className="truncate">{label}</span>
             <X aria-hidden className="size-3 shrink-0" />
@@ -148,12 +141,22 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
   );
 }
 
-function GroupCard({ group: { queue, count, sections }, bots, news }: { group: Group; bots: boolean; news: RowNews }) {
+/** `only`: the page is this queue, so the page's title has said it. */
+function GroupCard({ group: { queue, count, sections }, only, bots, news }: { group: Group; only: boolean; bots: boolean; news: RowNews }) {
   const { title, tone } = QUEUES[queue];
   const Icon = QUEUE_ICON[queue];
   return (
-    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="@container pt-4 [div:empty+&]:pt-0">
-      <h2 id={`${queue}-title`} className="flex h-10 items-center gap-3 pr-4 pl-1.5 text-[15px] font-semibold text-tone">
+    <section
+      id={queue}
+      data-fx-panel
+      data-tone={tone}
+      aria-labelledby={`${queue}-title`}
+      className={cn("@container", !only && "pt-9 [div:empty+&]:pt-2")}
+    >
+      <h2
+        id={`${queue}-title`}
+        className={cn("flex h-12 items-center gap-4 pr-4 pl-1.5 text-lg font-semibold text-tone", only && "sr-only")}
+      >
         <span className="flex w-10 shrink-0 justify-end sm:w-13">
           <Icon aria-hidden className="size-4.5" />
         </span>
@@ -181,7 +184,7 @@ function SectionRows({
   news: RowNews;
 }) {
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
-  const heading = "flex h-9 w-full items-center gap-2 border-t pr-4 pl-14.5 text-[13px] font-medium sm:pl-17.5";
+  const heading = "flex h-11 w-full items-center gap-2 border-t pr-4 pl-15.5 text-sm font-medium sm:pl-18.5";
   return (
     <>
       {label &&
@@ -217,7 +220,7 @@ function SectionRows({
 }
 
 const Held = ({ filters, held }: { filters: Filters; held: number }) => (
-  <p className="border-t py-4 pr-4 pl-14.5 text-[13px] text-muted-foreground sm:pl-17.5">
+  <p className="border-t py-5 pr-4 pl-15.5 text-sm text-muted-foreground sm:pl-18.5">
     {held} more {held === 1 ? "item" : "items"} can wait: assigned issues, lower alerts, and pull requests with nothing for you to do yet.{" "}
     <AppLink href={filterHref({ ...filters, all: true })} className="font-medium text-blue underline-offset-4 hover:underline">
       Show everything
@@ -293,7 +296,7 @@ export function StreamSkeleton() {
         <div key={queue} className="pt-4">
           <Skeleton className="mb-2.5 ml-4 h-5 w-48" />
           {Array.from({ length: rows }, (_, i) => (
-            <div key={i} className="flex h-14 items-center gap-3 border-t px-4">
+            <div key={i} className="flex h-20 items-center gap-4 border-t px-4">
               <Skeleton className="size-4 rounded-full" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-3.5 w-3/5" />

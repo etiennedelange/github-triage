@@ -38,10 +38,10 @@ export function Header({
       <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Repos and queues" onClick={() => overlay.set("rail")}>
         <Menu />
       </Button>
-      <div className="flex min-w-0 items-center gap-2.5 xl:w-[calc(15rem-1rem)] xl:shrink-0">
+      <div className="flex min-w-0 items-center gap-2.5 xl:w-[calc(16rem-1rem)] xl:shrink-0">
         <HealthLogo value={health} />
         <div className="min-w-0 leading-tight">
-          <p className="truncate text-sm font-semibold max-sm:hidden">GitHub Triage</p>
+          <p className="truncate text-[15px] font-semibold max-sm:hidden">GitHub Triage</p>
           <LiveStatus />
         </div>
       </div>
@@ -60,13 +60,15 @@ export function Header({
       </button>
       {list && (
         <div className="hidden items-center gap-2 lg:flex">
-          <RepoMenu {...list} />
+          {/* The rail lists the repos where it's on screen. */}
+          <span className="xl:hidden">
+            <RepoMenu {...list} />
+          </span>
           <PriorityMenu filters={list.filters} />
         </div>
       )}
       <div className="flex shrink-0 items-center gap-1 lg:ml-auto">
         <Warnings warnings={warnings} />
-        <ApiBudgets className="mr-2 hidden xl:grid" />
         <NewVersion />
         <RefreshButton />
         <ThemeToggle />
@@ -100,7 +102,8 @@ function HealthLogo({ value }: { value?: number }) {
 export const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**
- * Who's signed in, as their picture: a login can be 39 characters. The menu has it in full and,
+ * Who's signed in, as their picture: a login can be 39 characters. The menu has it in full, the API quotas
+ * (nobody needs those until they run low, and then the header warns) and,
  * deployed, Sign out; local mode has no session to end. Shares the inbox query, so it costs nothing extra.
  */
 function Account() {
@@ -120,6 +123,10 @@ function Account() {
           <div className="text-xs text-muted-foreground">Signed in as</div>
           <div className="font-medium break-words">@{login}</div>
         </div>
+        <div className="border-t pt-3">
+          <p className="mb-1.5 text-xs text-muted-foreground">GitHub requests left this hour</p>
+          <ApiBudgets />
+        </div>
         {/* A plain form post to the Worker: POST so a prefetch can't sign you out. */}
         {session?.oauth && (
           <form action="/auth/logout" method="post">
@@ -136,11 +143,11 @@ function Account() {
 type Budget = RateLimits["rest"];
 const isLow = (b: Budget) => b.remaining < b.limit * 0.1;
 
-export function ApiBudgets({ className }: { className?: string }) {
+function ApiBudgets() {
   const { data: result } = useRateLimits();
   if (!result?.ok) return null;
   return (
-    <dl className={cn("grid grid-cols-[auto_auto_3rem] items-center gap-x-2 text-xs leading-4 text-muted-foreground", className)}>
+    <dl className="grid grid-cols-[auto_1fr_3rem] items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
       <BudgetLine name="GraphQL" hint="pull requests, issues and branches" budget={result.data.graphql} />
       <BudgetLine name="REST" hint="security scans and the inspector" budget={result.data.rest} />
     </dl>

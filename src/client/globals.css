@@ -264,9 +264,9 @@
   [data-fx-old]::before,
   [data-fx="diff"][data-phase="landing"] [data-fx-row]::after {
     position: absolute;
-    top: 0.625rem;
+    top: 0.875rem;
     left: 13px;
-    font: 500 15px/20px var(--font-mono);
+    font: 500 15px/24px var(--font-mono);
   }
   [data-fx-old]::before {
     content: "−";

@@ -35,33 +35,31 @@ import type { QueueId, Tone, WorkItem } from "@/lib/workbench";
 import { useWorkbench } from "./context";
 
 /** A state, in its tone and in words. No box: rows of outlined pills read as buttons. */
-export function Chip({ tone, title, children, className }: { tone: Tone; title?: string; children: ReactNode; className?: string }) {
+export function Chip({ tone, title, children }: { tone: Tone; title?: string; children: ReactNode }) {
   return (
     <span
       data-tone={tone}
       title={title}
-      className={cn("inline-flex h-5.5 shrink-0 items-center gap-1 text-xs font-medium whitespace-nowrap text-tone", className)}
+      className="inline-flex h-5.5 shrink-0 items-center gap-1.5 text-[13px] font-medium whitespace-nowrap text-tone"
     >
       {children}
     </span>
   );
 }
 
-/** A repo, without the owner when it's you. Short of room, it's cut from the start: the owner goes before the name. */
+/** A repo, without the owner when it's you. Short of room, the owner is cut before the name. */
 export function RepoName({ repo, className }: { repo: string; className?: string }) {
   const { viewer } = useWorkbench();
   const [owner, name] = repo.split("/");
   return (
-    <span translate="no" title={repo} className={cn("block min-w-0 font-mono", className)}>
-      {/* Right to left puts the ellipsis first; the slug inside still reads left to right. A whole number of
-          characters wide, or the part of one that's left over would push a cut name out of line. The spare
-          bits keep a name that fits from being cut by a rounding error. */}
-      <span dir="rtl" className="block max-w-[calc(round(down,100%+0.1px,1ch)+1px)] truncate text-left">
-        <bdi dir="ltr">
-          {repoLabel(repo, viewer) === repo && <span className="text-muted-foreground">{owner}/</span>}
-          {name}
-        </bdi>
-      </span>
+    <span translate="no" title={repo} className={cn("flex min-w-0", className)}>
+      {repoLabel(repo, viewer) === repo && (
+        <>
+          <span className="min-w-0 shrink-[9999] truncate text-muted-foreground">{owner}</span>
+          <span className="shrink-0 text-muted-foreground">/</span>
+        </>
+      )}
+      <span className="min-w-0 truncate">{name}</span>
     </span>
   );
 }
@@ -73,11 +71,11 @@ const CI: Record<Exclude<ChecksState, "none">, { icon: LucideIcon; tone: Tone; w
 };
 
 /** Only ever about the checks; the review and merge state has a chip of its own. Nothing if none ran. */
-export function CiChip({ state, className }: { state: ChecksState; className?: string }) {
+export function CiChip({ state }: { state: ChecksState }) {
   if (state === "none") return null;
   const { icon: Icon, tone, word } = CI[state];
   return (
-    <Chip tone={tone} className={className}>
+    <Chip tone={tone}>
       {/* Passing is the normal case, so only its tick is green. */}
       <Icon aria-hidden className={cn("size-3.5", state === "passing" && "text-emerald")} />
       CI: {word}
@@ -119,22 +117,10 @@ export const SOURCE: Record<AlertSource, { icon: LucideIcon; label: string }> = 
   "secret-scanning": { icon: KeyRound, label: "Secret scanning" },
 };
 
-/** Longer for bigger changes, on a log scale: 10 lines and 1,000 both have to fit. */
-const sizeWidth = (lines: number) => `${Math.min(64, Math.max(8, Math.round(Math.log2(lines + 1) * 6)))}px`;
-
-export function DiffStat({ pr, bar }: { pr: PullRequest; bar?: boolean }) {
-  const total = pr.additions + pr.deletions;
+export function DiffStat({ pr }: { pr: PullRequest }) {
   return (
-    <span className="inline-flex flex-col items-end gap-1 font-mono text-xs leading-none whitespace-nowrap">
-      <span>
-        <span className="text-emerald">+{pr.additions}</span> <span className="text-crimson">-{pr.deletions}</span>
-      </span>
-      {bar && total > 0 && (
-        <span aria-hidden className="flex h-[3px] gap-px" style={{ width: sizeWidth(total) }}>
-          <span className="bg-emerald" style={{ flexGrow: pr.additions }} />
-          <span className="bg-crimson" style={{ flexGrow: pr.deletions }} />
-        </span>
-      )}
+    <span className="font-mono text-[13px] whitespace-nowrap">
+      <span className="text-emerald">+{pr.additions}</span> <span className="text-crimson">-{pr.deletions}</span>
     </span>
   );
 }
