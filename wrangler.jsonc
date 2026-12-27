@@ -14,7 +14,11 @@
   // The Hub is the app's only store: OAuth tokens, the inbox snapshot, the security report, live sockets.
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
-  "observability": { "enabled": true },
+  "routes": [{ "pattern": "github-triage.etiennecodes.dev", "custom_domain": true }],
+  // Kept on while the GitHub App moves to the domain above; routes would otherwise turn it off.
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
   "vars": {
     // Comma-separated GitHub logins allowed to sign in.
     "ALLOWED_LOGINS": "etiennedelange",
