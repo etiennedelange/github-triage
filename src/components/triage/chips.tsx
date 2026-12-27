@@ -117,7 +117,7 @@ const sizeWidth = (lines: number) => `${Math.min(64, Math.max(8, Math.round(Math
 export function DiffStat({ pr, bar }: { pr: PullRequest; bar?: boolean }) {
   const total = pr.additions + pr.deletions;
   return (
-    <span className="inline-flex flex-col items-end gap-1 font-mono text-[11px] leading-none whitespace-nowrap">
+    <span className="inline-flex flex-col items-end gap-1 font-mono text-xs leading-none whitespace-nowrap">
       <span>
         <span className="text-emerald">+{pr.additions}</span> <span className="text-crimson">-{pr.deletions}</span>
       </span>
@@ -180,7 +180,7 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   return (
     <kbd
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-sm border bg-muted px-1 font-mono text-[11px] text-muted-foreground",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-sm border bg-muted px-1 font-mono text-xs text-muted-foreground",
         className,
       )}
     >

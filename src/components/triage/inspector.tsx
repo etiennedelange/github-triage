@@ -66,7 +66,7 @@ function Title({ item }: { item: WorkItem }) {
           {TYPE[item.kind]}
           {number !== undefined && <span className="font-mono text-foreground"> #{number}</span>}
         </p>
-        <span className="ml-auto min-w-0">{item.repo && <RepoName repo={item.repo} className="text-[11px]" />}</span>
+        <span className="ml-auto min-w-0">{item.repo && <RepoName repo={item.repo} className="text-xs" />}</span>
         <a
           href={item.url}
           target="_blank"
@@ -78,7 +78,12 @@ function Title({ item }: { item: WorkItem }) {
           <ExternalLink aria-hidden className="size-3.5" />
         </a>
       </div>
-      <h2 className={cn("text-xl leading-tight font-semibold break-words", item.kind === "branch" && "font-mono text-base")}>
+      <h2
+        className={cn(
+          "text-xl leading-tight font-semibold tracking-[-0.01em] break-words",
+          item.kind === "branch" && "font-mono text-base tracking-normal",
+        )}
+      >
         {item.title}
       </h2>
     </header>
@@ -149,7 +154,7 @@ function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
           {pr.claude && <ClaudeStatusPill status={pr.claude} />}
         </div>
         {data && (
-          <p className="truncate font-mono text-[11px] text-muted-foreground" title={`${data.head} into ${data.base}`}>
+          <p className="truncate font-mono text-xs text-muted-foreground" title={`${data.head} into ${data.base}`}>
             {data.head} into {data.base}
           </p>
         )}
@@ -226,7 +231,7 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
     <section aria-label="Diff preview" className="space-y-2">
       {files.map((f) => (
         <figure key={f.path} className="overflow-hidden rounded-md border bg-background">
-          <figcaption className="flex items-center gap-2 border-b px-2.5 py-1.5 font-mono text-[11px]">
+          <figcaption className="flex items-center gap-2 border-b px-2.5 py-1.5 font-mono text-xs">
             {/* The end of a path says the most, so that's what stays when it's cut. */}
             <span className="min-w-0 truncate text-muted-foreground [direction:rtl]" title={f.path}>
               <bdi>{f.path}</bdi>
@@ -265,7 +270,7 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
 }
 
 const Body = ({ text }: { text: string }) => (
-  <p className="line-clamp-[12] text-[13px] leading-relaxed break-words whitespace-pre-line text-muted-foreground">{text}</p>
+  <p className="line-clamp-[12] text-sm leading-6 break-words whitespace-pre-line text-fg-body">{text}</p>
 );
 
 // ---------- Issue ----------

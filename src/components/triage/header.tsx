@@ -105,7 +105,7 @@ export function ApiBudgets({ className }: { className?: string }) {
   const { data: result } = useRateLimits();
   if (!result?.ok) return null;
   return (
-    <dl className={cn("grid grid-cols-[auto_auto_3rem] items-center gap-x-2 text-[11px] leading-4 text-muted-foreground", className)}>
+    <dl className={cn("grid grid-cols-[auto_auto_3rem] items-center gap-x-2 text-xs leading-4 text-muted-foreground", className)}>
       <BudgetLine name="GraphQL" hint="pull requests, issues and branches" budget={result.data.graphql} />
       <BudgetLine name="REST" hint="security scans and the inspector" budget={result.data.rest} />
     </dl>

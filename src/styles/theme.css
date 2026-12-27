@@ -32,6 +32,7 @@
   --line: #d8dde5;
   --line-strong: #a3adbb;
   --fg: #11161d;
+  --fg-body: #3b4553;
   --fg-subtle: #535e6e;
   --crimson: #b91c28;
   --amber: #855000;
@@ -53,6 +54,7 @@
   --line: #252c38;
   --line-strong: #465163;
   --fg: #e9edf3;
+  --fg-body: #b9c2cf;
   --fg-subtle: #98a3b3;
   --crimson: #ff7b75;
   --amber: #eaa94a;
@@ -94,6 +96,7 @@
   --color-emerald: var(--emerald);
   --color-violet: var(--violet);
   --color-line-strong: var(--line-strong);
+  --color-fg-body: var(--fg-body);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }
