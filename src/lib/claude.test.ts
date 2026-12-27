@@ -111,10 +111,19 @@ describe("@claude from an item's comments", () => {
       state: "working",
       url: tracking.url,
     });
+    // Edited with its to-do list: only the job link still says it's running.
+    expect(claudeStatus([ask, { ...tracking, body: "Reviewing the PR\nRead the diff\nView job run" }])?.state).toBe("working");
+    expect(claudeStatus([ask, { ...tracking, body: "Claude finished @me's task in 5s —— View job\nLooks good" }])?.state).toBe("done");
     expect(claudeStatus([ask, { ...tracking, body: "Claude finished @me's task in 1m 2s" }])?.state).toBe("done");
     expect(claudeStatus([ask, { ...tracking, body: "Claude encountered an error after 10s" }])?.state).toBe("error");
     // The request itself scrolled out of the window: the reply still says where it got.
     expect(claudeStatus([tracking, preview])?.state).toBe("working");
+  });
+
+  it("takes a plain comment, like an automatic review's, as finished", () => {
+    const review = c("claude[bot]", "No problems found. The build and tests pass.", "2026-09-28T10:02:00Z");
+    expect(claudeStatus([preview, review])).toMatchObject({ state: "done", url: review.url });
+    expect(claudeStatus([ask, review])?.state).toBe("done");
   });
 
   it("treats a newer request as waiting, not the older reply", () => {

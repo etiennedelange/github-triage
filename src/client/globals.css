@@ -417,3 +417,18 @@
     box-shadow: 0 0 0 0 transparent;
   }
 }
+
+/* The score moves between the header and Health (src/client/url.tsx). */
+::view-transition-group(score),
+::view-transition-group(score-line) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+/* Fill the moving box: the small and large ones aren't the same shape. */
+::view-transition-old(score),
+::view-transition-new(score),
+::view-transition-old(score-line),
+::view-transition-new(score-line) {
+  width: 100%;
+  height: 100%;
+}

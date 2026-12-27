@@ -26,13 +26,13 @@ This app's own look. It doesn't follow the personal brand; `src/styles/theme.css
 
 ## North star
 
-An inbox you empty from the top. Three panes: where to look (rail), what needs you (stream), and the one thing you're on with its buttons (inspector). Dark is the default; light is a full second theme, not an inversion.
+An inbox you empty from the top, and one page for how it is going (Health). Three panes: where to look (rail), what needs you (stream), and the one thing you're on with its buttons (inspector). Dark is the default; light is a full second theme, not an inversion.
 
 ## The look: one sheet with a diff gutter
 
 - **Colour is ink, not fill.** A queue's heading, its icon and the thin line beside each row carry its urgency. No filled blocks of colour: only the main action on an item is solid.
 - **Numbers sit in a gutter**, right-aligned like a diff's line numbers, so you can scan for one. Things without a number show their kind there instead.
-- **One sheet, no cards.** Rows run edge to edge under hairlines. The selected row is washed in blue as far as the inspector it's open in.
+- **One sheet, no cards.** Rows sit under hairlines in one centred column, with space around it when the pane is wide and none when it's narrow. The selected row is washed in blue across the column.
 - **States are words, not pills.** Boxes are for things you can press. The first action on a row has one; the others are words until you point at them.
 - **Details never break mid-word.** A row's detail line drops what doesn't fit; repo names are cut from the start, so the owner goes before the name. The demo data has short and long names to test this.
 - **Space separates details**, not dots. Labels are in sentence case.
@@ -55,6 +55,7 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 
 - **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
 - **Say what's left out.** "Action required" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
+- **The overall score is about everything**, whatever the filters, and snoozing doesn't move it. It sits small in the header of every page and large on Health, never both at once: the small one becomes the large one, and comes back when you scroll past it. Its line is grey, with each rise in emerald and each drop in crimson. On Health it is the only number set large. It waits until everything has been checked rather than look better than it is.
 - **Checks are said on their own.** "CI: Passing" sits beside the review or merge state, never inside it, and its icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
 - **Colour is never alone.** Every tone comes with words or a labelled icon.
 - **One filled button per item**, the way forward. Everything else is outlined.
@@ -64,5 +65,5 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 - **Reading and scanning are set differently.** Text you read (an item's description) is `body`, in `fg-body`; text you scan (names, times, counts) stays compact, in `fg-subtle`.
 - **12px is the smallest text**, except the diff preview: at 11px more of each line fits the inspector.
 - **Density:** two lines per row. As the list narrows, extra buttons go first, then the diff size, then the chips move under the title; the inspector always has everything.
-- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over. All off under reduced motion.
+- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.

@@ -3,6 +3,8 @@
 // Names, titles, labels, branches and numbers are short and long on purpose, so a layout that
 // only fits short ones shows it here.
 
+import type { Reading, Why } from "@/lib/score";
+
 export const VIEWER = "demo-maintainer-account";
 /** Inline, so it needs no server. */
 const AVATAR = `data:image/svg+xml,${encodeURIComponent(
@@ -27,6 +29,24 @@ type Label = (typeof LABELS)[keyof typeof LABELS];
 
 type Checks = "SUCCESS" | "FAILURE" | "PENDING" | null;
 
+/** The newest comment on an item; `bot` as GraphQL names it, without "[bot]". */
+type Latest = { login: string; bot?: boolean; body: string };
+
+const comments = (url: string, hours: number, count = 0, latest?: Latest) => ({
+  totalCount: count,
+  nodes: latest
+    ? [
+        {
+          author: { __typename: latest.bot ? "Bot" : "User", login: latest.login },
+          url: `${url}#issuecomment-1`,
+          createdAt: ago(hours),
+          updatedAt: ago(hours),
+          bodyText: latest.body,
+        },
+      ]
+    : [],
+});
+
 function pr(o: {
   repo: string;
   number: number;
@@ -39,6 +59,7 @@ function pr(o: {
   draft?: boolean;
   labels?: Label[];
   comments?: number;
+  latest?: Latest;
   add?: number;
   del?: number;
   reviewers?: string[];
@@ -54,7 +75,7 @@ function pr(o: {
     author: { login: o.author },
     repository: { nameWithOwner: o.repo, isArchived: false },
     labels: { nodes: o.labels ?? [] },
-    comments: { totalCount: o.comments ?? 0 },
+    comments: comments(`https://github.com/${o.repo}/pull/${o.number}`, o.hours, o.comments, o.latest),
     isDraft: o.draft ?? false,
     reviewDecision: o.review ?? null,
     mergeable: o.conflicting ? "CONFLICTING" : "MERGEABLE",
@@ -74,6 +95,7 @@ function issue(o: {
   assignees?: string[];
   labels?: Label[];
   comments?: number;
+  latest?: Latest;
 }) {
   return {
     __typename: "Issue",
@@ -86,7 +108,7 @@ function issue(o: {
     author: { login: o.author },
     repository: { nameWithOwner: o.repo, isArchived: false },
     labels: { nodes: o.labels ?? [] },
-    comments: { totalCount: o.comments ?? 0 },
+    comments: comments(`https://github.com/${o.repo}/issues/${o.number}`, o.hours, o.comments, o.latest),
     assignees: { nodes: (o.assignees ?? []).map((login) => ({ login })) },
   };
 }
@@ -108,6 +130,7 @@ export function inbox() {
         labels: [LABELS.perf],
         comments: 5,
         reviewers: [VIEWER],
+        latest: { login: "riley", body: "Ready for another look." },
       }),
       pr({
         repo: "acme/api",
@@ -120,6 +143,8 @@ export function inbox() {
         del: 8,
         labels: [LABELS.security],
         reviewers: [VIEWER],
+        comments: 1,
+        latest: { login: "claude", bot: true, body: "Reviewing the PR. View job run" },
       }),
     ]),
     mine: search([
@@ -134,6 +159,7 @@ export function inbox() {
         del: 57,
         labels: [LABELS.feature],
         comments: 3,
+        latest: { login: "cloudflare-workers-and-pages", bot: true, body: "Deployed a preview" },
       }),
       pr({
         repo: "acme-international/design-system-components",
@@ -146,6 +172,7 @@ export function inbox() {
         del: 1019,
         labels: [LABELS.design, LABELS.feature],
         comments: 42,
+        latest: { login: "codecov", bot: true, body: "Coverage is 91.4%" },
       }),
       pr({
         repo: "acme/storefront",
@@ -158,6 +185,7 @@ export function inbox() {
         del: 9,
         labels: [LABELS.bug, LABELS.design],
         comments: 4,
+        latest: { login: "claude", bot: true, body: "No problems found. The build and tests pass." },
       }),
       pr({
         repo: "acme/api",
@@ -170,6 +198,7 @@ export function inbox() {
         del: 12,
         labels: [LABELS.perf],
         comments: 2,
+        latest: { login: "github-actions", bot: true, body: "Bundle size: +0.4 kB" },
       }),
       pr({
         repo: `${VIEWER}/dotfiles`,
@@ -194,6 +223,8 @@ export function inbox() {
         add: 4,
         del: 4,
         labels: [LABELS.deps, LABELS.security],
+        comments: 2,
+        latest: { login: "socket-security", bot: true, body: "Review the following changes in direct dependencies." },
       }),
       pr({
         repo: "acme/storefront",
@@ -228,6 +259,8 @@ export function inbox() {
         add: 2,
         del: 2,
         labels: [LABELS.deps],
+        comments: 1,
+        latest: { login: "renovate", bot: true, body: "Edited or blocked: this PR needs a rebase." },
       }),
       pr({
         repo: "acme/api",
@@ -239,6 +272,7 @@ export function inbox() {
         add: 12408,
         del: 3917,
         comments: 128,
+        latest: { login: "acme-release-helper", bot: true, body: "This PR has been quiet for 21 days." },
       }),
     ]),
     assigned: search([
@@ -292,6 +326,24 @@ export function inbox() {
     ]),
   };
 }
+
+/** The overall score over the last month, as the Hub would have kept it. */
+export const scores = (): Reading[] =>
+  (
+    [
+      [31 * 24, 22],
+      [27 * 24, 20.4, { id: "critical", by: 1, repo: "acme/api" }],
+      [24 * 24, 26, { id: "critical", by: -3 }],
+      [19 * 24, 28.6, { id: "critical", by: -1, repo: "acme/storefront" }],
+      [15 * 24, 26.8, { id: "high", by: 3, repo: "acme/storefront" }],
+      [11 * 24, 32.9, { id: "critical", by: -2 }],
+      [8 * 24, 38, { id: "high", by: -5 }],
+      [6 * 24, 43.8, { id: "main", by: -1, repo: `${VIEWER}/dotfiles` }],
+      [4 * 24, 38, { id: "main", by: 1, repo: "acme/mobile" }],
+      [2 * 24 + 5, 44, { id: "critical", by: -1, repo: "acme/api" }, { id: "merge", by: -1, repo: "acme/api" }],
+      [8, 38.1, { id: "critical", by: 1, repo: "acme/api" }],
+    ] satisfies [number, number, ...Why[]][]
+  ).map(([hours, value, ...why], i) => ({ at: Date.parse(ago(hours)), value, why: i ? why : undefined }));
 
 export function rateLimit() {
   const reset = Math.floor(Date.now() / 1000) + 2400;

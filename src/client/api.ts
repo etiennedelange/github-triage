@@ -8,6 +8,7 @@ import { hc, type ClientResponse } from "hono/client";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { Result } from "@/lib/github/result";
+import type { Reading, Score } from "@/lib/score";
 import { newest, type Snapshot } from "@/lib/snapshot";
 import type { SecurityAlert } from "@/lib/triage";
 import type { ApiType } from "@/worker";
@@ -98,6 +99,14 @@ export const useBranches = () =>
 
 export const useRateLimits = () =>
   useQuery({ queryKey: ["rate-limits"], queryFn: async () => json(await api["rate-limits"].$get()), refetchInterval: 60_000 });
+
+/** What the overall score has been. Kept by the Hub; GitHub isn't asked. */
+export const useScores = () => useQuery({ queryKey: ["score"], queryFn: async () => json(await api.score.$get()) });
+
+export async function recordScore(score: Score): Promise<void> {
+  const log: Result<Reading[]> = await json(await api.score.$post({ json: score }));
+  if (log.ok) queryClient.setQueryData(["score"], log);
+}
 
 /** While the first background scan runs, poll until it lands instead of making you reload. */
 export const useSecurity = () =>

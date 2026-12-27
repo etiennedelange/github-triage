@@ -1,8 +1,9 @@
-import { Bot, MessageSquare } from "lucide-react";
+import { Bot, ChartPie, Cloud, MessageSquare, Package, ShieldCheck, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { unmark } from "@/client/marks";
 import { Button } from "@/components/ui/button";
+import { botKind, type BotKind } from "@/lib/bots";
 import { relativeAge, type Issue, type PullRequest } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import { QUEUES, type WorkItem } from "@/lib/workbench";
@@ -16,7 +17,7 @@ export const rowId = (id: string) => `row ${id}`;
 
 /**
  * One item. The line on its left is its urgency; its number sits in the gutter,
- * like a line number in a diff. The one open in the inspector is washed in blue, out to the pane it's in.
+ * like a line number in a diff. The one open in the inspector is washed in blue.
  * Chips and buttons drop out as the list narrows, least needed first: the inspector has them all.
  */
 export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
@@ -232,6 +233,17 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
   }
 }
 
+/** Generic icons for what a bot does, not its maker's logo. */
+const BOT_ICON: Record<BotKind, LucideIcon> = {
+  ai: Sparkles,
+  security: ShieldCheck,
+  dependencies: Package,
+  deploy: Cloud,
+  coverage: ChartPie,
+  ci: Workflow,
+  other: Bot,
+};
+
 /** The comment count, linking to the newest: a bot's deploy preview or your @claude shows up here. */
 export function Comments({ item }: { item: PullRequest | Issue }) {
   const last = item.latestComment;
@@ -247,6 +259,7 @@ export function Comments({ item }: { item: PullRequest | Issue }) {
         {count}
       </span>
     );
+  const BotIcon = BOT_ICON[botKind(last.author)];
   return (
     <a
       href={last.url}
@@ -257,7 +270,7 @@ export function Comments({ item }: { item: PullRequest | Issue }) {
       className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
     >
       {count}
-      {last.bot && <Bot aria-hidden className="size-3" />}
+      {last.bot && <BotIcon aria-hidden className="size-3" />}
       <span className="max-w-32 truncate">{last.author.replace(/\[bot\]$/, "")}</span>
     </a>
   );
