@@ -47,7 +47,8 @@ export function Rail({
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
   const { viewer } = useWorkbench();
-  const searching = query.trim() !== "";
+  // The box goes away when repos do, and a filter you can't see or clear mustn't stay on.
+  const searching = repos.length > REPOS_SHOWN && query.trim() !== "";
   const top = repos.slice(0, all ? undefined : REPOS_SHOWN);
   // The filtered repo is always listed, so there's a way back out of it.
   const listed = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
