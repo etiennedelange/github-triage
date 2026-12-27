@@ -129,8 +129,8 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       const key = `${variables.owner}/${variables.name}#${variables.number}`;
       const node = everyNode.find((n) => keyOf(n) === key);
       if (!node) return { repository: null };
-      const bodyText = bodyOf(key);
-      if (query.includes("query IssueDetail")) return { repository: { issue: { bodyText } } };
+      const body = bodyOf(key);
+      if (query.includes("query IssueDetail")) return { repository: { issue: { body } } };
       const checks = checksOf(node.commits?.nodes[0]?.commit.statusCheckRollup.state);
       return {
         repository: {
@@ -140,7 +140,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
           rebaseMergeAllowed: false,
           viewerDefaultMergeMethod: "SQUASH",
           pullRequest: {
-            bodyText,
+            body,
             headRefOid: shaOf(key),
             headRefName: node.author.login.startsWith("dependabot") ? `dependabot/npm-${node.number}` : `change-${node.number}`,
             baseRefName: "main",

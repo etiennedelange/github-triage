@@ -17,7 +17,7 @@ import { SmallTree } from "./tree";
 /** Before "All repos". */
 const REPOS_SHOWN = 6;
 
-/** Repos and queues. Every count is what its link shows with the other filters as they are. */
+/** Queues and repos. Every count is what its link shows with the other filters as they are. */
 export function Rail({
   filters,
   facets,
@@ -28,7 +28,7 @@ export function Rail({
   onHealth,
   empty,
   inbox,
-  children,
+  onPick,
 }: {
   filters: Filters;
   facets: Facets;
@@ -44,24 +44,33 @@ export function Rail({
   empty: boolean;
   /** What the inbox shows with no filters. */
   inbox: number;
-  /** Pinned at the bottom. */
-  children?: ReactNode;
+  /** You went somewhere, so there's something to read again. */
+  onPick: () => void;
 }) {
   const [all, setAll] = useState(false);
+  const [allQueues, setAllQueues] = useState(false);
   const [query, setQuery] = useState("");
   const { viewer } = useWorkbench();
-  // The box goes away when repos do, and a filter you can't see or clear mustn't stay on.
-  const searching = repos.length > REPOS_SHOWN && query.trim() !== "";
+  // The box goes away when repos do or the list is folded, and a filter you can't see or clear mustn't stay on.
+  const searching = all && repos.length > REPOS_SHOWN && query.trim() !== "";
   const top = repos.slice(0, all ? undefined : REPOS_SHOWN);
   // The filtered repo is always listed, so there's a way back out of it.
   const listed = filters.repo && !top.includes(filters.repo) ? [...top, filters.repo] : top;
   const shown = searching ? searchRepos(repos, query, viewer) : listed;
   const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
+  // Nothing in them, and GitHub has said so. The one you're in always stays.
+  const isIdle = (q: QueueId) => !facets.queues.get(q) && !unchecked.has(q) && filters.queue !== q;
+  const idle = queues.filter(isIdle).length;
+  const shownQueues = allQueues ? queues : queues.filter((q) => !isIdle(q));
   const home = !onHealth && !empty && filterHref(filters) === "/";
   return (
     <>
       {/* Like every pane that scrolls, `relative`: or what is absolute in it (sr-only too) makes the page itself scroll. */}
-      <div className="relative min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-py-2 px-2 py-4">
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+      <div
+        onClick={(e) => (e.target as HTMLElement).closest("a") && onPick()}
+        className="relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain scroll-py-2 px-2.5 py-4"
+      >
         <nav aria-label="Pages">
           <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
             Inbox
@@ -70,13 +79,40 @@ export function Rail({
             Health
           </Item>
         </nav>
+        <nav aria-labelledby="queues-title">
+          <Heading id="queues-title">Queues</Heading>
+          {shownQueues.map((q) => {
+            const { label, tone } = QUEUES[q];
+            const Icon = QUEUE_ICON[q];
+            const active = filters.queue === q;
+            const count = facets.queues.get(q) ?? 0;
+            return (
+              <Item
+                key={q}
+                href={filterHref({ ...filters, queue: active ? undefined : q })}
+                active={active}
+                count={count}
+                unchecked={unchecked.has(q)}
+                tone={count ? tone : "slate"}
+                icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+              >
+                {label}
+              </Item>
+            );
+          })}
+          {idle > 0 && (
+            <More open={allQueues} onClick={() => setAllQueues(!allQueues)}>
+              {allQueues ? "Hide empty queues" : `${idle} empty ${idle === 1 ? "queue" : "queues"}`}
+            </More>
+          )}
+        </nav>
         <nav aria-labelledby="repos-title">
           <Heading id="repos-title">
             {repos.length} {repos.length === 1 ? "repo" : "repos"}
           </Heading>
-          {repos.length > REPOS_SHOWN && (
+          {all && repos.length > REPOS_SHOWN && (
             <div className="relative mx-0.5 mb-1.5">
-              <Search aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
+              <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
               <input
                 type="search"
                 aria-label="Filter repos"
@@ -85,7 +121,7 @@ export function Rail({
                 spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-8 w-full rounded-md border border-field bg-background pr-2 pl-8 text-[13px] pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="h-9 w-full rounded-md border border-field bg-background pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
               />
             </div>
           )}
@@ -109,7 +145,7 @@ export function Rail({
                 title={[repo, state?.words, rest && `${rest} more open on GitHub`].filter(Boolean).join(". ")}
                 icon={state && <RepoTree health={state} />}
               >
-                <RepoName repo={repo} className="text-xs" />
+                <RepoName repo={repo} />
               </Item>
             );
           })}
@@ -117,41 +153,13 @@ export function Rail({
             {searching && (shown.length ? `${shown.length} matching` : "No repos match")}
           </p>
           {!searching && repos.length > REPOS_SHOWN && (
-            <button
-              type="button"
-              aria-expanded={all}
-              onClick={() => setAll(!all)}
-              className="mt-0.5 h-7 cursor-pointer rounded-md px-2.5 text-xs text-muted-foreground hover:text-foreground"
-            >
+            <More open={all} onClick={() => setAll(!all)}>
               {all ? "Show fewer" : `Show all ${repos.length}`}
-            </button>
+            </More>
           )}
-        </nav>
-        <nav aria-labelledby="queues-title">
-          <Heading id="queues-title">Queues</Heading>
-          {queues.map((q) => {
-            const { label, tone } = QUEUES[q];
-            const Icon = QUEUE_ICON[q];
-            const active = filters.queue === q;
-            const count = facets.queues.get(q) ?? 0;
-            return (
-              <Item
-                key={q}
-                href={filterHref({ ...filters, queue: active ? undefined : q })}
-                active={active}
-                count={count}
-                unchecked={unchecked.has(q)}
-                tone={count ? tone : "slate"}
-                icon={<Icon aria-hidden className={cn("size-4 shrink-0", count ? "text-tone" : "text-muted-foreground")} />}
-              >
-                {label}
-              </Item>
-            );
-          })}
         </nav>
       </div>
       <div className="flex flex-col items-start gap-0.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground">
-        {children}
         <NotificationsToggle />
         <FxMenu />
       </div>
@@ -160,9 +168,21 @@ export function Rail({
 }
 
 const Heading = ({ id, children }: { id: string; children: ReactNode }) => (
-  <h2 id={id} className="px-2.5 pb-1.5 text-xs text-muted-foreground">
+  <h2 id={id} className="px-2.5 pb-1.5 text-[15px] font-semibold">
     {children}
   </h2>
+);
+
+/** Unfolds the rest of a list. */
+const More = ({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) => (
+  <button
+    type="button"
+    aria-expanded={open}
+    onClick={onClick}
+    className="mt-0.5 h-8 cursor-pointer rounded-md px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
+  >
+    {children}
+  </button>
 );
 
 function Item({
@@ -193,8 +213,8 @@ function Item({
       aria-current={active ? "true" : undefined}
       onClick={() => overlay.set(null)}
       className={cn(
-        "relative flex h-8 items-center gap-2 rounded-md px-2.5 text-sm hover:bg-muted/60",
-        active && "bg-muted font-semibold hover:bg-muted",
+        "relative flex h-8.5 items-center gap-2.5 rounded-md px-2.5 text-[15px] text-fg-body hover:bg-muted/60",
+        active && "bg-muted text-foreground hover:bg-muted",
       )}
     >
       {icon}
@@ -202,8 +222,8 @@ function Item({
       {count !== undefined && (
         <span
           className={cn(
-            "min-w-4 text-right text-[13px] tabular-nums",
-            count ? (tone === "slate" ? "text-foreground" : "font-semibold text-tone") : "text-muted-foreground",
+            "min-w-4 text-right text-sm tabular-nums",
+            count ? (tone === "slate" ? "text-muted-foreground" : "font-semibold text-tone") : "text-muted-foreground",
           )}
         >
           {unchecked && count === 0 ? (

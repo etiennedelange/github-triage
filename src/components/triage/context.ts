@@ -21,5 +21,16 @@ export const useWorkbench = () => use(WorkbenchContext);
 
 /** The bot group in "Incoming" starts folded; how you leave it is remembered. */
 export const botsOpen = createStore(false, { key: "triage-bots-open", parse: (raw) => raw === true });
-/** Small screens: what covers the list. */
+/** What covers the list. */
 export const overlay = createStore<"rail" | "inspector" | null>(null);
+
+/** Queues and repos beside the list, where there's room. Until you choose, only on a screen with room to spare. */
+const railChoice = createStore<boolean | undefined>(undefined, {
+  key: "triage-rail",
+  parse: (raw) => (typeof raw === "boolean" ? raw : undefined),
+});
+export const ROOM_FOR_RAIL = "(min-width: 80rem)";
+export const ROOM_TO_SPARE = "(min-width: 110rem)";
+export const useRailChoice = railChoice.useValue;
+export const toggleRail = () =>
+  matchMedia(ROOM_FOR_RAIL).matches ? railChoice.set((on) => !(on ?? matchMedia(ROOM_TO_SPARE).matches)) : overlay.set("rail");

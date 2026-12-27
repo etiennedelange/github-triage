@@ -1,4 +1,4 @@
-import { Keyboard, LogOut, Menu, Search } from "lucide-react";
+import { Keyboard, LogOut, PanelLeft, Search } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
@@ -9,39 +9,39 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { RateLimits } from "@/lib/github/inbox";
 import { rating } from "@/lib/score";
 import { cn } from "@/lib/utils";
-import type { Facets, Filters } from "@/lib/workbench";
 
 import { Kbd } from "./chips";
 import { openCommandBar } from "./command-bar";
-import { overlay } from "./context";
-import { PriorityMenu, RepoMenu } from "./filter-menus";
+import { toggleRail } from "./context";
 import { LiveStatus, NewVersion } from "./live";
 import { RefreshButton } from "./refresh-button";
 import { openShortcuts } from "./shortcuts";
 import { Logo, useTabIcon } from "./tree";
 import { Warnings, type Warning } from "./warnings";
 
-/** `list`: the filters over it, once there is one. `score`: the overall score, small. `health`: its number, once known. */
+/** `query`: what the list is searched for. `score`: the overall score, small. `health`: its number, once known. */
 export function Header({
-  list,
+  query,
   score,
   health,
   warnings = [],
 }: {
-  list?: { repos: string[]; filters: Filters; facets: Facets };
+  query?: string;
   score?: ReactNode;
   health?: number;
   warnings?: Warning[];
 }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3 xl:pl-4">
-      <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Repos and queues" onClick={() => overlay.set("rail")}>
-        <Menu />
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3">
+      <Button variant="ghost" size="icon-sm" aria-label="Queues and repos" title="Queues and repos" onClick={toggleRail}>
+        <PanelLeft />
       </Button>
-      <div className="flex min-w-0 items-center gap-2.5 xl:w-[calc(15rem-1rem)] xl:shrink-0">
+      <div className="flex min-w-0 items-center gap-2.5">
         <HealthLogo value={health} />
         <div className="min-w-0 leading-tight">
-          <p className="truncate text-sm font-semibold max-sm:hidden">GitHub Triage</p>
+          <AppLink href="/" className="block truncate text-[15px] font-semibold hover:underline max-sm:hidden">
+            GitHub Triage
+          </AppLink>
           <LiveStatus />
         </div>
       </div>
@@ -50,36 +50,17 @@ export function Header({
         type="button"
         onClick={openCommandBar}
         aria-label="Search, filter, or run a triage command"
-        className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field bg-background px-2.5 text-[13px] text-muted-foreground hover:border-muted-foreground max-lg:ml-auto lg:max-w-md lg:flex-1"
+        className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field bg-background px-2.5 text-[13px] text-muted-foreground hover:border-muted-foreground max-lg:ml-auto lg:mx-auto lg:max-w-md lg:flex-1"
       >
         <Search aria-hidden className="size-4 shrink-0" />
-        <span className={cn("hidden truncate lg:inline", list?.filters.q && "text-foreground")}>
-          {list?.filters.q ?? "Search, filter, or triage command…"}
-        </span>
+        <span className={cn("hidden truncate lg:inline", query && "text-foreground")}>{query ?? "Search, filter, or triage command…"}</span>
         <Kbd className="ml-auto hidden shrink-0 lg:inline-flex">{isMac ? "⌘K" : "Ctrl K"}</Kbd>
       </button>
-      {list && (
-        <div className="hidden items-center gap-2 lg:flex">
-          <RepoMenu {...list} />
-          <PriorityMenu filters={list.filters} />
-        </div>
-      )}
-      <div className="flex shrink-0 items-center gap-1 lg:ml-auto">
+      <div className="flex shrink-0 items-center gap-1">
         <Warnings warnings={warnings} />
-        <ApiBudgets className="mr-2 hidden xl:grid" />
         <NewVersion />
         <RefreshButton />
         <ThemeToggle />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="max-sm:hidden"
-          aria-label="Keyboard shortcuts (?)"
-          title="Keyboard shortcuts (?)"
-          onClick={openShortcuts}
-        >
-          <Keyboard />
-        </Button>
         <Account />
       </div>
     </header>
@@ -100,7 +81,8 @@ function HealthLogo({ value }: { value?: number }) {
 export const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /**
- * Who's signed in, as their picture: a login can be 39 characters. The menu has it in full and,
+ * Who's signed in, as their picture: a login can be 39 characters. The menu has it in full, the API quotas
+ * (nobody needs those until they run low, and then the header warns) and,
  * deployed, Sign out; local mode has no session to end. Shares the inbox query, so it costs nothing extra.
  */
 function Account() {
@@ -120,6 +102,13 @@ function Account() {
           <div className="text-xs text-muted-foreground">Signed in as</div>
           <div className="font-medium break-words">@{login}</div>
         </div>
+        <Button variant="outline" size="sm" className="w-full max-sm:hidden" onClick={openShortcuts}>
+          <Keyboard data-icon="inline-start" /> Keyboard shortcuts
+        </Button>
+        <div className="border-t pt-3">
+          <p className="mb-1.5 text-xs text-muted-foreground">GitHub requests left this hour</p>
+          <ApiBudgets />
+        </div>
         {/* A plain form post to the Worker: POST so a prefetch can't sign you out. */}
         {session?.oauth && (
           <form action="/auth/logout" method="post">
@@ -136,11 +125,11 @@ function Account() {
 type Budget = RateLimits["rest"];
 const isLow = (b: Budget) => b.remaining < b.limit * 0.1;
 
-export function ApiBudgets({ className }: { className?: string }) {
+function ApiBudgets() {
   const { data: result } = useRateLimits();
   if (!result?.ok) return null;
   return (
-    <dl className={cn("grid grid-cols-[auto_auto_3rem] items-center gap-x-2 text-xs leading-4 text-muted-foreground", className)}>
+    <dl className="grid grid-cols-[auto_1fr_3rem] items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
       <BudgetLine name="GraphQL" hint="pull requests, issues and branches" budget={result.data.graphql} />
       <BudgetLine name="REST" hint="security scans and the inspector" budget={result.data.rest} />
     </dl>

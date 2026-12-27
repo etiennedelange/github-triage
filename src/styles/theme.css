@@ -1,5 +1,5 @@
 /* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
-   Surfaces are neutral slate; a hue always means something (--tone, set by data-tone). */
+   Surfaces are plain neutrals; a hue always means something (--tone, set by data-tone), but for pink, which is the app's own. */
 
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
@@ -26,9 +26,9 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f7f9;
+  --bg: #f7f7f6;
   --bg-elevated: #ffffff;
-  --bg-highlight: #e9ecf1;
+  --bg-highlight: #e6e6e5;
   --line: #d8dde5;
   --line-strong: #a3adbb;
   /* Round what you type in: 3:1 against the panel it's on. */
@@ -42,17 +42,19 @@
   --emerald: #0d6b3a;
   --violet: #6438c4;
   --slate: #535e6e;
-  --emerald-solid: #1a7f43;
-  --on-emerald: #ffffff;
+  /* The app's own colour: the filled button and the row you're on. It means neither good nor bad. */
+  --pink: #cc1f6d;
+  --on-pink: #ffffff;
+  --pink-wash: rgb(204 31 109 / 0.11);
   --tint: 7%;
   --selection: rgb(11 92 196 / 0.18);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d1117;
-  --bg-elevated: #131720;
-  --bg-highlight: #1e2530;
+  --bg: #101114;
+  --bg-elevated: #08090b;
+  --bg-highlight: #1f2022;
   --line: #252c38;
   --line-strong: #465163;
   --line-field: #646f80;
@@ -65,8 +67,9 @@
   --emerald: #4ec583;
   --violet: #b99bff;
   --slate: #98a3b3;
-  --emerald-solid: #1f7f42;
-  --on-emerald: #ffffff;
+  --pink: #ff5fa8;
+  --on-pink: #14060d;
+  --pink-wash: rgb(255 95 168 / 0.16);
   --tint: 10%;
   --selection: rgb(107 176 255 / 0.3);
 }
@@ -98,6 +101,7 @@
   --color-blue: var(--blue);
   --color-emerald: var(--emerald);
   --color-violet: var(--violet);
+  --color-pink-wash: var(--pink-wash);
   --color-line-strong: var(--line-strong);
   --color-fg-body: var(--fg-body);
   --font-sans: var(--font-sans);

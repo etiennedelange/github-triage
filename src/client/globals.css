@@ -45,8 +45,8 @@
   --card-foreground: var(--fg);
   --popover: var(--bg-elevated);
   --popover-foreground: var(--fg);
-  --primary: var(--emerald-solid);
-  --primary-foreground: var(--on-emerald);
+  --primary: var(--pink);
+  --primary-foreground: var(--on-pink);
   --secondary: var(--bg-highlight);
   --secondary-foreground: var(--fg);
   --muted: var(--bg-highlight);
@@ -103,6 +103,105 @@
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+/* A description's Markdown (components/triage/prose.tsx). */
+.prose-body {
+  max-width: 70ch;
+  color: var(--fg-body);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  > * + * {
+    margin-top: 1em;
+  }
+  :is(h3, h4, h5, h6) {
+    color: var(--fg);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  h3 {
+    font-size: 1.25rem;
+  }
+  * + :is(h3, h4, h5, h6) {
+    margin-top: 1.75em;
+  }
+  :is(h3, h4, h5, h6) + * {
+    margin-top: 0.5em;
+  }
+  /* GitHub keeps an author's line breaks. */
+  p {
+    white-space: pre-line;
+  }
+  strong {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  a {
+    color: var(--blue);
+    text-underline-offset: 3px;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  :is(ul, ol) {
+    padding-left: 1.4em;
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  li + li,
+  li > :is(ul, ol) {
+    margin-top: 0.35em;
+  }
+  li::marker {
+    color: var(--fg-subtle);
+  }
+  .contains-task-list {
+    padding-left: 0;
+    list-style: none;
+  }
+  .task-list-item input {
+    margin-right: 0.6em;
+    accent-color: var(--pink);
+  }
+  code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: var(--bg-highlight);
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+  }
+  pre {
+    overflow-x: auto;
+    padding: 0.9em 1.1em;
+    border-radius: 6px;
+    background: var(--bg);
+    line-height: 1.6;
+    code {
+      padding: 0;
+      background: none;
+    }
+  }
+  blockquote {
+    padding-left: 1em;
+    border-left: 3px solid var(--line-strong);
+  }
+  hr {
+    border-color: var(--line);
+  }
+  table {
+    display: block;
+    overflow-x: auto;
+    font-size: 0.9375rem;
+  }
+  :is(th, td) {
+    padding: 0.4em 1em 0.4em 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
   }
 }
 
@@ -265,9 +364,9 @@
   [data-fx-old]::before,
   [data-fx="diff"][data-phase="landing"] [data-fx-row]::after {
     position: absolute;
-    top: 0.625rem;
-    left: 13px;
-    font: 500 15px/20px var(--font-mono);
+    top: 0.375rem;
+    left: 12px;
+    font: 500 15px/24px var(--font-mono);
   }
   [data-fx-old]::before {
     content: "−";

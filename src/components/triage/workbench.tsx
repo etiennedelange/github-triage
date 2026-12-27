@@ -13,13 +13,22 @@ import { overlayAlerts, overlayItems, overlayRepos } from "@/lib/live";
 import { gainsOf, scoreOf } from "@/lib/score";
 import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
 import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId } from "@/lib/workbench";
+import { cn } from "@/lib/utils";
 
 import { CommandBar } from "./command-bar";
-import { botsOpen, overlay, WorkbenchContext, type Workbench as WorkbenchValue } from "./context";
+import {
+  botsOpen,
+  overlay,
+  ROOM_FOR_RAIL,
+  ROOM_TO_SPARE,
+  useRailChoice,
+  WorkbenchContext,
+  type Workbench as WorkbenchValue,
+} from "./context";
 import { ActionDialog, Toasts } from "./dialogs";
 import { NothingOpen } from "./empty";
 import { Health } from "./health";
-import { ApiBudgets, Header, useLowBudgets } from "./header";
+import { Header, useLowBudgets } from "./header";
 import { Inspector, InspectorSkeleton } from "./inspector";
 import { useLive, useLiveConnection } from "./live";
 import { loaded, type Loaded } from "./loaded";
@@ -60,22 +69,26 @@ export function Workbench() {
   );
 }
 
-const WIDE = "(min-width: 80rem)";
-const useWide = () =>
+const useMedia = (query: string) =>
   useSyncExternalStore(
     (l) => {
-      const query = matchMedia(WIDE);
-      query.addEventListener("change", l);
-      return () => query.removeEventListener("change", l);
+      const media = matchMedia(query);
+      media.addEventListener("change", l);
+      return () => media.removeEventListener("change", l);
     },
-    () => matchMedia(WIDE).matches,
+    () => matchMedia(query).matches,
     () => true,
   );
+const useWide = () => useMedia("(min-width: 64rem)");
 
-/** Three panes that scroll on their own. Below 1280px the outer two slide over the list. Health has no inspector. */
+/** The list and the page it opens. Below 1024px the page slides over the list. Health has the width to itself. */
 function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "stream", ReactNode> & { inspector?: ReactNode }) {
   const wide = useWide();
+  const roomForRail = useMedia(ROOM_FOR_RAIL);
+  const roomToSpare = useMedia(ROOM_TO_SPARE);
+  const docked = (useRailChoice() ?? roomToSpare) && roomForRail;
   const over = overlay.useValue();
+  const reading = wide && inspector !== undefined;
   return (
     <div className="flex h-dvh flex-col">
       <a
@@ -86,33 +99,34 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
       </a>
       {header}
       <div className="flex min-h-0 flex-1">
-        {wide && (
-          <aside aria-label="Repos and queues" className="flex w-60 shrink-0 flex-col border-r bg-card">
+        {docked && (
+          <aside aria-label="Queues and repos" className="flex w-64 shrink-0 flex-col border-r bg-card">
             {rail}
           </aside>
         )}
         <main
           id="stream"
           tabIndex={-1}
-          className="@container relative min-w-0 flex-1 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none"
+          className={cn(
+            "@container relative min-w-0 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none",
+            reading ? "w-[clamp(23rem,31vw,31rem)] shrink-0" : "flex-1",
+          )}
         >
           {stream}
         </main>
-        {wide && inspector !== undefined && (
-          <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card 2xl:w-95">
+        {reading && (
+          <aside aria-label="Selected item" className="flex min-w-0 flex-1 flex-col border-l bg-card">
             {inspector}
           </aside>
         )}
       </div>
+      <Slide open={over === "rail" && !docked} side="left" title="Queues and repos">
+        {rail}
+      </Slide>
       {!wide && (
-        <>
-          <Slide open={over === "rail"} side="left" title="Repos and queues">
-            {rail}
-          </Slide>
-          <Slide open={over === "inspector" && inspector !== undefined} side="right" title="Selected item">
-            {inspector}
-          </Slide>
-        </>
+        <Slide open={over === "inspector" && inspector !== undefined} side="right" title="Selected item">
+          {inspector}
+        </Slide>
       )}
     </div>
   );
@@ -127,8 +141,8 @@ function Slide({ open, side, title, children }: { open: boolean; side: "left" | 
           aria-describedby={undefined}
           className={
             side === "left"
-              ? "fixed inset-y-0 left-0 z-40 flex w-68 max-w-[85vw] flex-col border-r bg-card outline-none data-open:animate-in data-open:slide-in-from-left motion-reduce:animate-none"
-              : "fixed inset-y-0 right-0 z-40 flex w-100 max-w-[94vw] flex-col border-l bg-card outline-none data-open:animate-in data-open:slide-in-from-right motion-reduce:animate-none"
+              ? "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r bg-card outline-none data-open:animate-in data-open:slide-in-from-left motion-reduce:animate-none"
+              : "fixed inset-y-0 right-0 z-40 flex w-full sm:w-[min(42rem,90vw)] flex-col border-l bg-card outline-none data-open:animate-in data-open:slide-in-from-right motion-reduce:animate-none"
           }
         >
           <div className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4 text-sm">
@@ -443,7 +457,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       <Shell
         header={
           <Header
-            list={onHealth ? undefined : { repos, filters, facets }}
+            query={onHealth ? undefined : filters.q}
             health={line.at(-1)?.value}
             score={<ScoreLink line={line} now={now} onHealth={onHealth} />}
             warnings={warnings}
@@ -460,9 +474,8 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             onHealth={onHealth}
             empty={empty}
             inbox={waiting}
-          >
-            {!wide && <ApiBudgets className="pb-1.5" />}
-          </Rail>
+            onPick={() => selection.set((s) => ({ ...s, closed: false }))}
+          />
         }
         stream={
           onHealth ? (
@@ -474,7 +487,6 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
               filters={filters}
               facets={facets}
               groups={groups}
-              repos={repos}
               bots={bots}
               complete={complete}
               notices={notices}
@@ -484,7 +496,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             />
           )
         }
-        inspector={onHealth || empty ? undefined : <Inspector settled={settled} activity={activity} />}
+        inspector={onHealth || empty ? undefined : <Inspector settled={settled} />}
       />
       <CommandBar filters={filters} repos={repos} />
       <Shortcuts step={onHealth ? undefined : step} />
@@ -495,7 +507,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 }
 
 const Notice = ({ title, children }: { title?: string; children: ReactNode }) => (
-  <div className="py-3 pr-4 pl-14.5 sm:pl-17.5">
+  <div className="py-3 pr-5 pl-8">
     {title && <h2 className="mb-1 text-xs text-muted-foreground">{title}</h2>}
     {children}
   </div>
@@ -533,9 +545,11 @@ function BranchesNote({ data: { repos, fetchedAt, truncated, outdated } }: { dat
 function ActivityNote({ data }: { data: Activity }) {
   return (
     <>
+      <p>GitHub keeps no date for watches (or some follows): "first seen" is when this dashboard noticed them.</p>
       <p>
-        GitHub keeps no date for watches (or some follows): "first seen" is when this dashboard noticed them. Totals are under Recent
-        activity.
+        {data.stars.toLocaleString()} {data.stars === 1 ? "star" : "stars"}, {data.watchers.toLocaleString()}{" "}
+        {data.watchers === 1 ? "watcher" : "watchers"} and {data.followers.toLocaleString()}{" "}
+        {data.followers === 1 ? "follower" : "followers"} in all.
       </p>
       {data.starsSince && (
         <p>

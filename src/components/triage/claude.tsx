@@ -1,4 +1,4 @@
-import { MessageSquarePlus, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { requestClaude, useClaudeRuns, useClaudeSetup } from "@/client/api";
@@ -11,19 +11,28 @@ import type { Tone } from "@/lib/workbench";
 
 import { Chip } from "./chips";
 
-/**
- * "Ask @claude" on an issue row: a button that opens an editable @claude comment, or, once
- * you've asked, where the run has got to. It only posts what you've read and confirmed.
- * `wide`: with its name on it, for the inspector.
- */
-export function ClaudeAction({ issue, wide }: { issue: Issue; wide?: boolean }) {
+const useRun = (issue: Issue): ClaudeRun | undefined => {
   const { data } = useClaudeRuns();
-  const run = data?.ok ? data.data[claudeKey(issue.repo, issue.number)] : undefined;
-  if (run) return <RunPill run={run} />;
+  return data?.ok ? data.data[claudeKey(issue.repo, issue.number)] : undefined;
+};
+
+/** Where Claude has got to on an issue. Nothing if it wasn't asked. */
+export function ClaudeProgress({ issue, tabIndex }: { issue: Issue; tabIndex?: -1 }) {
+  const run = useRun(issue);
+  if (run) return <RunPill run={run} tabIndex={tabIndex} />;
+  return issue.claude ? <ClaudeStatusPill status={issue.claude} tabIndex={tabIndex} /> : null;
+}
+
+/**
+ * "Ask @claude" in the inspector: a button that opens an editable @claude comment, or, once
+ * you've asked, where the run has got to. It only posts what you've read and confirmed.
+ */
+export function ClaudeAction({ issue }: { issue: Issue }) {
+  const run = useRun(issue);
   return (
     <>
-      {issue.claude && <ClaudeStatusPill status={issue.claude} />}
-      <AskClaude issue={issue} wide={wide} />
+      <ClaudeProgress issue={issue} />
+      {!run && <AskClaude issue={issue} />}
     </>
   );
 }
@@ -39,7 +48,14 @@ const STATUS: Record<ClaudeStatus["state"], { label: string; tone: Tone; hint: s
 export function ClaudeStatusPill({ status, tabIndex }: { status: ClaudeStatus; tabIndex?: -1 }) {
   const s = STATUS[status.state];
   return (
-    <a href={status.url} target="_blank" rel="noreferrer" title={s.hint} tabIndex={tabIndex} className="underline-offset-4 hover:underline">
+    <a
+      href={status.url}
+      target="_blank"
+      rel="noreferrer"
+      title={s.hint}
+      tabIndex={tabIndex}
+      className="inline-flex items-center underline-offset-4 hover:underline"
+    >
       <Chip tone={s.tone}>
         <Sparkles aria-hidden className="size-3" />
         {s.label}
@@ -55,10 +71,17 @@ const STATE: Record<ClaudeState, { label: string; tone: Tone; hint: string }> = 
   pr: { label: "PR opened", tone: "emerald", hint: "The pull request from Claude's branch" },
 };
 
-function RunPill({ run }: { run: ClaudeRun }) {
+function RunPill({ run, tabIndex }: { run: ClaudeRun; tabIndex?: -1 }) {
   const s = STATE[run.state];
   return (
-    <a href={runLink(run)} target="_blank" rel="noreferrer" title={s.hint} className="underline-offset-4 hover:underline">
+    <a
+      href={runLink(run)}
+      target="_blank"
+      rel="noreferrer"
+      title={s.hint}
+      tabIndex={tabIndex}
+      className="inline-flex items-center underline-offset-4 hover:underline"
+    >
       <Chip tone={s.tone}>
         <Sparkles aria-hidden className="size-3" />
         {s.label}
@@ -67,7 +90,7 @@ function RunPill({ run }: { run: ClaudeRun }) {
   );
 }
 
-function AskClaude({ issue, wide }: { issue: Issue; wide?: boolean }) {
+function AskClaude({ issue }: { issue: Issue }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => defaultPrompt(issue.title));
   const [sending, setSending] = useState(false);
@@ -82,7 +105,7 @@ function AskClaude({ issue, wide }: { issue: Issue; wide?: boolean }) {
     setError(undefined);
     try {
       const res = await requestClaude(issue.repo, issue.number, draft);
-      // On success the row swaps to the run's pill, which unmounts this popover.
+      // On success the button swaps to the run's pill, which unmounts this popover.
       if (!res.ok) setError(describe(res.error));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -94,24 +117,10 @@ function AskClaude({ issue, wide }: { issue: Issue; wide?: boolean }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {/* An action, not a status: its own glyph, named by its tooltip, and on devices with a pointer it
-            stays out of sight until you hover or focus its row (or its popover is open). */}
-        {wide ? (
-          <Button variant="outline" size="sm" className="w-full" title="Ask @claude to fix this">
-            <Sparkles data-icon="inline-start" />
-            Ask @claude
-          </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Ask @claude to fix this"
-            aria-label={`Ask @claude to fix ${issue.repo}#${issue.number}`}
-            className="text-muted-foreground hover:text-foreground data-[state=open]:opacity-100 pointer-fine:opacity-0 pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:opacity-100"
-          >
-            <MessageSquarePlus aria-hidden />
-          </Button>
-        )}
+        <Button variant="outline" size="sm" title="Ask @claude to fix this">
+          <Sparkles data-icon="inline-start" />
+          Ask @claude
+        </Button>
       </PopoverTrigger>
       <PopoverContent className="space-y-2">
         <div className="text-sm font-medium">Ask @claude to fix this</div>
