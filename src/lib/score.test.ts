@@ -98,6 +98,14 @@ describe("history", () => {
     expect(next[0].why).toEqual([{ id: "high", by: 4, repo: "o/a" }]);
   });
 
+  it("leaves out a day that ended where it started", () => {
+    const old = (days: number, v: number, by: number): Reading => ({ at: NOW - days * DAY, value: v, why: [{ id: "checks", by }] });
+    const readings = [old(12, 50, -1), old(10.2, 46, 1), old(10.1, 50, -1), old(9, 53, -1)];
+    const next = logScore({ readings, counts: {} }, at(55), NOW).readings;
+    expect(next.map((r) => r.value)).toEqual([50, 50, 53, 55]);
+    expect(changes(next).map((c) => c.by)).toEqual([2, 3]);
+  });
+
   it("reads what the score was, or the first one it has", () => {
     const log = [
       { at: 10, value: 1 },

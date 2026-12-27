@@ -225,9 +225,12 @@ export function readingAt(log: Reading[], at: number): Reading | undefined {
 export const moved = (from: number, to: number) => tenth(to - from);
 
 export type Change = Reading & { from: number; by: number };
-/** Each move, newest first. */
+/** Each move, newest first. A day can end where it started once `logScore` has thinned it: that's no move. */
 export const changes = (log: Reading[]): Change[] =>
-  log.flatMap((r, i) => (i ? [{ ...r, from: log[i - 1].value, by: moved(log[i - 1].value, r.value) }] : [])).toReversed();
+  log
+    .flatMap((r, i) => (i ? [{ ...r, from: log[i - 1].value, by: moved(log[i - 1].value, r.value) }] : []))
+    .filter((c) => c.by !== 0)
+    .toReversed();
 
 /** What a change was, in words, starting with what moved the score that way most. */
 export function whyWords({ by, why }: Pick<Change, "by" | "why">): string {
