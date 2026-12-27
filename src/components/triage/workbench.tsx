@@ -203,7 +203,9 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     untriaged: section<Issue>("untriaged"),
   };
   const alerts =
-    security.state === "ok" ? overlayAlerts(security.data.alerts, alertPatches, Date.parse(security.data.scannedAt)) : undefined;
+    security.state === "ok"
+      ? overlayAlerts(security.data.alerts, alertPatches, Date.parse(security.data.changedAt ?? security.data.scannedAt))
+      : undefined;
   const live = new Map([...Object.values(lists), alerts].flatMap((o) => (o ? [...o.live] : [])));
   const news: RowNews = {
     key: (url) => `${url}@${live.get(url) ?? 0}@${returned.get(url) ?? 0}`,

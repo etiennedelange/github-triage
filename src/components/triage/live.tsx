@@ -236,7 +236,8 @@ function resync() {
 
 /**
  * Keep a live connection while mounted. `fetchedAt` is the snapshot the page rendered;
- * patches it already includes are dropped.
+ * patches it already includes are dropped. Not the alerts': those are read on their own,
+ * and `overlayAlerts` skips the ones that reading has.
  */
 export function useLiveConnection(enabled: boolean, fetchedAt: string) {
   useEffect(() => {
@@ -246,7 +247,6 @@ export function useLiveConnection(enabled: boolean, fetchedAt: string) {
     update((s) => ({
       ...s,
       items: prune(s.items),
-      alerts: prune(s.alerts),
       branches: prune(s.branches),
       returned: new Map([...s.returned].filter(([, t]) => t > at)),
     }));

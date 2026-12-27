@@ -91,6 +91,8 @@ const LEGACY_KEPT = ["tokens", "localLogin", "starLog", "followers", "watchers",
 
 /** What the tabs hold a copy of: reread here once, then they're told to fetch it from here. */
 type Reread = "inbox" | "activity" | "branches";
+/** When the tabs last heard of a reread; from when the first one connected. */
+type Told = Partial<Record<Reread, number>>;
 /** Queue keys: a subject ("o/r#12"), every open PR in a repo ("prs:o/r", rechecked once as "prs2:o/r"), its default branch ("main:o/r"). */
 type ItemKey = SubjectKey | `prs:${string}` | `prs2:${string}` | `main:${string}`;
 type QueueKey = ItemKey | Reread | "claude";
@@ -334,6 +336,7 @@ export class Hub extends DurableObject<EdgeEnv> {
     return asResult(async () => {
       const cached = await this.ctx.storage.get<Activity>("activity");
       if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < ACTIVITY_MAX_AGE_MS) return cached;
+      const before = cached?.events;
       const fetchedAt = new Date().toISOString();
       const snap = await this.withAuth(fetchSnapshot);
       // A refused or cut-short list reads as "nobody": keep what we'd seen, or all would come back as new.
@@ -355,6 +358,8 @@ export class Hub extends DurableObject<EdgeEnv> {
           : { seen: diffSeen(prevWatchers?.seen, snap.watchers.map(watcherKey), fetchedAt) };
       const activity = toActivity(snap, { followers: followers.seen, watchers: watchers.seen }, await this.starLog(), fetchedAt);
       await this.ctx.storage.put({ followers, watchers, activity });
+      // Whoever's asking, the other tabs are told what it found.
+      if (JSON.stringify(activity.events) !== JSON.stringify(before)) this.broadcast({ type: "activity", at: Date.now() });
       return activity;
     });
   }
@@ -499,9 +504,10 @@ export class Hub extends DurableObject<EdgeEnv> {
         const key = claudeKey(run.repo, run.number);
         if (runs[key]) runs = { ...runs, [key]: { ...runs[key], checkedAt: at } };
       }
-      runs = found.flat().reduce((acc, sig) => advanceRun(acc, sig, at), runs);
-      await this.ctx.storage.put("claudeRuns", runs);
-      return pruneRuns(runs, now);
+      const advanced = found.flat().reduce((acc, sig) => advanceRun(acc, sig, at), runs);
+      await this.ctx.storage.put("claudeRuns", advanced);
+      if (advanced !== runs) this.broadcast({ type: "claude", at: now });
+      return pruneRuns(advanced, now);
     });
   }
 
@@ -647,7 +653,7 @@ export class Hub extends DurableObject<EdgeEnv> {
     const report = await this.ctx.storage.get<SecurityReport>("securityReport");
     if (report) {
       const alerts = applyAlerts(report.alerts, changes);
-      await this.ctx.storage.put("securityReport", { ...report, alerts } satisfies SecurityReport);
+      await this.ctx.storage.put("securityReport", { ...report, alerts, changedAt: new Date().toISOString() } satisfies SecurityReport);
     }
     if (!(await this.ctx.storage.get<SecurityJob>("securityJob"))) return;
     const during = (await this.ctx.storage.get<AlertChange[]>("alertsDuringScan")) ?? [];
@@ -716,6 +722,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       removed.push(...report.alerts.filter((a) => !keep(a.repo)).map((a) => a.url));
       await this.ctx.storage.put("securityReport", {
         ...report,
+        changedAt: new Date().toISOString(),
         alerts: report.alerts.filter((a) => keep(a.repo)),
         repos: report.repos.filter((r) => keep(r.repo)),
         truncated: report.truncated.filter((t) => keep(t.split(" ")[0])),
@@ -746,7 +753,12 @@ export class Hub extends DurableObject<EdgeEnv> {
 
     // First watcher: start the catch-up poll from now.
     if (!(await this.ctx.storage.get<number>("nextPollAt"))) {
-      await this.ctx.storage.put({ nextPollAt: Date.now() + POLL_MS, pollSince: Date.now() - POLL_OVERLAP_MS });
+      const now = Date.now();
+      await this.ctx.storage.put({
+        nextPollAt: now + POLL_MS,
+        pollSince: now - POLL_OVERLAP_MS,
+        told: { inbox: now, branches: now } satisfies Told,
+      });
       await this.schedule();
     }
     if (hasUnfinished(await this.ctx.storage.get<ClaudeRuns>("claudeRuns"))) await this.enqueue(["claude"], CLAUDE_POLL_MS);
@@ -794,7 +806,7 @@ export class Hub extends DurableObject<EdgeEnv> {
 
     const watching = this.ctx.getWebSockets().length > 0;
     if (!watching) {
-      await this.ctx.storage.delete(["nextPollAt", "pollSince"]);
+      await this.ctx.storage.delete(["nextPollAt", "pollSince", "told"]);
     } else {
       // Token gone or GitHub down: the tabs keep what they have, and a later event or tick retries.
       const attempt = (what: string, work: () => Promise<void>) => work().catch((err) => console.error(`hub: ${what} failed`, err));
@@ -835,39 +847,34 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   /** What an open tab would otherwise show for too long: nothing announces a follow, a lost delivery, or anything in local mode. */
   private async outOfDate(now: number): Promise<Reread[]> {
-    const older = (at: string | undefined, ms: number) => at !== undefined && now - Date.parse(at) >= ms;
-    const inbox = await this.ctx.storage.get<Inbox>("inbox");
     const activity = await this.ctx.storage.get<Activity>("activity");
-    const branches = await this.ctx.storage.get<BranchReport>("branches");
+    // By when the tabs were last told, not by the stored copy's age: another tab's load renews that without telling them.
+    const told = (await this.ctx.storage.get<Told>("told")) ?? {};
     return [
-      ...(older(inbox?.fetchedAt, INBOX_REREAD_MS) ? (["inbox"] as const) : []),
-      ...(older(activity?.fetchedAt, ACTIVITY_MAX_AGE_MS) ? (["activity"] as const) : []),
-      ...(older(branches?.listedAt, BRANCHES_MAX_AGE_MS) ? (["branches"] as const) : []),
+      ...(now - (told.inbox ?? 0) >= INBOX_REREAD_MS ? (["inbox"] as const) : []),
+      // Missing: a star came in and reading it back failed.
+      ...(!activity || now - Date.parse(activity.fetchedAt) >= ACTIVITY_MAX_AGE_MS ? (["activity"] as const) : []),
+      ...(now - (told.branches ?? 0) >= BRANCHES_MAX_AGE_MS ? (["branches"] as const) : []),
     ];
   }
 
   /** Reread here first, then the tabs are told: each tab asking GitHub itself spent the hourly budget. */
   private async reread(key: Reread): Promise<void> {
-    if (key === "activity") {
-      const before = (await this.ctx.storage.get<Activity>("activity"))?.events;
-      const after = await this.getActivity();
-      if (after.ok && JSON.stringify(after.data.events) !== JSON.stringify(before)) this.broadcast({ type: key, at: Date.now() });
-      return;
-    }
+    // Tells them itself, if there's anything new.
+    if (key === "activity") return void (await this.getActivity());
     const result = key === "inbox" ? await this.getInbox() : await this.getBranches();
     // Failed: a tab asking would only make GitHub fail again. For branches the old list was marked out of date, so it says so.
     if (key === "inbox" && (!result.ok || result.data.stale)) return;
     this.broadcast({ type: key, at: Date.now() });
+    const told = (await this.ctx.storage.get<Told>("told")) ?? {};
+    await this.ctx.storage.put("told", { ...told, [key]: Date.now() } satisfies Told);
   }
 
   /** Runs move on GitHub without a webhook in local mode, or when a delivery is missed. */
   private async checkClaude(): Promise<void> {
-    const states = (runs: ClaudeRuns = {}) => JSON.stringify(Object.entries(runs).map(([key, run]) => [key, run.state, run.updatedAt]));
-    const before = pruneRuns((await this.ctx.storage.get<ClaudeRuns>("claudeRuns")) ?? {});
-    if (!Object.keys(before).length) return;
+    if (!(await this.ctx.storage.get("claudeRuns"))) return;
     const after = await this.getClaudeRuns();
     if (!after.ok) return;
-    if (states(after.data) !== states(before)) this.broadcast({ type: "claude", at: Date.now() });
     if (hasUnfinished(after.data)) await this.enqueue(["claude"], CLAUDE_POLL_MS);
   }
 
