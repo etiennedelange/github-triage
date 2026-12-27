@@ -4,7 +4,6 @@ import { useState, type ReactNode } from "react";
 import { AppLink, filterHref, HEALTH } from "@/client/url";
 import { Skeleton } from "@/components/ui/skeleton";
 import { searchRepos } from "@/lib/search";
-import type { Stage } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type RepoHealth } from "@/lib/workbench";
 
@@ -13,7 +12,7 @@ import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { FxMenu } from "./refresh-button";
 import { FxNumber } from "./refresh-fx";
-import { TreeGlyph } from "./tree";
+import { SmallTree } from "./tree";
 
 /** Before "All repos". */
 const REPOS_SHOWN = 6;
@@ -212,13 +211,14 @@ function Item({
   );
 }
 
-const STAGE: Record<RepoHealth["state"], Stage> = { bad: "trouble", warn: "work", good: "good", unknown: "unknown" };
+/** A repo has no score of its own, so each state is drawn as a score that looks like it. */
+const LOOKS: Record<RepoHealth["state"], number | undefined> = { bad: 38, warn: 60, good: 78, unknown: undefined };
 
 /** Always labelled with the health in words (the row's title and the screen-reader text). */
 function RepoTree({ health }: { health: RepoHealth }) {
   return (
     <>
-      <TreeGlyph stage={STAGE[health.state]} className="-mx-px size-4.5" />
+      <SmallTree value={LOOKS[health.state]} className="-mx-0.5 size-5" />
       <span className="sr-only">{health.words}</span>
     </>
   );

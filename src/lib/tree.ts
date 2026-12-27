@@ -3,43 +3,7 @@
 import { rating } from "./score";
 import type { Tone } from "./workbench";
 
-// ---------- Small: a glyph per stage, on a 24 px grid ----------
-
-export type Stage = "excellent" | "good" | "work" | "trouble" | "unknown";
-
-/** `undefined`: not everything has been checked yet. */
-export function stageOf(value: number | undefined): Stage {
-  if (value === undefined) return "unknown";
-  if (value >= 90) return "excellent";
-  if (value >= 75) return "good";
-  return value >= 50 ? "work" : "trouble";
-}
-
-const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
-
-/** Each has its own shape, so it reads without its colour. `leaf` is filled and `wood` stroked. */
-export const GLYPHS: Record<Stage, { tone: Tone; wood: string; leaf?: string }> = {
-  excellent: { tone: "emerald", wood: "M12 22V13", leaf: disc(12, 7.4, 5.6) + disc(6.9, 10.9, 4.3) + disc(17.1, 10.9, 4.3) },
-  good: {
-    tone: "emerald",
-    wood: "M12 22V9M12 17.6L7.8 12.4M12 17.6L16.2 12.4",
-    leaf: disc(7.4, 10.2, 3.7) + disc(12.2, 6, 4) + disc(17, 10.2, 3.7),
-  },
-  work: {
-    tone: "amber",
-    wood: "M12 22V14.5L7.4 10M12 16L15.4 7M13.4 13.4L18 12.8",
-    leaf: disc(6.6, 9.2, 3) + disc(15.6, 5.8, 3.3) + disc(18.6, 12.6, 1.9) + disc(5.4, 21, 1.1),
-  },
-  trouble: {
-    tone: "crimson",
-    wood: "M12.4 22C12.6 18.5 12 16.5 11.2 13.4L6 6.6M11.2 13.4L13 4.4M12.3 17.4L18.4 11M8.6 10L4 11.4M12.1 8.8L15.8 5.4",
-    leaf: disc(19, 9.6, 1.5) + disc(6, 21, 1.1) + disc(17.6, 21, 1.1),
-  },
-  /** Its crown is a dashed outline. */
-  unknown: { tone: "slate", wood: "M12 22V15.5" },
-};
-
-// ---------- Large: grown from the score ----------
+// ---------- Large: every leaf, for Health ----------
 
 export type LeafTone = "emerald" | "amber" | "crimson";
 /** Path data in a 400 x 392 box. `wood`: trunk first, then ever thinner limbs. `leaf`: two shades of each tone. */
@@ -60,6 +24,7 @@ const LEAVES = [0, 0, 0, 4, 5, 7];
 const TIPS = LEAVES.length - 1;
 const FALLEN = 34;
 
+const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Numbers from 0 to 1, the same every time: it's one tree that changes, never a different one. */
@@ -72,16 +37,20 @@ function seeded(seed: number) {
   };
 }
 
+function crownAt(health: number, points: number[][]) {
+  const next = Math.max(
+    1,
+    points.findIndex(([at]) => at >= health),
+  );
+  const [[fromAt, from], [toAt, to]] = [points[next - 1], points[next]];
+  return from + ((health - fromAt) / (toAt - fromAt)) * (to - from);
+}
+
 export function growTree(score: number): Tree {
   const random = seeded(11);
   const health = clamp(score / 100);
   const ill = 1 - health;
-  const next = Math.max(
-    1,
-    CROWN.findIndex(([at]) => at >= health),
-  );
-  const [[fromAt, from], [toAt, to]] = [CROWN[next - 1], CROWN[next]];
-  const crown = from + ((health - fromAt) / (toAt - fromAt)) * (to - from);
+  const crown = crownAt(health, CROWN);
 
   const f = (n: number) => n.toFixed(1);
   const wood = LEAVES.map(() => "");
@@ -139,4 +108,98 @@ export function growTree(score: number): Tree {
     addLeaf(70 + (x + x2) * 130, 367 + y * 11, lie, (7 + size * 3) * clamp(fallen - i), tone, size < 0.5 ? 1 : 0);
   }
   return { wood, leaf, bloom };
+}
+
+// ---------- Small: the same tree with only its main limbs and a few big leaves, to read at 16 px ----------
+
+/** `leaf`: two shades. */
+export type SmallTree = { wood: string[]; leaf: [string, string] };
+
+/** Fits every small tree, with its strokes. */
+export const SMALL_BOX = "-30 -30 460 440";
+export const SMALL_LIMBS = [34, 25, 18];
+
+/** As `CROWN`, but thinner at "Good": with this few leaves a small step wouldn't show. */
+const SMALL_CROWN = [
+  [0, 0],
+  [0.2, 0.06],
+  [0.4, 0.2],
+  [0.5, 0.36],
+  [0.75, 0.56],
+  [0.9, 1],
+  [1, 1.1],
+];
+const SMALL_LEAVES = 60;
+
+/** `undefined`: not everything has been checked yet. Only the trunk and its forks, for a dashed crown to go round. */
+export function growSmallTree(score: number | undefined): SmallTree {
+  const random = seeded(11);
+  const health = clamp((score ?? 80) / 100);
+  const ill = 1 - health;
+  const last = score === undefined ? 1 : 2;
+  const f = (n: number) => n.toFixed(1);
+  const wood = Array.from({ length: last + 1 }, () => "");
+  const leaf: SmallTree["leaf"] = ["", ""];
+  const tips: { x: number; y: number; dx: number; dy: number; angle: number; side: number }[] = [];
+
+  const grow = (x: number, y: number, toward: number, length: number, depth: number) => {
+    const side = Math.cos(toward) >= 0 ? 1 : -1;
+    const angle = toward + side * ill * 0.13 * depth;
+    const l = length * (1 - ill * 0.16);
+    const [dx, dy] = [Math.cos(angle) * l, Math.sin(angle) * l];
+    const bow = (random() - 0.5) * length * 0.28;
+    wood[depth] +=
+      `M${f(x)} ${f(y)}Q${f(x + dx / 2 - Math.sin(angle) * bow)} ${f(y + dy / 2 + Math.cos(angle) * bow)} ${f(x + dx)} ${f(y + dy)}`;
+    if (depth === last) {
+      tips.push({ x, y, dx, dy, angle, side });
+      return;
+    }
+    for (const fork of depth === 0 ? [-0.66, -0.04, 0.62] : [-0.46, 0.44]) {
+      grow(x + dx, y + dy, angle + fork * (1 + ill * 0.12) + (random() - 0.5) * 0.24, length * 0.8, depth + 1);
+    }
+  };
+  grow(200, 380, -Math.PI / 2 + ill * 0.1, 128, 0);
+  if (score === undefined) return { wood, leaf };
+
+  const addLeaf = (x: number, y: number, angle: number, size: number, shade: 0 | 1) => {
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const p = (u: number, v: number) => `${f(x + (u * c - v * s) * size)} ${f(y + (u * s + v * c) * size)}`;
+    leaf[shade] += `M${p(0, 0)}Q${p(0.45, -0.8)} ${p(1.2, 0)}Q${p(0.45, 0.8)} ${p(0, 0)}Z`;
+  };
+  // They fall in turn, a limb at a time, so each step down the scale shows.
+  const crown = crownAt(health, SMALL_CROWN);
+  const scatter = seeded(5);
+  for (let i = 0; i < SMALL_LEAVES; i++) {
+    const { x, y, dx, dy, angle, side } = tips[(i * 5) % tips.length];
+    const [along, jx, jy, turn, size, shade] = Array.from({ length: 6 }, scatter);
+    const out = clamp((crown - i / SMALL_LEAVES) / 0.08);
+    if (out < 0.4) continue; // Too small to be more than a speck.
+    const at = 0.45 + along * 0.75;
+    const hang = angle + (turn - 0.5) * 2.6 + side * ill * 0.9;
+    addLeaf(x + dx * at + (jx - 0.5) * 58, y + dy * at + (jy - 0.5) * 58, hang, 56 * (0.85 + size * 0.3) * out, shade < 0.35 ? 1 : 0);
+  }
+  if (ill > 0.25 && ill < 0.85) for (const x of [84, 290]) addLeaf(x, 380, 0.1, 39, 0);
+  return { wood, leaf };
+}
+
+/** Ink and its darker shade, for a dark tab bar and a light one. The page's own colours don't reach an icon. */
+const TAB_INK: Partial<Record<Tone, string[]>> = {
+  emerald: ["#4ec583", "#35855a", "#0d6b3a", "#659f81"],
+  amber: ["#eaa94a", "#966f34", "#855000", "#b08f5d"],
+  crimson: ["#ff7b75", "#a3534f", "#b91c28", "#d06f77"],
+};
+
+/** The logo as an SVG file, for the browser tab. `public/favicon.svg` is this at 92, until the score is in. */
+export function logoSvg(value: number) {
+  const { wood, leaf } = growSmallTree(value);
+  const [ink, shade, lightInk, lightShade] = TAB_INK[rating(value).tone]!;
+  const limbs = wood.map((d, i) => `<path class="${value < 50 ? "i" : "s"}" d="${d}" stroke-width="${SMALL_LIMBS[i]}"/>`).join("");
+  const colours = (i: string, s: string) => `.t,.l{fill:${i}}.d{fill:${s}}.i{stroke:${i}}.s{stroke:${s}}`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>${colours(lightInk, lightShade)}` +
+    `@media (prefers-color-scheme:dark){${colours(ink, shade)}}</style>` +
+    `<rect class="t" width="32" height="32" rx="8" fill-opacity=".18"/>` +
+    `<svg x="3" y="3" width="26" height="26" viewBox="${SMALL_BOX}"><g fill="none" stroke-linecap="round">${limbs}</g>` +
+    `<path class="d" d="${leaf[1]}"/><path class="l" d="${leaf[0]}"/></svg></svg>`
+  );
 }

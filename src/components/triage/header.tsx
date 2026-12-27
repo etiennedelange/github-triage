@@ -91,7 +91,7 @@ function HealthLogo({ value }: { value?: number }) {
   useTabIcon(value);
   const label = value === undefined ? "Health: checking" : `Health: ${rating(value).word}, ${value} of 100`;
   return (
-    <AppLink href={HEALTH} aria-label={label} title={label} className="shrink-0 rounded-full">
+    <AppLink href={HEALTH} aria-label={label} title={label} className="shrink-0 rounded-[25%]">
       <Logo value={value} className="size-8.5" />
     </AppLink>
   );

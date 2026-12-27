@@ -3,48 +3,46 @@
 import { useEffect } from "react";
 
 import { rating } from "@/lib/score";
-import { GLYPHS, growTree, stageOf, type LeafTone, type Stage } from "@/lib/tree";
+import { growSmallTree, growTree, logoSvg, SMALL_BOX, SMALL_LIMBS, type LeafTone } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 
-/** Decorative: whatever holds it says the health in words. */
-export function TreeGlyph({ stage, className }: { stage: Stage; className?: string }) {
-  const { tone, wood, leaf } = GLYPHS[stage];
+const toneOf = (value: number | undefined) => (value === undefined ? "slate" : rating(value).tone);
+
+/** `undefined`: not checked yet, a dashed crown. Decorative: whatever holds it says the health in words. */
+export function SmallTree({ value, className }: { value: number | undefined; className?: string }) {
+  const { wood, leaf } = growSmallTree(value);
+  const shade = "color-mix(in srgb, currentColor 62%, var(--bg))";
+  // Bare, the wood is all there is to carry the colour.
+  const bark = value === undefined || value < 50 ? "currentColor" : shade;
   return (
-    <svg aria-hidden data-tone={tone} viewBox="0 0 24 24" className={cn("shrink-0 text-tone", className)}>
-      <path d={wood} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
-      {leaf ? (
-        <path d={leaf} fill="currentColor" />
-      ) : (
-        <circle cx={12} cy={9} r={6.2} fill="none" stroke="currentColor" strokeWidth={1.6} strokeDasharray="2.6 2.6" />
+    <svg aria-hidden data-tone={toneOf(value)} viewBox={SMALL_BOX} className={cn("shrink-0 text-tone", className)}>
+      {wood.map((d, i) => (
+        <path key={SMALL_LIMBS[i]} d={d} fill="none" style={{ stroke: bark }} strokeWidth={SMALL_LIMBS[i]} strokeLinecap="round" />
+      ))}
+      {value === undefined && (
+        <circle cx={200} cy={140} r={138} fill="none" stroke="currentColor" strokeWidth={24} strokeDasharray="46 40" />
       )}
+      <path d={leaf[1]} style={{ fill: shade }} />
+      <path d={leaf[0]} fill="currentColor" />
     </svg>
   );
 }
 
-/** On the logo's black disc, whatever the theme, so these are the dark theme's tones. */
-const ON_BLACK = { excellent: "#4ec583", good: "#4ec583", work: "#eaa94a", trouble: "#ff7b75" };
-
 /** The app's logo: how everything is doing, at a glance. */
-export function Logo({ value, className }: { value?: number; className?: string }) {
-  const stage = stageOf(value);
+export function Logo({ value, className }: { value: number | undefined; className?: string }) {
   return (
-    <span data-theme="dark" className={cn("grid shrink-0 place-items-center rounded-full bg-[#0a0a0a]", className)}>
-      <TreeGlyph stage={stage} className="size-[72%]" />
+    <span data-tone={toneOf(value)} className={cn("grid shrink-0 place-items-center rounded-[25%] bg-tone/18", className)}>
+      <SmallTree value={value} className="size-[81%]" />
     </span>
   );
 }
 
 /** The same in the browser tab, so you can tell from another one. */
 export function useTabIcon(value: number | undefined) {
-  const stage = stageOf(value);
   useEffect(() => {
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]');
-    if (!link || stage === "unknown") return;
-    const { wood, leaf } = GLYPHS[stage];
-    const ink = ON_BLACK[stage];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#0a0a0a"/><g transform="translate(4 4)"><path d="${wood}" fill="none" stroke="${ink}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="${leaf}" fill="${ink}"/></g></svg>`;
-    link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  }, [stage]);
+    if (link && value !== undefined) link.href = `data:image/svg+xml,${encodeURIComponent(logoSvg(value))}`;
+  }, [value]);
 }
 
 const LIMBS = [11, 7.5, 5, 3.2, 2, 1.4];
