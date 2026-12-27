@@ -45,8 +45,8 @@
   --card-foreground: var(--fg);
   --popover: var(--bg-elevated);
   --popover-foreground: var(--fg);
-  --primary: var(--emerald-solid);
-  --primary-foreground: var(--on-emerald);
+  --primary: var(--pink);
+  --primary-foreground: var(--on-pink);
   --secondary: var(--bg-highlight);
   --secondary-foreground: var(--fg);
   --muted: var(--bg-highlight);
@@ -165,7 +165,7 @@
   }
   .task-list-item input {
     margin-right: 0.6em;
-    accent-color: var(--emerald-solid);
+    accent-color: var(--pink);
   }
   code {
     padding: 0.1em 0.35em;

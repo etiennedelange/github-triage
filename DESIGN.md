@@ -8,6 +8,7 @@ colors:
     { ground: "#101114", panel: "#08090b", highlight: "#1f2022", line: "#252c38", fg: "#e9edf3", fg-body: "#b9c2cf", fg-subtle: "#98a3b3" }
   tones-light: { crimson: "#b91c28", amber: "#855000", blue: "#0b5cc4", emerald: "#0d6b3a", violet: "#6438c4", slate: "#535e6e" }
   tones-dark: { crimson: "#ff7b75", amber: "#eaa94a", blue: "#6bb0ff", emerald: "#4ec583", violet: "#b99bff", slate: "#98a3b3" }
+  pink: { light: "#cc1f6d", on-light: "#ffffff", dark: "#ff5fa8", on-dark: "#14060d" }
 typography:
   sans: "IBM Plex Sans: everything you read"
   mono: "IBM Plex Mono: item numbers, paths, branches, diffs, quotas, keys"
@@ -53,9 +54,11 @@ Surfaces are plain neutrals: the page is the extreme (white, near-black), the li
 | Crimson | Leaked secrets, critical alerts, failing checks. Also buttons that remove things |
 | Amber   | Yours to fix: conflicts, changes requested, high alerts, 14+ days untouched      |
 | Blue    | Waiting for your review; focus, and what just changed                            |
-| Emerald | Clear to go: ready to merge, checks passing. The filled button is always this    |
+| Emerald | Clear to go: ready to merge, checks passing                                      |
 | Violet  | Branch hygiene, and nothing else                                                 |
 | Slate   | Can wait: drafts, lower alerts, bots, stars                                      |
+
+**Pink is the app's own**, and the one hue that isn't a tone. It is on the filled button and, as a wash, the row you're on: where you are and the way forward. Nowhere else, or it stops standing out. The logo keeps the colour of your health.
 
 ## Rules
 

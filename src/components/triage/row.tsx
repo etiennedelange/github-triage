@@ -39,7 +39,7 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
         "relative cursor-pointer rounded-md py-1.5 pr-4 pl-6 hover:bg-muted/60",
         // The whole row is what you are on, so the ring goes round it.
         "has-[[data-row-link]:focus-visible]:outline-2 has-[[data-row-link]:focus-visible]:-outline-offset-2 has-[[data-row-link]:focus-visible]:outline-ring",
-        active && "bg-muted hover:bg-muted",
+        active && "bg-pink-wash hover:bg-pink-wash",
       )}
     >
       <a

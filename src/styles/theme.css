@@ -1,5 +1,5 @@
 /* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
-   Surfaces are plain neutrals; a hue always means something (--tone, set by data-tone). */
+   Surfaces are plain neutrals; a hue always means something (--tone, set by data-tone), but for pink, which is the app's own. */
 
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
@@ -42,8 +42,10 @@
   --emerald: #0d6b3a;
   --violet: #6438c4;
   --slate: #535e6e;
-  --emerald-solid: #1a7f43;
-  --on-emerald: #ffffff;
+  /* The app's own colour: the filled button and the row you're on. It means neither good nor bad. */
+  --pink: #cc1f6d;
+  --on-pink: #ffffff;
+  --pink-wash: rgb(204 31 109 / 0.11);
   --tint: 7%;
   --selection: rgb(11 92 196 / 0.18);
 }
@@ -65,8 +67,9 @@
   --emerald: #4ec583;
   --violet: #b99bff;
   --slate: #98a3b3;
-  --emerald-solid: #1f7f42;
-  --on-emerald: #ffffff;
+  --pink: #ff5fa8;
+  --on-pink: #14060d;
+  --pink-wash: rgb(255 95 168 / 0.16);
   --tint: 10%;
   --selection: rgb(107 176 255 / 0.3);
 }
@@ -98,6 +101,7 @@
   --color-blue: var(--blue);
   --color-emerald: var(--emerald);
   --color-violet: var(--violet);
+  --color-pink-wash: var(--pink-wash);
   --color-line-strong: var(--line-strong);
   --color-fg-body: var(--fg-body);
   --font-sans: var(--font-sans);
