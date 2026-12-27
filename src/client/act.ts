@@ -5,6 +5,7 @@ import { applyEffect } from "@/components/triage/live";
 import { explainFailure, type ActionRequest } from "@/lib/actions";
 
 import { api, dropBranch, json, queryClient } from "./api";
+import { expectChange } from "./news";
 import { createStore } from "./store";
 import { toast } from "./toasts";
 
@@ -16,6 +17,7 @@ export const useBusy = busy.useValue;
 export async function act(item: { id: string; url: string }, action: ActionRequest, done: string): Promise<boolean> {
   if (busy.get().has(item.id)) return false;
   busy.set((s) => new Set(s).add(item.id));
+  expectChange(item.id);
   const failed = (text: string) => (toast({ tone: "error", text, href: item.url }), false);
   try {
     const res = await api.action.$post({ json: action });

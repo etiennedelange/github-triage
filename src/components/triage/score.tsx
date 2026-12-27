@@ -1,25 +1,15 @@
 import { useEffect } from "react";
 
 import { recordScore, useScores } from "@/client/api";
-import { createStore } from "@/client/store";
-import { AppLink, HEALTH } from "@/client/url";
-import { moved, rating, readingAt, signed, type Reading, type Score } from "@/lib/score";
-import { cn } from "@/lib/utils";
-
-import { FxNumber } from "./refresh-fx";
+import { moved, readingAt, type Reading, type Score } from "@/lib/score";
 
 export const DAY = 86_400_000;
 /** The most the line shows. */
 export const SHOWN_DAYS = 30;
-/** The change in the small score's title. */
-const RECENT_DAYS = 7;
 /** A change has to last this long to be kept: updates arrive one item at a time. */
 const SETTLE_MS = 5_000;
 
 export const inkOf = (by: number) => (by > 0 ? "text-emerald" : by < 0 ? "text-crimson" : "text-muted-foreground");
-
-/** On Health, whether you've scrolled past the large score: the small one stands in for it then. */
-export const pastLarge = createStore(false);
 
 /**
  * What the score has been, up to now, and keeps it when it changes. Empty until there is one.
@@ -76,53 +66,6 @@ export function spanWords(ms: number): string {
   const hours = Math.max(1, Math.round(ms / 3_600_000));
   const [n, unit] = hours < 24 ? [hours, "hour"] : [Math.round(hours / 24), "day"];
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
-}
-
-/** The score in the header of every page. Which way it's going is in its title and on Health, which it opens and grows into. */
-export function ScoreLink({ line, now, onHealth }: { line: Reading[]; now: number; onHealth: boolean }) {
-  const past = pastLarge.useValue();
-  const value = line.at(-1)?.value;
-  const by = moveSince(line, now - RECENT_DAYS * DAY);
-  const span = spanWords(Math.min(RECENT_DAYS * DAY, now - (line[0]?.at ?? now)));
-  const label =
-    value === undefined
-      ? "Health: checking"
-      : `Health ${value} of 100, ${rating(value).word}${by ? `, ${signed(by)} in ${span}` : ""}. ${onHealth ? "Back to the top" : "Open Health"}`;
-  return (
-    <AppLink
-      href={HEALTH}
-      aria-label={label}
-      title={label}
-      onClick={() => onHealth && document.getElementById("stream")?.scrollTo({ top: 0 })}
-      className={cn("flex h-10 shrink-0 items-center rounded-md px-2 hover:bg-muted", onHealth && !past && "invisible")}
-    >
-      <Points value={value} className="text-[22px] leading-6 tracking-[-0.01em]" name={!onHealth || past} />
-    </AppLink>
-  );
-}
-
-/**
- * The tenth is set small: it's there to show a small fix landing.
- * `name`: the one that moves to the next page. Only one on screen may have it.
- */
-export function Points({ value, className, name }: { value?: number; className?: string; name: boolean }) {
-  const [whole, tenth = "0"] = String(value).split(".");
-  return (
-    <span className={cn("inline-block font-semibold", className)} style={{ viewTransitionName: name ? "score" : undefined }}>
-      {value === undefined ? (
-        "–"
-      ) : (
-        <>
-          <FxNumber value={whole} live />
-          {value < 100 && (
-            <span className="text-[0.55em] font-medium tracking-normal text-muted-foreground tabular-nums">
-              .<FxNumber value={tenth} live />
-            </span>
-          )}
-        </>
-      )}
-    </span>
-  );
 }
 
 /** What of the line falls in the window, starting at its left edge, or where tracking started. */

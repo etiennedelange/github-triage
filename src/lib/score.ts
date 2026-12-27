@@ -161,6 +161,14 @@ export function rating(value: number): { word: string; tone: Tone } {
   return { word: "Needs care", tone: "crimson" };
 }
 
+/** The colour of the state everything is in, between the three tones: it drifts as things pile up, and never jumps. */
+export function moodOf(value: number): string {
+  const between = (low: number, high: number) => Math.round(Math.min(1, Math.max(0, (value - low) / (high - low))) * 100);
+  return value < 60
+    ? `color-mix(in oklab, var(--amber) ${between(30, 60)}%, var(--crimson))`
+    : `color-mix(in oklab, var(--emerald) ${between(60, 90)}%, var(--amber))`;
+}
+
 // ---------- Over time ----------
 
 /** How many more or fewer of one thing are open. `repo`: when they were all in one. */

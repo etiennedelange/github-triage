@@ -10,10 +10,12 @@ import {
   bodyOf,
   branches,
   checksOf,
+  EVENTS,
   filesOf,
   inbox,
   rateLimit,
   repoCounts,
+  ROUND,
   userRepos,
   VIEWER,
 } from "./fixtures";
@@ -163,6 +165,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
     return { viewer: { organizations: { nodes: [] } } };
   }
 
+  let happened = 0;
   const touch = (n: Node) => (n.updatedAt = new Date().toISOString());
 
   /** Each call as "METHOD pattern": the first group is always the repo. */
@@ -260,6 +263,19 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
         if (!files) return NOT_FOUND;
         if (!name) return ok(Object.keys(files).map((f) => ({ name: f, path: `.github/workflows/${f}`, type: "file" })));
         return files[name] ? ok({ content: btoa(files[name]), encoding: "base64" }) : NOT_FOUND;
+      },
+    ],
+    // Not GitHub's: the next thing someone else does. Kept with the writes, so it's replayed like them.
+    [
+      "POST",
+      /^\/mock\/next$/,
+      () => {
+        const { key, checks, state } = EVENTS[happened++ % EVENTS.length];
+        const node = everyNode.find((n) => keyOf(n) === key)!;
+        if (checks && node.commits?.nodes[0]) node.commits.nodes[0].commit.statusCheckRollup.state = checks;
+        if (state) node.state = state;
+        touch(node);
+        return ok({ key, last: happened % ROUND === 0 });
       },
     ],
     ["GET", /^\/rate_limit$/, () => ok(rateLimit())],

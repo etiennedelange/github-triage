@@ -3,6 +3,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { closeView } from "@/client/url";
+import { sync } from "@/client/sync";
 import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,6 @@ import { Kbd } from "./chips";
 import { openCommandBar } from "./command-bar";
 import { overlay, useWorkbench } from "./context";
 import { itemActions } from "./item-actions";
-import { useRefreshFx } from "./refresh-fx";
 
 /*
  * Keyboard shortcuts. Single keys, so they can be switched off (WCAG 2.1.4); Cmd/Ctrl+K for
@@ -80,7 +80,6 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
   const workbench = useWorkbench();
   const enabled = useShortcutsOn();
   const { resolvedTheme, setTheme } = useTheme();
-  const { run: refresh, pending } = useRefreshFx();
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -118,7 +117,7 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
         a: perform("a", "Select an issue that isn't yours to assign it to yourself."),
         m: perform("m", "Select a pull request that's ready to merge."),
         d: perform("d", "Select a branch to delete."),
-        r: () => !pending && refresh(),
+        r: () => void sync(),
         "/": openCommandBar,
         "?": () => dialog.current?.showModal(),
         // One thing at a time, the last opened first, until nothing is.
@@ -131,7 +130,7 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, resolvedTheme, setTheme, refresh, pending, step, workbench]);
+  }, [enabled, resolvedTheme, setTheme, step, workbench]);
 
   return <ShortcutsDialog ref={dialog} enabled={enabled} />;
 }

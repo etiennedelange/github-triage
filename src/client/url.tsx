@@ -2,7 +2,6 @@
 // Health page. So a view can be bookmarked, shared between tabs and left with Back.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes } from "react";
-import { flushSync } from "react-dom";
 
 import { isPriority, isQueue, openLayers, type Filters, type Layer } from "@/lib/workbench";
 
@@ -12,9 +11,6 @@ const subscribe = (listener: () => void) => (listeners.add(listener), () => void
 
 export const HEALTH = "/health";
 const onHealth = () => location.pathname === HEALTH;
-/** The page on screen, which is behind the URL until `show` has run. */
-let page = onHealth();
-
 /** What Esc closes, the last opened at the end. Health lies over the inbox view you left for it. */
 let inbox: { filters: Filters; layers: Layer[] } = { filters: {}, layers: [] };
 function track() {
@@ -24,35 +20,22 @@ function track() {
 }
 track();
 
-/**
- * Renders the URL. Between the inbox and Health the score moves from its place on one to its place on
- * the other (`view-transition-name` in score.tsx and health.tsx). Resolves once the new page is there.
- */
-async function show(animate = true): Promise<void> {
-  const emit = () => {
-    page = onHealth();
-    track();
-    listeners.forEach((l) => l());
-  };
-  const turned = page !== onHealth();
-  if (!turned || !animate || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return emit();
-  const transition = document.startViewTransition(() => flushSync(emit));
-  // Rejects when another navigation cuts it short, which is fine.
-  transition.ready.catch(() => {});
-  await transition.updateCallbackDone;
+/** Renders the URL. */
+function show(): void {
+  track();
+  listeners.forEach((l) => l());
 }
 
-// The browser may have animated it already, for a swipe back.
-window.addEventListener("popstate", (e) => {
+window.addEventListener("popstate", () => {
   openInbox();
-  void show(!e.hasUAVisualTransition);
+  show();
 });
 
 export async function navigate(href: string): Promise<void> {
   openInbox();
   if (href === `${location.pathname}${location.search}`) return;
   history.pushState(null, "", href);
-  await show();
+  show();
 }
 
 /** You closed the inbox too, so the middle is empty. Going anywhere, even to where you were, opens it again. */
@@ -79,12 +62,7 @@ export function closeView(): void {
   else setEmpty(true);
 }
 
-export const useOnHealth = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => page,
-    () => false,
-  );
+export const useOnHealth = () => useSyncExternalStore(subscribe, onHealth, () => false);
 
 /** The filters in a query string; anything invalid is left out. */
 export function parseFilters(search: string): Filters {

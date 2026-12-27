@@ -1,8 +1,9 @@
 import { Dialog } from "radix-ui";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useActivity, useBranches, useInbox, useSecurity, useSession } from "@/client/api";
 import { useMarks } from "@/client/marks";
+import { markSeen, observe, useNews } from "@/client/news";
 import { createStore } from "@/client/store";
 import { filterHref, navigate, openInbox, parseFilters, useFilters, useNothingOpen, useOnHealth } from "@/client/url";
 import type { Activity } from "@/lib/github/activity";
@@ -10,9 +11,10 @@ import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
 import { overlayAlerts, overlayItems, overlayRepos } from "@/lib/live";
+import { withCleared } from "@/lib/news";
 import { gainsOf, scoreOf } from "@/lib/score";
 import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
-import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId } from "@/lib/workbench";
+import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId, type WorkItem } from "@/lib/workbench";
 import { cn } from "@/lib/utils";
 
 import { CommandBar } from "./command-bar";
@@ -34,11 +36,11 @@ import { useLive, useLiveConnection } from "./live";
 import { loaded, type Loaded } from "./loaded";
 import { Rail, RailSkeleton } from "./rail";
 import { rowId } from "./row";
-import { ScoreLink, useScoreLine } from "./score";
+import { useScoreLine } from "./score";
 import { SecurityCoverage, securityNotice } from "./security-notes";
 import { Shortcuts } from "./shortcuts";
 import { ErrorCard, quotaBackAt, StaleNotice } from "./states";
-import { OnGitHub, Stream, StreamSkeleton, type RowNews } from "./stream";
+import { OnGitHub, Stream, StreamSkeleton } from "./stream";
 import type { Warning } from "./warnings";
 
 /** The inbox comes first; alerts, branches and stars are queries of their own that fill in as they land. */
@@ -160,9 +162,10 @@ function Slide({ open, side, title, children }: { open: boolean; side: "left" | 
 
 /**
  * The item you're on, and where it was: when it leaves the list, its place passes to the next one.
- * `closed`: you closed it, so nothing is selected until you open one.
+ * `at`: when you opened it. `closed`: you closed it, so nothing is selected until you open one.
  */
-const selection = createStore<{ id?: string; index: number; view?: string; closed?: boolean }>({ index: 0 });
+const selection = createStore<{ id?: string; index: number; view?: string; closed?: boolean; at?: number }>({ index: 0 });
+const openItem = (now: { id: string; index: number; view: string }) => selection.set({ ...now, at: Date.now() });
 
 /** Ticks each minute, so ages stay true and snoozed items come back on time. */
 function useNow(): number {
@@ -184,6 +187,38 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
+/** Which queues each list fills, and what to call it. */
+const SECTION_OF: Record<InboxSection, { queues: QueueId[]; what: string }> = {
+  review: { queues: ["review"], what: "review requests" },
+  mine: { queues: ["action", "merge", "waiting"], what: "of your pull requests" },
+  incoming: { queues: ["incoming", "merge"], what: "incoming pull requests" },
+  assigned: { queues: ["assigned"], what: "issues assigned to you" },
+  untriaged: { queues: ["intake"], what: "unassigned issues" },
+};
+
+const useVisible = () =>
+  useSyncExternalStore(
+    (l) => (document.addEventListener("visibilitychange", l), () => document.removeEventListener("visibilitychange", l)),
+    () => document.visibilityState === "visible",
+    () => true,
+  );
+
+/** How long a change stays marked when it happens to the item you're reading. */
+const READ_MS = 4_500;
+
+/** Clears the mark of the item you're reading. `openedAt`: when you chose it, if you did. */
+function useSeen(reading: WorkItem | undefined, openedAt = 0) {
+  const news = useNews().get(reading?.id ?? "");
+  const visible = useVisible();
+  const { at = 0, phase } = news ?? {};
+  const id = reading?.id;
+  useEffect(() => {
+    if (!id || !visible || phase !== "still") return;
+    const timer = setTimeout(() => markSeen(id), openedAt > at ? 0 : READ_MS);
+    return () => clearTimeout(timer);
+  }, [id, visible, phase, at, openedAt]);
+}
+
 /**
  * The server fetched `inbox`; this only applies live patches newer than it. Everything on screen,
  * counts included, then comes from the one list of items (src/lib/workbench.ts).
@@ -191,7 +226,7 @@ function useSettled<T>(value: T, ms: number): T {
 function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   // Not before the new inbox is in: connecting tells the Hub what we have, and it answers with what we missed since.
   useLiveConnection(!inbox.outdated, inbox.fetchedAt);
-  const { items: patches, alerts: alertPatches, branches: branchPatches, returned } = useLive();
+  const { items: patches, alerts: alertPatches, branches: branchPatches } = useLive();
   const security: Loaded<SecurityReport> = loaded(useSecurity());
   const branches: Loaded<BranchReport> = loaded(useBranches());
   const activity: Loaded<Activity> = loaded(useActivity());
@@ -220,11 +255,6 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     security.state === "ok"
       ? overlayAlerts(security.data.alerts, alertPatches, Date.parse(security.data.changedAt ?? security.data.scannedAt))
       : undefined;
-  const live = new Map([...Object.values(lists), alerts].flatMap((o) => (o ? [...o.live] : [])));
-  const news: RowNews = {
-    key: (url) => `${url}@${live.get(url) ?? 0}@${returned.get(url) ?? 0}`,
-    isNew: (url) => live.has(url) || returned.has(url),
-  };
   const items = workItems(
     {
       viewer: inbox.viewer.login,
@@ -243,10 +273,13 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 
   // ---------- What's shown ----------
   const facets = facetsOf(items, filters);
-  const groups = groupItems(facets.visible);
+  const news = useNews();
+  const cleared = [...news.values()].filter((n) => n.kind === "cleared" && matches(n.item, filters));
+  const leaving = new Set(cleared.map((n) => n.item.id));
+  const groups = groupItems(withCleared(facets.visible, cleared));
   // Folding away the only thing there is would leave an empty box.
   const bots = botsPreference || facets.visible.every((i) => i.bot && i.queue === "incoming");
-  const selectable = groups.flatMap((g) => g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items)));
+  const selectable = groups.flatMap((g) => g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items.filter((i) => !leaving.has(i.id)))));
   const view = filterHref(filters);
   const found = selectable.findIndex((i) => i.id === picked.id);
   const index = found !== -1 ? found : picked.view === view ? Math.min(picked.index, selectable.length - 1) : 0;
@@ -254,7 +287,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const active = onHealth || empty || picked.closed ? undefined : selectable.at(index === -1 ? 0 : index);
 
   const select = (id: string) =>
-    selection.set({
+    openItem({
       id,
       index: Math.max(
         0,
@@ -288,7 +321,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       if (!item) return;
       const to = matches(item, filters) ? filters : { queue: item.queue };
       if (item.bot && item.queue === "incoming") botsOpen.set(true);
-      selection.set({ id, index: 0, view: filterHref(to) });
+      openItem({ id, index: 0, view: filterHref(to) });
       void navigate(filterHref(to)).then(() => {
         // On small screens you may have come from the open inspector: it now shows this item.
         if (wide) reveal(id);
@@ -297,8 +330,11 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     },
   };
   const settled = useSettled(active?.id, 200) === active?.id;
+  const over = overlay.useValue();
+  useSeen(settled && (wide || over === "inspector") ? active : undefined, picked.id === active?.id ? picked.at : undefined);
 
   // ---------- Around the list ----------
+  const beyond = (s: InboxSection) => Math.max(0, inbox[s].total + lists[s].delta - lists[s].items.length);
   const unfiltered = facetsOf(items, parseFilters(""));
   const repos = rankRepos(items, ownRepos);
   // At least one scanner ran on it, and none failed; one that's switched off has nothing to say.
@@ -323,6 +359,31 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   );
   const unlisted = new Map([...own].map(([repo, { unlisted: u }]) => [repo, u.prs + u.issues]));
 
+  // ---------- What's news ----------
+  useVisible(); // Coming back to the tab is when what you missed plays.
+  const errored = new Set(
+    security.state === "ok"
+      ? security.data.repos.flatMap((r) =>
+          Object.entries(r.scanners).flatMap(([source, s]) =>
+            s.status === "ok" || s.status === "disabled" ? [] : [`${r.repo} ${source}`],
+          ),
+        )
+      : [],
+  );
+  const capped = new Set((Object.keys(SECTION_OF) as InboxSection[]).flatMap((s) => (beyond(s) > 0 ? SECTION_OF[s].queues : [])));
+  const ready = new Set<WorkItem["kind"]>([
+    ...(inbox.outdated ? [] : (["pr", "issue"] as const)),
+    ...(security.state === "ok" ? (["alert"] as const) : []),
+    ...(branches.state === "ok" && !branches.data.outdated ? (["branch"] as const) : []),
+    ...(activity.state === "ok" ? (["event"] as const) : []),
+  ]);
+  // Before the browser paints: a changed row never flashes its new state before the old one is struck out.
+  useLayoutEffect(() => {
+    observe({ items, ready, capped, unread: (i) => i.kind === "alert" && errored.has(`${i.repo} ${i.alert.source}`) }, (i) =>
+      matches(i, filters),
+    );
+  });
+
   // The overall score, once every part of it is in: a missing part would read as an improvement.
   const scanners = security.state === "ok" ? security.data.repos.flatMap(statuses) : [];
   const allIn =
@@ -333,7 +394,6 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     branches.state === "ok" &&
     !branches.data.stale &&
     !branches.data.outdated;
-  const beyond = (s: InboxSection) => Math.max(0, inbox[s].total + lists[s].delta - lists[s].items.length);
   const score = allIn
     ? scoreOf(items, ownRepos, { review: beyond("review"), incoming: beyond("incoming"), assigned: beyond("assigned") }, now)
     : undefined;
@@ -412,13 +472,6 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
     ...(activity.state === "ok" ? [] : (["activity"] as const)),
   ]);
 
-  const SECTION_OF: Record<InboxSection, { queues: QueueId[]; what: string }> = {
-    review: { queues: ["review"], what: "review requests" },
-    mine: { queues: ["action", "merge", "waiting"], what: "of your pull requests" },
-    incoming: { queues: ["incoming", "merge"], what: "incoming pull requests" },
-    assigned: { queues: ["assigned"], what: "issues assigned to you" },
-    untriaged: { queues: ["intake"], what: "unassigned issues" },
-  };
   // With a repo filter only what was fetched can be counted; the repo's own remainder says the rest.
   const more = filters.repo ? (
     <Unlisted repo={filters.repo} open={own.get(filters.repo)?.unlisted} />
@@ -455,14 +508,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   return (
     <WorkbenchContext value={workbench}>
       <Shell
-        header={
-          <Header
-            query={onHealth ? undefined : filters.q}
-            health={line.at(-1)?.value}
-            score={<ScoreLink line={line} now={now} onHealth={onHealth} />}
-            warnings={warnings}
-          />
-        }
+        header={<Header query={onHealth ? undefined : filters.q} health={line.at(-1)?.value} warnings={warnings} />}
         rail={
           <Rail
             filters={filters}
@@ -481,7 +527,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
           onHealth ? (
             <Health line={line} gains={score && gainsOf(score, items, ownRepos, now)} partial={scanners.includes("forbidden")} now={now} />
           ) : empty ? (
-            <NothingOpen health={line.at(-1)?.value} waiting={unfiltered.visible.length} />
+            <NothingOpen health={line.at(-1)?.value} waiting={unfiltered.visible} />
           ) : (
             <Stream
               filters={filters}
@@ -492,7 +538,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
               notices={notices}
               notes={notes}
               more={more}
-              news={news}
+              leaving={leaving}
             />
           )
         }

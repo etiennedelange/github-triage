@@ -10,35 +10,27 @@ import { QUEUES, type Facets, type Filters, type Group, type QueueId, type Secti
 
 import { botsOpen, useWorkbench } from "./context";
 import { FilterMenu, PRIORITY } from "./filter-menus";
-import { FxNumber, FxText } from "./refresh-fx";
+import { NewsBelow } from "./redline";
 import { Row } from "./row";
-
-/** For a row's `key` and glow. */
-export type RowNews = {
-  /**
-   * Changes with each live update, and again when you come back to a tab that got the update
-   * while hidden, so the row's flash replays where you can see it.
-   */
-  key: (url: string) => string;
-  isNew: (url: string) => boolean;
-};
 
 export function Stream({
   filters,
   facets,
   groups,
   bots,
+  leaving,
   complete,
   notices,
   notes,
   more,
-  news,
 }: {
   filters: Filters;
   facets: Facets;
   groups: Group[];
   /** The bot group is open. */
   bots: boolean;
+  /** Rows that are folding away: on screen, but no longer counted. */
+  leaving: ReadonlySet<string>;
   /** False while something may be missing: no all-clear then. */
   complete: boolean;
   /** What you need to know to trust the list. */
@@ -47,7 +39,6 @@ export function Stream({
   notes?: ReactNode;
   /** GitHub holds more than was fetched. */
   more: ReactNode;
-  news: RowNews;
 }) {
   return (
     <>
@@ -55,7 +46,7 @@ export function Stream({
       <div className="pb-10">
         <div className="empty:hidden">{notices}</div>
         {groups.map((g) => (
-          <GroupCard key={g.queue} group={g} only={g.queue === filters.queue} bots={bots} news={news} />
+          <GroupCard key={g.queue} group={g} only={g.queue === filters.queue} bots={bots} leaving={leaving} />
         ))}
         {groups.length === 0 && <Empty filters={filters} complete={complete} held={facets.held} />}
         {facets.held > 0 && groups.length > 0 && <Held filters={filters} held={facets.held} />}
@@ -64,6 +55,7 @@ export function Stream({
           {more}
         </div>
       </div>
+      <NewsBelow />
     </>
   );
 }
@@ -81,11 +73,9 @@ function StreamHeader({ filters, count }: { filters: Filters; count: number }) {
     <div className="sticky top-0 z-10 space-y-3 bg-background/95 pt-4 pr-4 pb-2 pl-6 backdrop-blur-sm">
       <div className="flex items-center gap-2">
         <h1 className="flex min-w-0 flex-1 items-baseline gap-2.5 text-xl font-semibold @md:text-2xl tracking-[-0.015em]">
-          <span className="truncate">
-            <FxText text={queue ? QUEUES[queue].label : "Inbox"} />
-          </span>
+          <span className="truncate">{queue ? QUEUES[queue].label : "Inbox"}</span>
           <span className="text-lg font-normal tracking-normal text-muted-foreground" aria-live="polite">
-            <FxNumber value={count} />
+            {count}
             <span className="sr-only"> {count === 1 ? "item" : "items"}</span>
           </span>
         </h1>
@@ -112,19 +102,28 @@ function StreamHeader({ filters, count }: { filters: Filters; count: number }) {
 }
 
 /** `only`: the page is this queue, so the page's title has said it. */
-function GroupCard({ group: { queue, count, sections }, only, bots, news }: { group: Group; only: boolean; bots: boolean; news: RowNews }) {
+function GroupCard({
+  group: { queue, sections },
+  only,
+  bots,
+  leaving,
+}: {
+  group: Group;
+  only: boolean;
+  bots: boolean;
+  leaving: ReadonlySet<string>;
+}) {
   const { title, tone } = QUEUES[queue];
+  const count = sections.reduce((n, s) => n + s.items.filter((i) => !leaving.has(i.id)).length, 0);
   return (
-    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="pt-4 [div:empty+&]:pt-0">
+    <section id={queue} data-tone={tone} aria-labelledby={`${queue}-title`} className="pt-4 [div:empty+&]:pt-0">
       <div aria-hidden className="mx-6 mb-2 border-t [div:empty+section>&]:hidden" />
       <h2 id={`${queue}-title`} className={cn("flex h-9 items-center gap-2 pr-4 pl-6 text-[15px] font-semibold", only && "sr-only")}>
-        <FxText text={title} />
-        <span className="text-tone">
-          <FxNumber value={count} />
-        </span>
+        {title}
+        <span className="text-tone">{count}</span>
       </h2>
       {sections.map((s) => (
-        <SectionRows key={s.id} section={s} open={!s.fold || bots} foldable={!!s.fold && sections.length > 1} news={news} />
+        <SectionRows key={s.id} section={s} leaving={leaving} open={!s.fold || bots} foldable={!!s.fold && sections.length > 1} />
       ))}
     </section>
   );
@@ -132,15 +131,16 @@ function GroupCard({ group: { queue, count, sections }, only, bots, news }: { gr
 
 function SectionRows({
   section: { label, items },
+  leaving,
   open,
   foldable,
-  news,
 }: {
   section: Section;
+  leaving: ReadonlySet<string>;
   open: boolean;
   foldable: boolean;
-  news: RowNews;
 }) {
+  const count = items.filter((i) => !leaving.has(i.id)).length;
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
   const heading = "flex h-8 w-full items-center gap-2 pr-4 pl-6 text-[13px] text-muted-foreground";
   return (
@@ -158,20 +158,20 @@ function SectionRows({
           >
             <ChevronRight aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
             {label}
-            <span className="font-normal text-muted-foreground">{items.length}</span>
+            <span className="font-normal text-muted-foreground">{count}</span>
             {failing > 0 && <span className="font-normal text-crimson">{failing} with failing checks</span>}
             <span className="ml-auto font-normal text-muted-foreground">{open ? "Hide" : "Show"}</span>
           </button>
         ) : (
           <h3 className={heading}>
             {label}
-            <span className="font-normal text-muted-foreground">{items.length}</span>
+            <span className="font-normal text-muted-foreground">{count}</span>
           </h3>
         ))}
       {open && (
         <ul className="mx-2 space-y-1">
           {items.map((i) => (
-            <Row key={news.key(i.id)} item={i} live={news.isNew(i.id)} />
+            <Row key={i.id} item={i} />
           ))}
         </ul>
       )}

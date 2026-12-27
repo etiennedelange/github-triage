@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { SNOOZES } from "@/client/marks";
+import { sync } from "@/client/sync";
 import { filterHref, HEALTH, navigate, setFilters } from "@/client/url";
 import { repoLabel, search, type Entry } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,6 @@ import { QUEUES, RAIL_QUEUES, type Filters, type WorkItem } from "@/lib/workbenc
 import { useWorkbench } from "./context";
 import { snooze } from "./inspector";
 import { itemActions } from "./item-actions";
-import { useRefreshFx } from "./refresh-fx";
 
 type Command = Entry & { kind: string; run: () => void };
 
@@ -28,7 +28,6 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
-  const { run: refresh, pending } = useRefreshFx();
   const workbench = useWorkbench();
   const { active, items, jump, viewer } = workbench;
 
@@ -79,7 +78,7 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
       detail: "dependabot",
       run: () => setFilters({ hideBots: !filters.hideBots }),
     },
-    { id: "refresh", kind: "Run", title: "Sync with GitHub", detail: "reload refresh update", run: () => !pending && refresh() },
+    { id: "refresh", kind: "Run", title: "Sync with GitHub", detail: "reload refresh update", run: () => void sync() },
     ...repos.map((repo) => ({
       id: repo,
       kind: "Repo",

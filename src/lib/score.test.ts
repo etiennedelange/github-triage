@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { changes, gainsOf, logScore, rating, readingAt, scoreOf, whyWords, type Counts, type Reading, type ScoreLog } from "./score";
+import {
+  changes,
+  gainsOf,
+  logScore,
+  rating,
+  readingAt,
+  scoreOf,
+  whyWords,
+  type Counts,
+  type Reading,
+  type ScoreLog,
+  moodOf,
+} from "./score";
 import type { WorkItem } from "./workbench";
 
 const NOW = Date.parse("2026-09-21T12:00:00Z");
@@ -127,5 +139,22 @@ describe("history", () => {
     ];
     expect([5, 10, 19, 25].map((at) => readingAt(log, at)?.value)).toEqual([1, 1, 1, 2]);
     expect(readingAt([], 5)).toBeUndefined();
+  });
+});
+
+describe("moodOf", () => {
+  it("drifts from red through amber to green, without a step at the ratings", () => {
+    const mood = (value: number) =>
+      moodOf(value)
+        .match(/--(\w+)\) (\d+)%/)!
+        .slice(1);
+    expect([0, 30, 45, 60, 75, 100].map(mood)).toEqual([
+      ["amber", "0"],
+      ["amber", "0"],
+      ["amber", "50"],
+      ["emerald", "0"],
+      ["emerald", "50"],
+      ["emerald", "100"],
+    ]);
   });
 });

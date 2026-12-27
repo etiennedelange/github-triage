@@ -96,6 +96,7 @@ function issue(o: {
   labels?: Label[];
   comments?: number;
   latest?: Latest;
+  closed?: boolean;
 }) {
   return {
     __typename: "Issue",
@@ -104,7 +105,7 @@ function issue(o: {
     url: `https://github.com/${o.repo}/issues/${o.number}`,
     createdAt: ago(o.hours + 48),
     updatedAt: ago(o.hours),
-    state: "OPEN",
+    state: o.closed ? "CLOSED" : "OPEN",
     author: { login: o.author },
     repository: { nameWithOwner: o.repo, isArchived: false },
     labels: { nodes: o.labels ?? [] },
@@ -323,9 +324,33 @@ export function inbox() {
         labels: [LABELS.feature],
         comments: 6,
       }),
+      // Opened while you watch (see EVENTS).
+      issue({
+        repo: "acme/api",
+        number: 237,
+        title: "Webhook signatures fail when a delivery is retried",
+        author: "jq",
+        hours: 1,
+        labels: [LABELS.bug],
+        closed: true,
+      }),
     ]),
   };
 }
+
+/**
+ * What other people do while you watch, one after the other and then from the start, so live changes can be seen
+ * without a GitHub: a round of three each time you open the app, and the next round takes them back.
+ */
+export const EVENTS: { key: string; checks?: "SUCCESS" | "FAILURE"; state?: "OPEN" | "CLOSED" | "MERGED" }[] = [
+  { key: "acme/api#233", checks: "FAILURE" },
+  { key: "acme/api#237", state: "OPEN" },
+  { key: "acme/api#235", state: "MERGED" },
+  { key: "acme/api#233", checks: "SUCCESS" },
+  { key: "acme/api#237", state: "CLOSED" },
+  { key: "acme/api#235", state: "OPEN" },
+];
+export const ROUND = 3;
 
 /** The overall score over the last month, as the Hub would have kept it. */
 export const scores = (): Reading[] =>

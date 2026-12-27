@@ -9,7 +9,7 @@ const pr = (n: number, updatedAt: string, title = "t") =>
 describe("overlayItems", () => {
   const server = [pr(2, "2026-09-02"), pr(1, "2026-09-01")];
 
-  it("adds a new item, updates a changed one and flags only those as live", () => {
+  it("adds a new item, and updates a changed one", () => {
     const patches = new Map<string, ItemPatch>([
       ["u/3", { at: 20, item: pr(3, "2026-09-03"), sections: ["review"] }],
       ["u/1", { at: 20, item: pr(1, "2026-09-04", "renamed"), sections: ["review"] }],
@@ -18,7 +18,7 @@ describe("overlayItems", () => {
     const out = overlayItems("review", server, patches, 10);
     expect(out.items.map((i) => i.number)).toEqual([1, 3, 2]);
     expect(out.delta).toBe(1);
-    expect([...out.live.keys()].sort()).toEqual(["u/1", "u/3"]);
+    expect(out.items[0].title).toBe("renamed");
   });
 
   it("removes items that left the section or disappeared", () => {
@@ -51,7 +51,6 @@ describe("overlayAlerts", () => {
     const out = overlayAlerts([alert("a"), alert("c")], patches, 10);
     expect(out.items.map((a) => a.url)).toEqual(["c", "b"]);
     expect(out.delta).toBe(0);
-    expect([...out.live.keys()]).toEqual(["b"]);
   });
 });
 

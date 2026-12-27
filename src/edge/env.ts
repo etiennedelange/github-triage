@@ -14,6 +14,8 @@ export type EdgeEnv = Omit<CloudflareEnv, "HUB"> & {
   GITHUB_API_URL?: string;
   /** "1" answers every GitHub call with made-up data, and needs no sign-in or secrets: previews and `pnpm demo`. */
   MOCK_GITHUB?: string;
+  /** Keeps the made-up data still: nothing happens by itself while the screenshots are taken. */
+  MOCK_STILL?: string;
   /** Local development only, when no GitHub App is configured (`.dev.vars`). */
   GITHUB_TOKEN?: string;
 };

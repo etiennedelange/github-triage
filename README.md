@@ -99,7 +99,7 @@ The scan runs in the background in small batches, never inside a page request: s
 
 ### Overall score
 
-One number from 0 to 100 for everything you triage except unassigned issues, in the header of every page. Hover it for how far it moved in the last seven days. Click it for the **Health** page (`/health`): the score over the last 30 days, what caused each rise and drop, and what would lift it most. The small score grows into the large one, except where the browser has no view transitions or you prefer reduced motion.
+One number from 0 to 100 for everything you triage except unassigned issues. You see it as the tree in the header and as the colour of the whole app, which drifts from a trace of green through amber to a warm red. Hover the tree for the number, or click it for the **Health** page (`/health`): the score over the last 30 days, what caused each rise and drop, and what would lift it most.
 
 Each open item has a weight (`src/lib/score.ts`). A critical alert or a failing default branch weighs 35, a high alert or one of your PRs with failing checks 8, down to 1 for a bot PR or an issue assigned to you and 0.5 for a leftover branch. The score is `100 × 100 / (100 + total weight)`, so a total of 100 halves it, and fixing something always helps. It is shown to a tenth, so one merged PR still shows when a lot is open (below about 30 it takes a few). Unassigned issues, your own fresh PRs and drafts cost nothing, and snoozing doesn't change the score.
 
@@ -158,7 +158,7 @@ The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds y
 
 Each tab has one WebSocket, which every page and panel shares. While it's up nothing in the browser polls: request budgets, new builds and score changes come over it as well. If it drops, the timers take over until it's back.
 
-The browser overlays these updates on the snapshot it fetched. A row that arrives or changes glows once. If a tab could have missed something (it was offline, or it was rendered from an older cached snapshot), it runs **Sync** once.
+The browser overlays these updates on the snapshot it fetched. A change is shown as an edit: the old word is struck out beside the new one, with a `~` in the margin; something new gets a `+`, and what is done is struck out and folds away. The marks stay until you open the item, or for a few seconds if you already have it open. If you were in another tab, what you missed plays when you come back; if it is further down the list, a round button takes you there. Comments and labels just update, and what you did yourself is never marked. If a tab could have missed something (it was offline, or it was rendered from an older cached snapshot), it runs **Sync** once. While the connection is up there is no Sync button, as there is nothing to fetch: `r` and the command palette still do it, and the button comes back when the connection is down.
 
 ### Setup
 
@@ -220,7 +220,7 @@ pnpm screenshots # regenerate docs/screenshots from fictional data
 
 `pnpm demo` runs the real app against a fake GitHub (`src/mock/`) with made-up users, repos and alerts, which remembers what you do until you stop it. `pnpm screenshots` does the same and saves light and dark screenshots with Playwright. Both use their own Worker config and throwaway state, so they never read your `.dev.vars` or touch your account. If Chromium is missing, run `pnpm exec playwright install chromium`.
 
-Stack: Vite + React 19 SPA, Hono on Cloudflare Workers, a Durable Object as the store (tokens, cache, live updates), TanStack Query, TypeScript, Tailwind CSS 4, shadcn/ui (radix-vega), Zod at the GitHub API boundary, Lucide, Motion, next-themes (a plain React library, despite the name).
+Stack: Vite + React 19 SPA, Hono on Cloudflare Workers, a Durable Object as the store (tokens, cache, live updates), TanStack Query, TypeScript, Tailwind CSS 4, shadcn/ui (radix-vega), Zod at the GitHub API boundary, Lucide, next-themes (a plain React library, despite the name).
 
 `GITHUB_API_URL` points the app at a different API root (GraphQL at `${GITHUB_API_URL}/graphql`), which is handy for testing against a mock server.
 

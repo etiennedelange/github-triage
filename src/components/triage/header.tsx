@@ -1,5 +1,4 @@
 import { Keyboard, LogOut, PanelLeft, Search } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
 import { AppLink, HEALTH } from "@/client/url";
@@ -13,24 +12,13 @@ import { cn } from "@/lib/utils";
 import { Kbd } from "./chips";
 import { openCommandBar } from "./command-bar";
 import { toggleRail } from "./context";
-import { LiveStatus, NewVersion } from "./live";
-import { RefreshButton } from "./refresh-button";
+import { LiveStatus, NewVersion, SyncButton } from "./live";
 import { openShortcuts } from "./shortcuts";
-import { Logo, useTabIcon } from "./tree";
+import { Logo, useMood, useTabIcon } from "./tree";
 import { Warnings, type Warning } from "./warnings";
 
-/** `query`: what the list is searched for. `score`: the overall score, small. `health`: its number, once known. */
-export function Header({
-  query,
-  score,
-  health,
-  warnings = [],
-}: {
-  query?: string;
-  score?: ReactNode;
-  health?: number;
-  warnings?: Warning[];
-}) {
+/** `query`: what the list is searched for. `health`: the overall score, once known. */
+export function Header({ query, health, warnings = [] }: { query?: string; health?: number; warnings?: Warning[] }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3">
       <Button variant="ghost" size="icon-sm" aria-label="Queues and repos" title="Queues and repos" onClick={toggleRail}>
@@ -45,7 +33,6 @@ export function Header({
           <LiveStatus />
         </div>
       </div>
-      {score}
       <button
         type="button"
         onClick={openCommandBar}
@@ -59,7 +46,7 @@ export function Header({
       <div className="flex shrink-0 items-center gap-1">
         <Warnings warnings={warnings} />
         <NewVersion />
-        <RefreshButton />
+        <SyncButton />
         <ThemeToggle />
         <Account />
       </div>
@@ -67,10 +54,11 @@ export function Header({
   );
 }
 
-/** The logo is the health tree. Opens Health. */
+/** The logo is the health tree, and all the header says of it: the score is in its title and on Health, which it opens. */
 function HealthLogo({ value }: { value?: number }) {
   useTabIcon(value);
-  const label = value === undefined ? "Health: checking" : `Health: ${rating(value).word}, ${value} of 100`;
+  useMood(value);
+  const label = value === undefined ? "Health: checking" : `Health: ${rating(value).word}, ${value} out of 100`;
   return (
     <AppLink href={HEALTH} aria-label={label} title={label} className="shrink-0 rounded-[25%]">
       <Logo value={value} className="size-8.5" />

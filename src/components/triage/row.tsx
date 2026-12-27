@@ -1,6 +1,7 @@
 import { Bot, ChartPie, Cloud, MessageSquare, Package, ShieldCheck, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
+import { useNews } from "@/client/news";
 import { botKind, type BotKind } from "@/lib/bots";
 import { relativeAge, type Issue, type PullRequest } from "@/lib/triage";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,7 @@ import { QUEUES, type WorkItem } from "@/lib/workbench";
 import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, iconOf, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeProgress, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
+import { checksWere, Edit, Mark, playing, stateWas, useEdits } from "./redline";
 
 export const rowId = (id: string) => `row ${id}`;
 
@@ -16,8 +18,10 @@ export const rowId = (id: string) => `row ${id}`;
  * One item: what it is, then its state if that needs you, where and when. Every row is set alike:
  * its group says how urgent it is, and the page it opens has the rest.
  */
-export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
+export function Row({ item }: { item: WorkItem }) {
   const workbench = useWorkbench();
+  const news = useNews().get(item.id);
+  const gone = news?.kind === "cleared";
   const active = workbench.active?.id === item.id;
 
   // The title is the keyboard's way in; a click anywhere else on the row does the same.
@@ -32,16 +36,19 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <li
       id={rowId(item.id)}
-      data-live={live || undefined}
+      {...playing(news)}
+      inert={gone}
+      aria-hidden={gone || undefined}
       data-tone={item.tone}
       onClick={onClick}
       className={cn(
-        "relative cursor-pointer rounded-md py-1 pr-4 pl-4 hover:bg-muted/60",
+        "relative cursor-pointer rounded-md py-1 pr-4 pl-4 transition-colors hover:bg-muted/60 motion-reduce:transition-none",
         // The whole row is what you are on, so the ring goes round it.
         "has-[[data-row-link]:focus-visible]:outline-2 has-[[data-row-link]:focus-visible]:-outline-offset-2 has-[[data-row-link]:focus-visible]:outline-ring",
         active && "bg-pink-wash hover:bg-pink-wash",
       )}
     >
+      {news && <Mark kind={news.kind} className="absolute top-1 left-1" />}
       <a
         href={item.url}
         data-row-link
@@ -63,6 +70,7 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
 
 /** Its state: one chip for the checks, one for the rest, never mixed. */
 function Chips({ item }: { item: WorkItem }) {
+  const { news, was, state, checks } = useEdits(item);
   if (item.mark)
     return (
       <Chip tone="slate" title={`From ${QUEUES[item.home].label}`}>
@@ -75,21 +83,41 @@ function Chips({ item }: { item: WorkItem }) {
     return (
       <>
         {/* In "Needs your review" the state is the heading. */}
-        {(item.home !== "review" || item.pr.conflicting || item.pr.isDraft) && <PrStateUnlessChecks item={item} />}
-        {/* Passing is the normal case: the inspector says so. */}
-        {item.pr.checks !== "passing" && <CiChip state={item.pr.checks} />}
+        {state ? (
+          <Edit news={news} was={stateWas(was)}>
+            <PrStateChip pr={item.pr} mine={item.mine} quiet />
+          </Edit>
+        ) : (
+          (item.home !== "review" || item.pr.conflicting || item.pr.isDraft) && <PrStateUnlessChecks item={item} />
+        )}
+        {/* Passing is the normal case: the inspector says so. That it changed to it is news. */}
+        {checks ? (
+          <Edit news={news} was={checksWere(was)} brief={item.pr.checks === "passing"}>
+            <CiChip state={item.pr.checks} />
+          </Edit>
+        ) : (
+          item.pr.checks !== "passing" && <CiChip state={item.pr.checks} />
+        )}
       </>
     );
-  if (item.kind === "alert") return <SeverityChip severity={item.alert.severity} />;
-  if (item.kind === "branch") {
-    const state = BRANCH_STATE[item.branch.reason];
-    return (
-      <Chip tone={state.tone} title={state.hint} quiet>
-        {state.words}
-      </Chip>
-    );
-  }
-  return null;
+  const chip =
+    item.kind === "alert" ? <SeverityChip severity={item.alert.severity} /> : item.kind === "branch" && <BranchState item={item} />;
+  return state ? (
+    <Edit news={news} was={stateWas(was)}>
+      {chip}
+    </Edit>
+  ) : (
+    chip
+  );
+}
+
+function BranchState({ item: { branch } }: { item: Extract<WorkItem, { kind: "branch" }> }) {
+  const { tone, hint, words } = BRANCH_STATE[branch.reason];
+  return (
+    <Chip tone={tone} title={hint} quiet>
+      {words}
+    </Chip>
+  );
 }
 
 /** Failing checks are the whole story on your own PR unless there's a conflict or a change request too. */
