@@ -121,7 +121,7 @@ export function Rail({
                 spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-9 w-full rounded-md border border-field bg-background pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="h-9 w-full rounded-md border border-transparent bg-muted/60 pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
               />
             </div>
           )}
@@ -213,7 +213,7 @@ function Item({
       aria-current={active ? "true" : undefined}
       onClick={() => overlay.set(null)}
       className={cn(
-        "relative flex h-8.5 items-center gap-2.5 rounded-md px-2.5 text-[15px] text-fg-body hover:bg-muted/60",
+        "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[15px] text-fg-body hover:bg-muted/60 [a+&]:mt-1",
         active && "bg-muted text-foreground hover:bg-muted",
       )}
     >

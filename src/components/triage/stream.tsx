@@ -59,7 +59,7 @@ export function Stream({
         ))}
         {groups.length === 0 && <Empty filters={filters} complete={complete} held={facets.held} />}
         {facets.held > 0 && groups.length > 0 && <Held filters={filters} held={facets.held} />}
-        <div className="space-y-1 py-4 pr-5 pl-8 text-sm text-muted-foreground empty:hidden">
+        <div className="space-y-1 py-4 pr-5 pl-6 text-sm text-muted-foreground empty:hidden">
           {notes}
           {more}
         </div>
@@ -78,7 +78,7 @@ function StreamHeader({ filters, count }: { filters: Filters; count: number }) {
   if (hideBots) chips.push(["No bots", { hideBots: false }, "bot filter"]);
   if (all && !queue) chips.push(["Including what can wait", { all: false }, "wider view"]);
   return (
-    <div className="sticky top-0 z-10 space-y-3 bg-background/95 pt-5 pr-4 pb-3 pl-8 backdrop-blur-sm">
+    <div className="sticky top-0 z-10 space-y-3 bg-background/95 pt-4 pr-4 pb-2 pl-6 backdrop-blur-sm">
       <div className="flex items-center gap-2">
         <h1 className="flex min-w-0 flex-1 items-baseline gap-2.5 text-xl font-semibold @md:text-2xl tracking-[-0.015em]">
           <span className="truncate">
@@ -115,9 +115,9 @@ function StreamHeader({ filters, count }: { filters: Filters; count: number }) {
 function GroupCard({ group: { queue, count, sections }, only, bots, news }: { group: Group; only: boolean; bots: boolean; news: RowNews }) {
   const { title, tone } = QUEUES[queue];
   return (
-    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="pt-5 [div:empty+&]:pt-0">
-      <div aria-hidden className="mx-8 mb-3 border-t [div:empty+section>&]:hidden" />
-      <h2 id={`${queue}-title`} className={cn("flex h-9 items-center gap-2 pr-4 pl-8 text-[15px] font-semibold", only && "sr-only")}>
+    <section id={queue} data-fx-panel data-tone={tone} aria-labelledby={`${queue}-title`} className="pt-4 [div:empty+&]:pt-0">
+      <div aria-hidden className="mx-6 mb-2 border-t [div:empty+section>&]:hidden" />
+      <h2 id={`${queue}-title`} className={cn("flex h-9 items-center gap-2 pr-4 pl-6 text-[15px] font-semibold", only && "sr-only")}>
         <FxText text={title} />
         <span className="text-tone">
           <FxNumber value={count} />
@@ -142,7 +142,7 @@ function SectionRows({
   news: RowNews;
 }) {
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
-  const heading = "flex h-8 w-full items-center gap-2 pr-4 pl-8 text-[13px] text-muted-foreground";
+  const heading = "flex h-8 w-full items-center gap-2 pr-4 pl-6 text-[13px] text-muted-foreground";
   return (
     <>
       {label &&
@@ -151,7 +151,10 @@ function SectionRows({
             type="button"
             aria-expanded={open}
             onClick={() => botsOpen.set(!open)}
-            className={cn(heading, "cursor-pointer text-left hover:bg-muted focus-visible:-outline-offset-2")}
+            className={cn(
+              heading,
+              "mx-2 my-1 w-[calc(100%-1rem)] cursor-pointer rounded-md pl-4 text-left hover:bg-muted/60 focus-visible:-outline-offset-2",
+            )}
           >
             <ChevronRight aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
             {label}
@@ -166,7 +169,7 @@ function SectionRows({
           </h3>
         ))}
       {open && (
-        <ul className="mx-2">
+        <ul className="mx-2 space-y-1">
           {items.map((i) => (
             <Row key={news.key(i.id)} item={i} live={news.isNew(i.id)} />
           ))}
@@ -177,7 +180,7 @@ function SectionRows({
 }
 
 const Held = ({ filters, held }: { filters: Filters; held: number }) => (
-  <p className="pt-6 pr-5 pl-8 text-sm text-muted-foreground">
+  <p className="pt-6 pr-5 pl-6 text-sm text-muted-foreground">
     {held} more {held === 1 ? "item" : "items"} can wait: assigned issues, lower alerts, and pull requests with nothing for you to do yet.{" "}
     <AppLink href={filterHref({ ...filters, all: true })} className="font-medium text-blue underline-offset-4 hover:underline">
       Show everything
@@ -248,9 +251,9 @@ export function StreamSkeleton() {
   ];
   return (
     <div aria-busy aria-label="Loading your inbox">
-      <Skeleton className="mt-6 mb-4 ml-8 h-7 w-40" />
+      <Skeleton className="mt-6 mb-4 ml-6 h-7 w-40" />
       {groups.map(([queue, rows]) => (
-        <div key={queue} className="pt-6 pr-6 pl-8">
+        <div key={queue} className="pt-6 pr-6 pl-6">
           <Skeleton className="mb-3 h-4 w-36" />
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} className="space-y-2.5 py-3">

@@ -29,10 +29,10 @@
   --bg: #f7f7f6;
   --bg-elevated: #ffffff;
   --bg-highlight: #e6e6e5;
-  --line: #d8dde5;
-  --line-strong: #a3adbb;
+  --line: #dededc;
+  --line-strong: #b0b0ae;
   /* Round what you type in: 3:1 against the panel it's on. */
-  --line-field: #858f9e;
+  --line-field: #8a8a88;
   --fg: #11161d;
   --fg-body: #3b4553;
   --fg-subtle: #535e6e;
@@ -55,9 +55,9 @@
   --bg: #101114;
   --bg-elevated: #08090b;
   --bg-highlight: #1f2022;
-  --line: #252c38;
-  --line-strong: #465163;
-  --line-field: #646f80;
+  --line: #28292c;
+  --line-strong: #404145;
+  --line-field: #6c6d71;
   --fg: #e9edf3;
   --fg-body: #b9c2cf;
   --fg-subtle: #98a3b3;
