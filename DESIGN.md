@@ -33,8 +33,8 @@ An inbox you empty from the top, and one page for how it is going (Health). A li
 A docs site shows thirty lines without strain because every line is set alike. So does this.
 
 - **One weight, one left edge.** Rows are regular weight and share an edge with their heading. Only headings are bold. A hairline and some space part the groups; rows have neither lines nor boxes.
-- **Urgency is said once.** A group's count carries its tone, and the open item has it down the side of its title. In a row, only a state that needs you is coloured.
-- **The page has a head, a text and facts.** The head, on its own ground, is where it's from, its title and its buttons. Facts (state, checks, author, size, labels) stand in a column beside the text, named; in a narrow pane they run in a line above it.
+- **Urgency is said once.** A group's count carries its tone. In a row and on the page, only a state that needs you is coloured.
+- **The page has a head, a text and facts.** The head is where it's from, its title and its buttons, on the page itself: no box, no tint, no coloured edge. Facts (state, checks, author, size, labels) stand in a column beside the text, named; in a narrow pane they run in a line above it.
 - **States are words, not pills.** Boxes are for things you can press.
 - **Details never break mid-word.** A row's detail line drops what doesn't fit; your own repos go by name alone, and on others the owner is cut before the name. The demo data has short and long names to test this.
 - **Space separates details**, not dots. Labels are in sentence case.

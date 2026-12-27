@@ -67,8 +67,7 @@ function Page({
     "-my-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground";
   return (
     <>
-      {/* Its urgency, said once: the line down its side. */}
-      <header data-tone={item.tone} className="space-y-3 border-l-2 border-tone bg-background px-5 py-4 @2xl:px-6 @2xl:py-5">
+      <header className="space-y-3 border-b pb-6">
         <div className="flex min-w-0 items-center gap-1 text-sm">
           <p className="mr-auto flex min-w-0 gap-2 whitespace-nowrap text-muted-foreground">
             {item.repo && (
@@ -101,7 +100,7 @@ function Page({
         <Controls item={item} detail={detail} />
       </header>
       <Facts facts={facts} labelled={labelled} />
-      <div className="min-w-0 space-y-7 empty:hidden @2xl:pr-2 @4xl:col-start-1">{children}</div>
+      <div className="min-w-0 space-y-7 empty:hidden @4xl:col-start-1">{children}</div>
     </>
   );
 }
@@ -338,7 +337,7 @@ function Facts({ facts, labelled }: { facts: Record<string, ReactNode>; labelled
   return (
     <dl
       className={cn(
-        "gap-x-4 gap-y-1.5 text-sm @4xl:sticky @4xl:top-9 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:block @4xl:space-y-4 @4xl:self-start @4xl:pt-5",
+        "gap-x-4 gap-y-1.5 text-sm @4xl:sticky @4xl:top-9 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:block @4xl:space-y-4 @4xl:self-start",
         labelled ? "grid grid-cols-[auto_1fr]" : "flex flex-wrap items-center",
       )}
     >
