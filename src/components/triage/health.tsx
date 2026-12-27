@@ -42,7 +42,7 @@ export function Health({ line, gains, partial, now }: { line: Reading[]; gains?:
   }, []);
 
   return (
-    <div className="px-4 pt-5 pb-12 @3xl:px-0">
+    <div className="mx-auto max-w-7xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9 @6xl:px-10">
       <div ref={top}>
         <Headline line={line} moves={moves} now={now} />
         <Chart line={line} moves={moves} current={current} onPick={setPicked} now={now} />

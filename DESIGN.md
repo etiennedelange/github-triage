@@ -32,7 +32,7 @@ An inbox you empty from the top, and one page for how it is going (Health). Thre
 
 - **Colour is ink, not fill.** A queue's heading, its icon and the thin line beside each row carry its urgency. No filled blocks of colour: only the main action on an item is solid.
 - **Numbers sit in a gutter**, right-aligned like a diff's line numbers, so you can scan for one. Things without a number show their kind there instead.
-- **One sheet, no cards.** Rows sit under hairlines in one centred column, with space around it when the pane is wide and none when it's narrow. The selected row is washed in blue across the column.
+- **One sheet, no cards.** Rows, their hairlines and the blue wash on the selected one fill the pane from the rail to the inspector; only what's in them is inset. Health is a page you read, so it keeps a centred column.
 - **States are words, not pills.** Boxes are for things you can press. The first action on a row has one; the others are words until you point at them.
 - **Details never break mid-word.** A row's detail line drops what doesn't fit; your own repos go by name alone, and other repo names are cut from the start, so the owner goes before the name. The demo data has short and long names to test this.
 - **Space separates details**, not dots. Labels are in sentence case.

@@ -91,8 +91,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
           </aside>
         )}
         <main id="stream" tabIndex={-1} className="@container min-w-0 flex-1 overflow-y-auto outline-none">
-          {/* Room around the list when the pane has it; rows use the full width of a narrow one. */}
-          <div className="mx-auto max-w-7xl @3xl:px-6 @3xl:pt-4 @6xl:px-10">{stream}</div>
+          {stream}
         </main>
         {wide && inspector !== undefined && (
           <aside aria-label="Inspector" className="flex w-88 shrink-0 flex-col border-l bg-card 2xl:w-95">
