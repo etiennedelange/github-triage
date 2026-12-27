@@ -1,5 +1,5 @@
 import { ArrowDown } from "lucide-react";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useNews, type News } from "@/client/news";
 import { edits } from "@/lib/news";
@@ -68,29 +68,45 @@ export function stateWas(was?: WorkItem): string | undefined {
   }
 }
 
-/** News you'd have to scroll down for. Once you've had it on screen, it no longer counts. */
-export function NewsBelow() {
+/** News you'd have to scroll down for. Once you've had it on screen, it no longer counts. `rows`: the items listed now. */
+export function NewsBelow({ rows }: { rows: WorkItem[] }) {
   const news = useNews();
-  const waiting = [...news].flatMap(([id, n]) => (n.kind !== "cleared" && n.phase !== "seen" ? [id] : [])).join("\n");
+  const waiting = rows
+    .flatMap(({ id }) => {
+      const n = news.get(id);
+      return n && n.kind !== "cleared" && n.phase !== "seen" ? [`${n.at} ${id}`] : [];
+    })
+    .join("\n");
   const [below, setBelow] = useState<string[]>([]);
+  // By item, which of its changes: the next one counts again.
+  const met = useRef(new Map<string, string>());
 
   useEffect(() => {
     const stream = document.getElementById("stream");
     if (!stream || !waiting) return;
+    const ats = new Map<string, string>();
     const seen = new IntersectionObserver(
       (entries) => {
-        const at = new Map(entries.map((e) => [(e.target as HTMLElement).id, e]));
+        const at = new Map(entries.map((e) => [e.target.id, e]));
         setBelow((now) => [
           ...now.filter((id) => !at.has(id)),
           ...[...at].flatMap(([id, e]) => (!e.isIntersecting && e.boundingClientRect.top >= e.rootBounds!.bottom - 1 ? [id] : [])),
         ]);
-        for (const e of entries) if (e.isIntersecting) seen.unobserve(e.target);
+        for (const { isIntersecting, target } of entries) {
+          if (!isIntersecting) continue;
+          met.current.set(target.id, ats.get(target.id)!);
+          seen.unobserve(target);
+        }
       },
       { root: stream, threshold: 0.5 },
     );
-    for (const id of waiting.split("\n")) {
-      const row = document.getElementById(rowId(id));
-      if (row) seen.observe(row);
+    for (const line of waiting.split("\n")) {
+      const gap = line.indexOf(" ");
+      const row = document.getElementById(rowId(line.slice(gap + 1)));
+      const at = line.slice(0, gap);
+      if (!row || met.current.get(row.id) === at) continue;
+      ats.set(row.id, at);
+      seen.observe(row);
     }
     return () => {
       seen.disconnect();
