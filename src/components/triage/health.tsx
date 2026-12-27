@@ -101,6 +101,7 @@ function Verdict({ line, now }: { line: Reading[]; now: number }) {
     })
     .join(", ");
   const { word, tone } = rating(value);
+  const [whole, tenth] = value.toFixed(1).split(".");
   return (
     <>
       <h1 data-tone={tone} className={cn(verdict, "text-tone")}>
@@ -108,7 +109,16 @@ function Verdict({ line, now }: { line: Reading[]; now: number }) {
       </h1>
       <p className="mt-1.5 text-base text-muted-foreground">
         <span className="font-medium text-foreground">
-          <Rolling value={String(value)} /> out of 100
+          <span className="sr-only">{value}</span>
+          <span aria-hidden>
+            <Rolling value={whole} />
+            {value < 100 && (
+              <>
+                .<Rolling value={tenth} />
+              </>
+            )}
+          </span>{" "}
+          out of 100
         </span>
         {line.length > 1 ? `, ${moves}.` : ". A line grows here as things are opened and cleared."}
       </p>

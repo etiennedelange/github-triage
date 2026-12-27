@@ -55,7 +55,7 @@ export function Stream({
           {more}
         </div>
       </div>
-      <NewsBelow />
+      <NewsBelow rows={groups.flatMap((g) => g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items)))} />
     </>
   );
 }
