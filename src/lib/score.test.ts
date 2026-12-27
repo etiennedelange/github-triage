@@ -22,7 +22,15 @@ describe("scoreOf", () => {
   it("is 100 only with nothing open", () => {
     expect(scoreOf([], [], {}, NOW)).toEqual({ value: 100, counts: {} });
     expect(value([branch])).toBe(99.5);
-    expect(value([], [], { untriaged: 1 })).toBe(99);
+    expect(value([], [], { assigned: 1 })).toBe(99);
+  });
+
+  it("doesn't count issues nobody has started on", () => {
+    const issue = (home: string) => ({ kind: "issue", home, repo: "o/a" }) as unknown as WorkItem;
+    const items = [issue("intake"), issue("assigned")];
+    const score = scoreOf(items, [], {}, NOW);
+    expect(score).toEqual({ value: 99, counts: { assigned: { "o/a": 1 } } });
+    expect(gainsOf(score, items, [], NOW).map((g) => g.item)).toEqual([items[1]]);
   });
 
   it("costs nothing to open a PR, until it's left behind", () => {
@@ -81,6 +89,12 @@ describe("history", () => {
       "1 high alert cleared, 1 fewer PR ready to merge in o/a",
     );
     expect(whyWords({ ...change, by: -3 })).toBe("1 new bot PR, 1 high alert cleared in o/a");
+  });
+
+  it("reads old unassigned issues, without calling them cleared now they don't count", () => {
+    const old: ScoreLog = { readings: [{ at: NOW, value: 50 }], counts: { intake: { "o/a": 18 }, high: { "o/a": 1 } } };
+    expect(changes(logScore(old, at(60), NOW + 1).readings)[0].why).toEqual([{ id: "high", by: -1, repo: "o/a" }]);
+    expect(whyWords({ by: 1, why: [{ id: "intake", by: -2 }] })).toBe("2 unassigned issues cleared");
   });
 
   it("starts keeping causes for a log from before there were any", () => {

@@ -322,18 +322,33 @@ export function FxText({ text, className }: { text: string; className?: string }
 /**
  * A count that lands with the chosen effect: decodes with decrypt,
  * and rolls from its previous value with the others. An unchanged count never moves, and never passes through zero on the
- * way: a count that briefly reads 0 is a false all-clear.
+ * way: a count that briefly reads 0 is a false all-clear. `live`: it rolls whenever it changes, not only on a refresh.
  */
-export function FxNumber({ value }: { value: number | string }) {
+export function FxNumber({ value, live }: { value: number | string; live?: boolean }) {
   const { fx, phase, landing } = useRefreshFx();
   const text = String(value);
   // The value on screen before this refresh; follows live updates while idle.
   const [prev, setPrev] = useState(text);
-  if (phase === "idle" && prev !== text) setPrev(text);
+  const [rolled, setRolled] = useState<{ from: string; to: string }>();
+  const idle = phase === "idle";
+  const [wasIdle, setWasIdle] = useState(idle);
+  if (idle !== wasIdle) setWasIdle(idle);
+  if (idle && prev !== text) {
+    setPrev(text);
+    // What a refresh brought has rolled already.
+    setRolled(wasIdle ? { from: prev, to: text } : undefined);
+  }
 
   if (fx === "decrypt") return <FxText text={text} />;
   if (fx && phase === "landing" && prev !== text && /^\d+$/.test(text) && /^\d+$/.test(prev)) {
     return <Odometer key={landing} from={prev} to={text} />;
+  }
+  if (live && idle && rolled?.to === text && /^\d+$/.test(text) && /^\d+$/.test(rolled.from)) {
+    return (
+      <span className="fx-roll">
+        <Odometer key={`${rolled.from} ${text}`} from={rolled.from} to={text} />
+      </span>
+    );
   }
   return <span className="tabular-nums">{text}</span>;
 }

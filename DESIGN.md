@@ -45,6 +45,8 @@ A docs site shows thirty lines without strain because every line is set alike. S
 
 Health is a tree, and it's the logo. `src/lib/tree.ts` grows it from the score at two sizes: with every leaf on Health, and with only its main limbs and a few big leaves everywhere else, so it reads at 16 px. "Not checked yet" is a dashed crown. Shape changes with colour, so either is enough on its own. It's the same tree at every score: leaves turn and fall, limbs sag, and near 100 it blossoms. The small one is in the logo and the browser tab, on a tile tinted with its tone, and plain by each repo, which has no score of its own and so gets one fixed tree per state; don't add another beside the score. The large one is also the empty view, once Esc has closed everything.
 
+The large tree is alive: it sways, and drops a leaf every few seconds that grows back. When the score falls its leaves let go one by one and gather on the ground; when it rises they bud again, and the limbs lift. Even a tenth of a point moves a few leaves. It's drawn on one canvas at 30 frames a second, only while it's on screen (`src/client/play-tree.ts`).
+
 ## Colour means urgency
 
 Surfaces are plain neutrals: the page is the extreme (white, near-black), the list one step in from it. Set `data-tone` on an element, then use `text-tone`, `bg-tone`, `tone-tint` and `tone-edge` inside it.
@@ -64,7 +66,7 @@ Surfaces are plain neutrals: the page is the extreme (white, near-black), the li
 
 - **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
 - **Say what's left out.** "Only what needs action" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
-- **The overall score is about everything**, whatever the filters, and snoozing doesn't move it. It sits small in the header of every page and large on Health, never both at once: the small one becomes the large one, and comes back when you scroll past it. Its line is grey, with each rise in emerald and each drop in crimson. On Health it is the only number set large. It waits until everything has been checked rather than look better than it is.
+- **The overall score is about everything** except unassigned issues, which are work to pick up and not a problem, whatever the filters, and snoozing doesn't move it. It sits small in the header of every page and large on Health, never both at once: the small one becomes the large one, and comes back when you scroll past it. Its line is grey, with each rise in emerald and each drop in crimson. On Health it is the only number set large. It waits until everything has been checked rather than look better than it is.
 - **Checks are said on their own.** "CI: Failing" sits beside the review or merge state, never inside it, and its icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
 - **Colour is never alone.** Every tone comes with words or a labelled icon.
 - **One filled button per item**, the way forward. Everything else is outlined.
@@ -72,12 +74,12 @@ Surfaces are plain neutrals: the page is the extreme (white, near-black), the li
 - **Mono is for code**: numbers, paths, branches, diffs. Repo names are read as words, so they are Sans.
 - **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes. Boxes you
   type in are outlined in `line-field`, at least 3:1 against what they sit on.
-- **Focus:** a solid blue ring. For a list item it goes round the whole row; Tab goes to the row and its
-  actions, and skips the small links in its details, which the inspector has too.
+- **Focus:** a solid blue ring. For a list item it goes round the whole row; Tab goes to the row
+  and skips the small links in its details, which the inspector has too.
 - **Reading and scanning are set differently.** A description is `body`, in `fg-body`, at most 70 characters wide, whole, with its Markdown: headings, lists and code. Raw HTML in it is dropped and images are links. Text you scan stays compact, in `fg-subtle`.
 - **12px is the smallest text**, and only for footnotes and keys.
 - **A row says only what helps you pick it:** title, repo, age, and its state if something is off. Labels, passing checks and who commented last are in the inspector; diff size shows only where you're asked to review.
 - **Rows have no buttons.** What you can do is on the page beside them, and on the keys. Repeated on every row, buttons are the loudest thing on screen.
 - **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail, the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
-- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back. All off under reduced motion.
+- **Motion** answers an action: the sync animation, a row that just changed, panels sliding over, the score moving to Health and back, its digits rolling as it changes. Only the large health tree and the live dot move all the time; add no others. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.

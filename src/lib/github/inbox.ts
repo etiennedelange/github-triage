@@ -43,14 +43,17 @@ export type Inbox = z.output<typeof inboxResponse> &
     repos?: RepoOpen[];
   };
 
+const defaultBranch = z
+  .object({ name: z.string(), target: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish() })
+  .nullish()
+  .transform((b) => (b ? { name: b.name, checks: checkState(b.target?.statusCheckRollup?.state) } : undefined));
+const DEFAULT_BRANCH = "defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }";
 const count = z.object({ totalCount: z.number() });
 const repoCounts = z.object({
   nameWithOwner: z.string(),
   pullRequests: count,
   issues: count,
-  defaultBranchRef: z
-    .object({ name: z.string(), target: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish() })
-    .nullish(),
+  defaultBranchRef: defaultBranch,
 });
 
 /** A repo of yours: how its default branch's checks stand, and how many of its open PRs and issues are in none of the lists. */
@@ -68,9 +71,7 @@ export function unlistedByRepo(repos: z.output<typeof repoCounts>[], prs: Listed
   const listed = (items: Listed[], repo: string) => new Set(items.filter((i) => i.repo === repo).map((i) => i.url)).size;
   return repos.map((r) => ({
     repo: r.nameWithOwner,
-    branch: r.defaultBranchRef
-      ? { name: r.defaultBranchRef.name, checks: checkState(r.defaultBranchRef.target?.statusCheckRollup?.state) }
-      : undefined,
+    branch: r.defaultBranchRef,
     unlisted: {
       prs: Math.max(0, r.pullRequests.totalCount - listed(prs, r.nameWithOwner)),
       issues: Math.max(0, r.issues.totalCount - listed(issues, r.nameWithOwner)),
@@ -110,7 +111,7 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     fetchOwnRepos(auth, {
       name: "Inbox_repos",
       fields: `pullRequests(states: OPEN) { totalCount } issues(states: OPEN) { totalCount }
-        defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }`,
+        ${DEFAULT_BRANCH}`,
       partial: true, // checks can be off limits on a repo without the App
       node: repoCounts,
       owners,
@@ -128,6 +129,21 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
   const prs = [...fetched, ...data.review.items, ...data.mine.items];
   const issues = [...data.assigned.items, ...data.untriaged.items];
   return { ...data, queries, repos: unlistedByRepo(repos, prs, issues), fetchedAt };
+}
+
+/** How these repos' default branches stand, after a push or their checks finished. Unreadable ones are left out. */
+export async function fetchDefaultBranches(auth: GitHubAuth, repos: string[]): Promise<Map<string, RepoOpen["branch"]>> {
+  const vars = Object.fromEntries(repos.flatMap((repo, i) => repo.split("/").map((part, j) => [`${j ? "r" : "o"}${i}`, part])));
+  const query = `query DefaultBranches(${repos.map((_, i) => `$o${i}: String!, $r${i}: String!`).join(", ")}) {
+    ${repos.map((_, i) => `b${i}: repository(owner: $o${i}, name: $r${i}) { ${DEFAULT_BRANCH} }`).join("\n")}
+  }`;
+  const data = await graphql<Record<string, { defaultBranchRef: unknown } | null>>(auth, query, vars, { partial: true });
+  return new Map(
+    repos.flatMap((repo, i) => {
+      const parsed = defaultBranch.safeParse(data?.[`b${i}`]?.defaultBranchRef);
+      return data?.[`b${i}`] && parsed.success ? [[repo, parsed.data] as const] : [];
+    }),
+  );
 }
 
 export async function fetchViewerLogin(auth: GitHubAuth): Promise<string> {

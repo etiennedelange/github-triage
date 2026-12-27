@@ -1,4 +1,4 @@
-// The health score as a tree: full and green when all is well, bare when it isn't. Pure, for the tests.
+// The health score as a tree (src/lib/tree-motion.ts moves the large one): full and green when all is well, bare when it isn't. Pure, for the tests.
 
 import { rating } from "./score";
 import type { Tone } from "./workbench";
@@ -6,8 +6,12 @@ import type { Tone } from "./workbench";
 // ---------- Large: every leaf, for Health ----------
 
 export type LeafTone = "emerald" | "amber" | "crimson";
-/** Path data in a 400 x 392 box. `wood`: trunk first, then ever thinner limbs. `leaf`: two shades of each tone. */
-export type Tree = { wood: string[]; leaf: Record<LeafTone, [string, string]>; bloom: string };
+/** `size` 0: not out at this score. */
+export type Leaf = { x: number; y: number; angle: number; size: number; tone: LeafTone; shade: 0 | 1 };
+/** `depth` 0: the trunk, then ever thinner limbs. A curve from the first point to the last. */
+export type Limb = { depth: number; at: [x: number, y: number, bendX: number, bendY: number, endX: number, endY: number] };
+/** In a 400 x 392 box. Each list has the same leaves in the same order at every score, so a leaf can be followed from one to another. */
+export type Tree = { limbs: Limb[]; leaves: Leaf[]; fallen: Leaf[]; blooms: { x: number; y: number; r: number }[] };
 
 /** How much of the crown is out, by health from 0 to 1. */
 const CROWN = [
@@ -23,8 +27,9 @@ const CROWN = [
 const LEAVES = [0, 0, 0, 4, 5, 7];
 const TIPS = LEAVES.length - 1;
 const FALLEN = 34;
+/** Where the trunk stands. */
+export const GROUND = 366;
 
-const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 /** Numbers from 0 to 1, the same every time: it's one tree that changes, never a different one. */
@@ -52,18 +57,11 @@ export function growTree(score: number): Tree {
   const ill = 1 - health;
   const crown = crownAt(health, CROWN);
 
-  const f = (n: number) => n.toFixed(1);
-  const wood = LEAVES.map(() => "");
-  const leaf: Tree["leaf"] = { emerald: ["", ""], amber: ["", ""], crimson: ["", ""] };
-  let bloom = "";
+  const limbs: Limb[] = [];
+  const leaves: Leaf[] = [];
+  const blooms: Tree["blooms"] = [];
   // Leaves turn one by one around where the rating changes. The nudge keeps "Good" looking good.
   const toneAt = (h: number) => rating(clamp(h) * 100).tone as LeafTone;
-
-  const addLeaf = (x: number, y: number, angle: number, size: number, tone: LeafTone, shade: 0 | 1) => {
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    const p = (u: number, v: number) => `${f(x + (u * c - v * s) * size)} ${f(y + (u * s + v * c) * size)}`;
-    leaf[tone][shade] += `M${p(0, 0)}Q${p(0.45, -0.62)} ${p(1.25, 0)}Q${p(0.45, 0.62)} ${p(0, 0)}Z`;
-  };
 
   const grow = (x: number, y: number, toward: number, length: number, depth: number) => {
     const side = Math.cos(toward) >= 0 ? 1 : -1;
@@ -73,8 +71,7 @@ export function growTree(score: number): Tree {
     const x2 = x + Math.cos(angle) * l;
     const y2 = y + Math.sin(angle) * l;
     const bow = (random() - 0.5) * length * 0.28;
-    wood[depth] +=
-      `M${f(x)} ${f(y)}Q${f((x + x2) / 2 - Math.sin(angle) * bow)} ${f((y + y2) / 2 + Math.cos(angle) * bow)} ${f(x2)} ${f(y2)}`;
+    limbs.push({ depth, at: [x, y, (x + x2) / 2 - Math.sin(angle) * bow, (y + y2) / 2 + Math.cos(angle) * bow, x2, y2] });
 
     for (let i = 0; i < LEAVES[depth]; i++) {
       const along = depth === TIPS ? 0.3 + 0.7 * random() : random();
@@ -83,12 +80,16 @@ export function growTree(score: number): Tree {
       const out = clamp((crown - order) / 0.1);
       const lx = x + (x2 - x) * along + (dx - 0.5) * 13;
       const ly = y + (y2 - y) * along + (dy - 0.5) * 13;
-      if (out > 0) {
+      leaves.push({
+        x: lx,
+        y: ly,
         // Well, leaves reach up and out. Unwell, they hang.
-        const hang = angle + (turn - 0.5) * 2.4 + side * ill * 0.9;
-        addLeaf(lx, ly, hang, (9 + size * 5) * out, toneAt(health + 0.025 + (tint - 0.5) * 0.13), shade < 0.42 ? 1 : 0);
-      }
-      if (flower < 0.09 && health > 0.96) bloom += disc(+f(lx), +f(ly), +f(2.9 * clamp((health - 0.96) / 0.04)));
+        angle: angle + (turn - 0.5) * 2.4 + side * ill * 0.9,
+        size: (9 + size * 5) * out,
+        tone: toneAt(health + 0.025 + (tint - 0.5) * 0.13),
+        shade: shade < 0.42 ? 1 : 0,
+      });
+      if (flower < 0.09) blooms.push({ x: lx, y: ly, r: 2.9 * clamp((health - 0.96) / 0.04) });
     }
     if (depth === TIPS) return;
     const forks = depth === 0 ? [-0.62, -0.08, 0.56] : depth < 3 ? [-0.46, 0.44] : [-0.42, 0.46];
@@ -97,17 +98,22 @@ export function growTree(score: number): Tree {
       grow(x2, y2, to, length * (0.76 + random() * 0.1) * (depth === 0 ? 0.96 : 1), depth + 1);
     }
   };
-  grow(200, 366, -Math.PI / 2 + ill * 0.1, 86, 0);
+  grow(200, GROUND, -Math.PI / 2 + ill * 0.1, 86, 0);
 
   // What it dropped: most in the middle of the scale. At the bottom they've blown away.
-  const fallen = ill > 0.08 && ill < 0.89 ? Math.sin(Math.PI * ill * 1.12) * FALLEN : 0;
-  for (let i = 0; i < fallen; i++) {
+  const count = ill > 0.08 && ill < 0.89 ? Math.sin(Math.PI * ill * 1.12) * FALLEN : 0;
+  const fallen = Array.from({ length: FALLEN }, (_, i): Leaf => {
     const [x, x2, y, turn, size, tint] = Array.from({ length: 6 }, random);
-    const lie = (turn - 0.5) * 0.7 + (turn > 0.5 ? Math.PI : 0);
-    const tone = toneAt(Math.min(0.74, health + (tint - 0.5) * 0.13));
-    addLeaf(70 + (x + x2) * 130, 367 + y * 11, lie, (7 + size * 3) * clamp(fallen - i), tone, size < 0.5 ? 1 : 0);
-  }
-  return { wood, leaf, bloom };
+    return {
+      x: 70 + (x + x2) * 130,
+      y: GROUND + 1 + y * 11,
+      angle: (turn - 0.5) * 0.7 + (turn > 0.5 ? Math.PI : 0),
+      size: (7 + size * 3) * clamp(count - i),
+      tone: toneAt(Math.min(0.74, health + (tint - 0.5) * 0.13)),
+      shade: size < 0.5 ? 1 : 0,
+    };
+  });
+  return { limbs, leaves, fallen, blooms };
 }
 
 // ---------- Small: the same tree with only its main limbs and a few big leaves, to read at 16 px ----------

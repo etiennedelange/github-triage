@@ -13,6 +13,8 @@ import { newest, type Snapshot } from "@/lib/snapshot";
 import type { SecurityAlert } from "@/lib/triage";
 import type { ApiType } from "@/worker";
 
+import { connected } from "./connection";
+
 export const api = hc<ApiType>("/api");
 
 export const queryClient = new QueryClient({
@@ -35,15 +37,15 @@ export async function json<T>(res: ClientResponse<T>): Promise<T> {
 export const useSession = () =>
   useQuery({ queryKey: ["session"], queryFn: async () => json(await api.session.$get()), staleTime: Infinity });
 
-/**
- * The deployed build, checked on focus and every few minutes. The live socket reports it too, but
- * only when it reconnects, and a reconnect during a deploy can still reach the old version.
- */
+/** For what the live connection brings while it's up: asked for on a timer only while it isn't. */
+const useOffline = (ms: number) => (connected.useValue() ? false : ms);
+
+/** The deployed build, checked on focus. The live connection reports it too, every couple of minutes. */
 export const useDeployedBuild = () =>
   useQuery({
     queryKey: ["version"],
     queryFn: async () => json(await api.version.$get()),
-    refetchInterval: 5 * 60_000,
+    refetchInterval: useOffline(5 * 60_000),
     refetchOnWindowFocus: true,
     staleTime: 0,
   });
@@ -85,11 +87,11 @@ export const useInbox = () =>
     refetchInterval: (q) => (retrying(q.state.data) ? 30_000 : false),
   });
 
-/** Stars arrive live (a webhook invalidates this); follows have no webhook, so poll for them. */
+/** Pushed: stars as they happen, and followers when the Hub finds a new one. */
 export const useActivity = () =>
-  useQuery({ queryKey: ["activity"], queryFn: async () => json(await api.activity.$get()), refetchInterval: 5 * 60_000 });
+  useQuery({ queryKey: ["activity"], queryFn: async () => json(await api.activity.$get()), refetchInterval: useOffline(5 * 60_000) });
 
-/** Push and PR-closed webhooks invalidate this over the live socket. */
+/** Pushed when a branch or a PR's state changes. */
 export const useBranches = () =>
   useQuery({
     queryKey: ["branches"],
@@ -97,10 +99,15 @@ export const useBranches = () =>
     refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : false),
   });
 
+/** Pushed every couple of minutes. */
 export const useRateLimits = () =>
-  useQuery({ queryKey: ["rate-limits"], queryFn: async () => json(await api["rate-limits"].$get()), refetchInterval: 60_000 });
+  useQuery({
+    queryKey: ["rate-limits"],
+    queryFn: async () => json(await api["rate-limits"].$get()),
+    refetchInterval: useOffline(60_000),
+  });
 
-/** What the overall score has been. Kept by the Hub; GitHub isn't asked. */
+/** What the overall score has been, and each change pushed as a tab records it. Kept by the Hub; GitHub isn't asked. */
 export const useScores = () => useQuery({ queryKey: ["score"], queryFn: async () => json(await api.score.$get()) });
 
 export async function recordScore(score: Score): Promise<void> {
@@ -108,13 +115,22 @@ export async function recordScore(score: Score): Promise<void> {
   if (log.ok) queryClient.setQueryData(["score"], log);
 }
 
-/** While the first background scan runs, poll until it lands instead of making you reload. */
-export const useSecurity = () =>
-  useQuery({
+/** A change another tab recorded, or this one: then it's here already. */
+export function addReading(reading: Reading): void {
+  queryClient.setQueryData<Result<Reading[]>>(["score"], (log) =>
+    log?.ok && (log.data.at(-1)?.at ?? 0) < reading.at ? { ok: true, data: [...log.data, reading] } : log,
+  );
+}
+
+/** A finished scan is pushed. While the first one runs, asking also restarts one that failed. */
+export const useSecurity = () => {
+  const every = connected.useValue() ? 30_000 : 5_000;
+  return useQuery({
     queryKey: ["security"],
     queryFn: async () => json(await api.security.$get()),
-    refetchInterval: (q) => (q.state.data && !q.state.data.ok && q.state.data.error.kind === "scanning" ? 5_000 : false),
+    refetchInterval: (q) => (q.state.data && !q.state.data.ok && q.state.data.error.kind === "scanning" ? every : false),
   });
+};
 
 /**
  * Refresh: the Hub refetches the inbox, stars and stale branches from GitHub and returns them. The security scan isn't
@@ -144,7 +160,7 @@ export async function refreshAll(onFresh?: () => void): Promise<void> {
  * already under way; if something changed after that one started, the second gets it.
  */
 export async function catchUp(): Promise<void> {
-  const keys = ["inbox", "activity", "branches", "security"];
+  const keys = ["inbox", "activity", "branches", "security", "score", "claude"];
   for (let round = 0; round < 2; round++) {
     await Promise.all(keys.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" }, { cancelRefetch: false })));
   }
@@ -196,19 +212,18 @@ export const dropBranch = (repo: string, name: string) =>
 
 // ---------- Fix with Claude ----------
 
-/**
- * Runs you started. Webhooks push changes over the live socket; while Claude is still picking
- * one up or working, poll too, since the Hub then checks GitHub itself (local mode has no webhooks).
- */
-export const useClaudeRuns = () =>
-  useQuery({
+/** Runs you started. Pushed as they move; without the live connection, asking makes the Hub check GitHub. */
+export const useClaudeRuns = () => {
+  const every = useOffline(30_000);
+  return useQuery({
     queryKey: ["claude"],
     queryFn: async () => json(await api.claude.$get()),
     refetchInterval: (q) => {
       const runs = q.state.data?.ok ? Object.values(q.state.data.data) : [];
-      return runs.some((r) => r.state === "requested" || r.state === "working") ? 30_000 : false;
+      return runs.some((r) => r.state === "requested" || r.state === "working") ? every : false;
     },
   });
+};
 
 /** Asked when the popover opens, and at most once a minute per repo. */
 export const useClaudeSetup = (repo: string, enabled: boolean) =>

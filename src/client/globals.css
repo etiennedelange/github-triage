@@ -256,6 +256,7 @@
   [data-fx="cascade"][data-phase="landing"] [data-fx-changed] li {
     animation: fx-rise 420ms calc(var(--fx-d, 0ms) + 90ms + var(--fx-r, 0ms)) cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
+  .fx-roll .fx-odo-reel,
   [data-phase="landing"] .fx-odo-reel {
     animation: fx-odo 900ms calc(var(--fx-d, 0ms) + var(--i, 0) * 90ms) cubic-bezier(0.3, 0.1, 0.1, 1) both;
   }
@@ -397,6 +398,12 @@
     border-radius: inherit;
     background: inherit;
     animation: live-pulse 2.4s ease-out infinite;
+  }
+}
+/* A step the score has just taken, on Health. */
+@media (prefers-reduced-motion: no-preference) {
+  .step-in {
+    animation: fx-appear 900ms ease-out both;
   }
 }
 @keyframes live-glow {
