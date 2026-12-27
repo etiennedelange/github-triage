@@ -40,7 +40,7 @@ export function Inspector({ settled, activity }: { settled: boolean; activity: L
   const { active } = useWorkbench();
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
         {active ? (
           <article key={active.id} aria-label="Selected item" className="space-y-4">
             <Title item={active} />
@@ -213,7 +213,12 @@ function Checks({ checks, url }: { checks: CheckSummary; url: string }) {
               <li key={`${c.name} ${c.url}`} className="flex min-w-0 items-center gap-1.5">
                 <Icon aria-hidden className={cn("size-3.5 shrink-0", className)} />
                 {c.url && /^https?:/.test(c.url) ? (
-                  <a href={c.url} target="_blank" rel="noreferrer" className="min-w-0 truncate hover:underline">
+                  <a
+                    href={c.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="-my-1 min-w-0 truncate rounded-sm py-1 hover:underline focus-visible:-outline-offset-2"
+                  >
                     {name}
                   </a>
                 ) : (
@@ -273,7 +278,7 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
         href={url}
         target="_blank"
         rel="noreferrer"
-        className="inline-block text-xs text-muted-foreground hover:text-foreground hover:underline"
+        className="-my-1 inline-block py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
       >
         {total > files.length ? `See all ${total} files` : files.some((f) => f.cut) ? "See the full diff" : "Open the diff"}
       </a>
@@ -305,7 +310,11 @@ function IssueBody({ item, settled }: { item: ItemOf<"issue">; settled: boolean 
         <ul aria-label="Labels" className="flex flex-wrap gap-x-3 gap-y-1">
           {issue.labels.map((l) => (
             <li key={l.name} className="flex min-h-5.5 items-center gap-1.5 text-[13px]">
-              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
+              <span
+                aria-hidden
+                className="size-2 shrink-0 rounded-full ring-1 ring-foreground/20"
+                style={{ backgroundColor: `#${l.color}` }}
+              />
               {l.name}
             </li>
           ))}
@@ -497,7 +506,7 @@ function Snooze({ item }: { item: WorkItem }) {
       <DropdownMenu.Trigger asChild>
         <Button variant="outline" size="sm">
           Snooze
-          <ChevronDown data-icon="inline-end" className="opacity-60" />
+          <ChevronDown data-icon="inline-end" className="opacity-80" />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -582,22 +591,25 @@ function RecentActivity({ activity }: { activity: Loaded<Activity> }) {
         <h2 id="activity-title" className="text-[13px] font-medium">
           Recent activity
         </h2>
-        <AppLink href={filterHref({ queue: "activity" })} className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+        <AppLink
+          href={filterHref({ queue: "activity" })}
+          className="-my-1 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+        >
           See all
         </AppLink>
       </div>
       {activity.state === "pending" ? (
         <Lines label="Loading recent activity" />
       ) : news.length ? (
-        <ul className="space-y-1.5 text-xs text-muted-foreground">
+        <ul className="text-xs text-muted-foreground">
           {news.map(({ key, icon: Icon, text, at, id }) => (
-            <li key={key} className="flex items-center gap-2">
+            <li key={key} className="flex min-h-6 items-center gap-2">
               <Icon aria-hidden className="size-3.5 shrink-0" />
               {id ? (
                 <button
                   type="button"
                   onClick={() => jump(id)}
-                  className="min-w-0 cursor-pointer truncate text-left hover:text-foreground hover:underline"
+                  className="h-6 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline focus-visible:-outline-offset-2"
                 >
                   {text}
                 </button>

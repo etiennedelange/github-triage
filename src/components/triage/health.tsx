@@ -238,7 +238,7 @@ function Moves({ moves, current, onPick }: { moves: Change[]; current?: Change; 
           type="button"
           aria-expanded={all}
           onClick={() => setAll(!all)}
-          className="mt-1 h-8 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="mt-1 ml-13 h-8 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
         >
           {all ? "Show fewer" : `Show all ${moves.length}`}
         </button>
@@ -273,7 +273,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
                   <button
                     type="button"
                     onClick={() => workbench.jump(item.id)}
-                    className="block max-w-full cursor-pointer text-left text-sm font-medium break-words hover:underline"
+                    className="-my-0.5 block max-w-full cursor-pointer py-0.5 text-left text-sm font-medium break-words hover:underline"
                   >
                     {item.title}
                   </button>
@@ -293,7 +293,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
                         aria-label={`View commits: ${repo} ${branch.name} (opens a new tab)`}
                       >
                         View commits
-                        <ExternalLink data-icon="inline-end" className="opacity-60" />
+                        <ExternalLink data-icon="inline-end" className="opacity-80" />
                       </a>
                     </Button>
                   )}

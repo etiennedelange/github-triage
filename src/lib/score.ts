@@ -254,4 +254,4 @@ export function whyWords({ by, why }: Pick<Change, "by" | "why">): string {
 }
 
 /** "+3" or "−3", with a real minus. */
-export const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+export const signed = (n: number) => (n > 0 ? `+${n.toFixed(1)}` : `−${Math.abs(n).toFixed(1)}`);

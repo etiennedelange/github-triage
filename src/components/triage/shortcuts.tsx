@@ -178,7 +178,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border bg-popover p-0 text-sm text-popover-foreground shadow-[0_12px_40px_-12px_rgb(0_0_0/0.35)] backdrop:bg-black/40"
     >
-      <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto p-4">
+      <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto overscroll-contain p-4">
         <header className="flex items-center gap-2">
           <Keyboard aria-hidden className="size-4 text-muted-foreground" />
           <h2 id="shortcuts-title" className="font-semibold">

@@ -10,7 +10,7 @@ import { PRIORITIES, type Facets, type Filters, type Priority } from "@/lib/work
 import { useWorkbench } from "./context";
 
 export const menuContent =
-  "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-y-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-xl data-open:animate-in data-open:fade-in-0";
+  "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-xl data-open:animate-in data-open:fade-in-0";
 export const menuItem =
   "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 outline-none select-none data-highlighted:bg-muted data-disabled:opacity-50";
 

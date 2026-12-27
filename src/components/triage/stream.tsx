@@ -132,7 +132,7 @@ function StreamHeader({ filters, count, repos, facets }: { filters: Filters; cou
             type="button"
             onClick={() => setFilters(off)}
             aria-label={`Clear the ${name}`}
-            className="inline-flex h-6.5 max-w-60 cursor-pointer items-center gap-1 rounded-md bg-muted px-2 text-[13px] hover:text-muted-foreground"
+            className="inline-flex h-6.5 max-w-60 cursor-pointer items-center gap-1 rounded-md bg-muted px-2 text-[13px] hover:bg-border"
           >
             <span className="truncate">{label}</span>
             <X aria-hidden className="size-3 shrink-0" />
@@ -181,7 +181,7 @@ function SectionRows({
   news: RowNews;
 }) {
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
-  const heading = "flex h-9 w-full items-center gap-2 border-t px-4 text-[13px] font-medium sm:pl-17.5";
+  const heading = "flex h-9 w-full items-center gap-2 border-t pr-4 pl-14.5 text-[13px] font-medium sm:pl-17.5";
   return (
     <>
       {label &&
@@ -217,7 +217,7 @@ function SectionRows({
 }
 
 const Held = ({ filters, held }: { filters: Filters; held: number }) => (
-  <p className="border-t px-4 py-4 text-[13px] text-muted-foreground sm:pl-17.5">
+  <p className="border-t py-4 pr-4 pl-14.5 text-[13px] text-muted-foreground sm:pl-17.5">
     {held} more {held === 1 ? "item" : "items"} can wait: assigned issues, lower alerts, and pull requests with nothing for you to do yet.{" "}
     <AppLink href={filterHref({ ...filters, all: true })} className="font-medium text-blue underline-offset-4 hover:underline">
       Show everything

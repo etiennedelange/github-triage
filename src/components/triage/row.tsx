@@ -43,7 +43,9 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
       data-tone={item.tone}
       onClick={onClick}
       className={cn(
-        "group/row relative flex cursor-pointer scroll-mt-28 scroll-mb-4 items-center gap-x-3 border-t py-2.5 pr-3 pl-1.5 hover:bg-muted/50 sm:pr-4",
+        "group/row relative flex cursor-pointer items-center gap-x-3 border-t py-2.5 pr-3 pl-1.5 hover:bg-muted/50 sm:pr-4",
+        // The whole row is what you are on, so the ring goes round it.
+        "has-[[data-row-link]:focus-visible]:outline-2 has-[[data-row-link]:focus-visible]:-outline-offset-2 has-[[data-row-link]:focus-visible]:outline-ring",
         active && "bg-blue/15 hover:bg-blue/15",
       )}
     >
@@ -58,7 +60,7 @@ export function Row({ item, live }: { item: WorkItem; live?: boolean }) {
           data-row-link
           aria-current={active ? "true" : undefined}
           title={item.title}
-          className="flex min-w-0 text-[15px] leading-5 font-medium focus-visible:outline-offset-1"
+          className="flex min-w-0 text-[15px] leading-5 font-medium outline-none!"
         >
           <span className={cn("truncate max-sm:line-clamp-2 max-sm:whitespace-normal", item.kind === "branch" && "font-mono text-[13px]")}>
             {item.title}
@@ -148,6 +150,7 @@ const Author = ({ login }: { login: string }) => (
   </span>
 );
 
+/** Its links may be wrapped out of sight, so Tab skips them: the inspector has them too. */
 function Meta({ item }: { item: WorkItem }): ReactNode {
   // Long names are shortened, so the age always has room.
   const alone = (item.kind === "pr" && item.mine) || item.kind === "event";
@@ -173,17 +176,21 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           )}
           {it.comments > 0 && (
             <>
-              <Comments item={it} />
+              <Comments item={it} tabIndex={-1} />
             </>
           )}
 
           {it.labels.slice(0, 2).map((l) => (
             <span key={l.name} title={l.name} className="inline-flex items-center gap-1">
-              <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: `#${l.color}` }} />
+              <span
+                aria-hidden
+                className="size-1.5 shrink-0 rounded-full ring-1 ring-foreground/20"
+                style={{ backgroundColor: `#${l.color}` }}
+              />
               <span className="truncate">{l.name}</span>
             </span>
           ))}
-          {claude && <ClaudeStatusPill status={claude} />}
+          {claude && <ClaudeStatusPill status={claude} tabIndex={-1} />}
         </>
       );
     }
@@ -213,7 +220,13 @@ function Meta({ item }: { item: WorkItem }): ReactNode {
           <Age iso={item.branch.committedAt} verb="Last commit" />
           {item.branch.pr && (
             <>
-              <a href={item.branch.pr.url} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
+              <a
+                href={item.branch.pr.url}
+                tabIndex={-1}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-sm hover:text-foreground hover:underline focus-visible:-outline-offset-2"
+              >
                 {item.branch.reason === "merged" ? "Merged in" : "Closed with"}{" "}
                 <span className="font-mono text-xs">#{item.branch.pr.number}</span>
               </a>
@@ -245,8 +258,9 @@ const BOT_ICON: Record<BotKind, LucideIcon> = {
 };
 
 /** The comment count, linking to the newest: a bot's deploy preview or your @claude shows up here. */
-export function Comments({ item }: { item: PullRequest | Issue }) {
+export function Comments({ item, tabIndex }: { item: PullRequest | Issue; tabIndex?: -1 }) {
   const last = item.latestComment;
+  const words = `${item.comments} ${item.comments === 1 ? "comment" : "comments"}`;
   const count = (
     <>
       <MessageSquare aria-hidden className="size-3" />
@@ -255,7 +269,7 @@ export function Comments({ item }: { item: PullRequest | Issue }) {
   );
   if (!last)
     return (
-      <span className="inline-flex items-center gap-1" title={`${item.comments} comments`}>
+      <span className="inline-flex items-center gap-1" title={words}>
         {count}
       </span>
     );
@@ -263,11 +277,12 @@ export function Comments({ item }: { item: PullRequest | Issue }) {
   return (
     <a
       href={last.url}
+      tabIndex={tabIndex}
       target="_blank"
       rel="noreferrer"
       title={`${last.author}, ${relativeAge(last.at)} ago: ${last.excerpt}`}
-      aria-label={`${item.comments} comments, latest by ${last.author} ${relativeAge(last.at)} ago`}
-      className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+      aria-label={`${words}, latest by ${last.author} ${relativeAge(last.at)} ago`}
+      className="inline-flex items-center gap-1 rounded-sm hover:text-foreground hover:underline focus-visible:-outline-offset-2"
     >
       {count}
       {last.bot && <BotIcon aria-hidden className="size-3" />}

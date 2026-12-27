@@ -50,7 +50,7 @@ export function Header({
         type="button"
         onClick={openCommandBar}
         aria-label="Search, filter, or run a triage command"
-        className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 text-[13px] text-muted-foreground hover:border-line-strong max-lg:ml-auto lg:max-w-md lg:flex-1"
+        className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-field bg-background px-2.5 text-[13px] text-muted-foreground hover:border-muted-foreground max-lg:ml-auto lg:max-w-md lg:flex-1"
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className={cn("hidden truncate lg:inline", list?.filters.q && "text-foreground")}>

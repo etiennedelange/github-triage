@@ -111,7 +111,7 @@ function Form({
 }
 
 const field =
-  "w-full rounded-md border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
+  "w-full rounded-md border border-field bg-background px-2.5 py-2 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
 const Subject = ({ item }: { item: ItemOf<"pr"> | ItemOf<"issue"> }) => (
   <>

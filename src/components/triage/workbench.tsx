@@ -91,7 +91,7 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
             {rail}
           </aside>
         )}
-        <main id="stream" tabIndex={-1} className="@container min-w-0 flex-1 overflow-y-auto outline-none">
+        <main id="stream" tabIndex={-1} className="@container min-w-0 flex-1 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none">
           {stream}
         </main>
         {wide && inspector !== undefined && (
@@ -498,7 +498,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
 }
 
 const Notice = ({ title, children }: { title?: string; children: ReactNode }) => (
-  <div className="px-4 py-3 sm:pl-17.5">
+  <div className="py-3 pr-4 pl-14.5 sm:pl-17.5">
     {title && <h2 className="mb-1 text-xs text-muted-foreground">{title}</h2>}
     {children}
   </div>

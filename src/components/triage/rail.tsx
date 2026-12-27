@@ -60,7 +60,7 @@ export function Rail({
   const home = !onHealth && !empty && filterHref(filters) === "/";
   return (
     <>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain scroll-py-2 px-2 py-4">
         <nav aria-label="Pages">
           <Item href="/" active={home} count={inbox} icon={<ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
             Inbox
@@ -79,12 +79,12 @@ export function Rail({
               <input
                 type="search"
                 aria-label="Filter repos"
-                placeholder="Filter repos"
+                placeholder="Filter repos…"
                 autoComplete="off"
                 spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-8 w-full rounded-md border bg-background pr-2 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="h-8 w-full rounded-md border border-field bg-background pr-2 pl-8 text-[13px] pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
               />
             </div>
           )}

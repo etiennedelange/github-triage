@@ -65,7 +65,10 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 - **One filled button per item**, the way forward. Everything else is outlined.
 - **An action has one definition** (`item-actions.tsx`), shared by the row, inspector, keyboard and palette. If others see it or it can't be undone, it asks first. If it fails, a toast says why and links to GitHub.
 - **Mono is for identifiers**, not for labels or decoration.
-- **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes.
+- **Contrast:** text is at least 4.5:1 on every surface and tint it appears on, in both themes. Boxes you
+  type in are outlined in `line-field`, at least 3:1 against what they sit on.
+- **Focus:** a solid blue ring. For a list item it goes round the whole row; Tab goes to the row and its
+  actions, and skips the small links in its details, which the inspector has too.
 - **Reading and scanning are set differently.** Text you read (an item's description) is `body`, in `fg-body`; text you scan (names, times, counts) stays compact, in `fg-subtle`.
 - **12px is the smallest text**, except the diff preview: at 11px more of each line fits the inspector.
 - **Density:** two lines per row. As the list narrows, extra buttons go first, then the diff size, then the chips move under the title; the inspector always has everything.

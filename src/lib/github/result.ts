@@ -24,7 +24,7 @@ export class MissingTokenError extends Error {
 /** The first background security scan hasn't finished yet: not an error, just not ready. */
 export class ScanPendingError extends Error {
   constructor() {
-    super("Scanning your repos for security alerts — this can take a minute on first load.");
+    super("Scanning your repos for security alerts. This can take a minute the first time.");
     this.name = "ScanPendingError";
   }
 }

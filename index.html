@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#131720" />
     <meta name="description" content="One pane for your pull requests, issues and security alerts." />
     <meta property="og:title" content="GitHub Triage" />
     <meta property="og:description" content="One pane for your pull requests, issues and security alerts." />
@@ -25,6 +26,7 @@
         var dark = !t || t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        if (!dark) document.querySelector('meta[name="theme-color"]').content = "#ffffff";
       } catch (e) {}
     </script>
   </head>
