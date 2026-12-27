@@ -1,4 +1,5 @@
 import { Keyboard, LogOut, Menu, Search } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -17,8 +18,16 @@ import { RefreshButton } from "./refresh-button";
 import { openShortcuts } from "./shortcuts";
 import { Warnings, type Warning } from "./warnings";
 
-/** `list`: the filters over it, once there is one. */
-export function Header({ list, warnings = [] }: { list?: { repos: string[]; filters: Filters; facets: Facets }; warnings?: Warning[] }) {
+/** `list`: the filters over it, once there is one. `score`: the overall score, when there's no rail to hold it. */
+export function Header({
+  list,
+  score,
+  warnings = [],
+}: {
+  list?: { repos: string[]; filters: Filters; facets: Facets };
+  score?: ReactNode;
+  warnings?: Warning[];
+}) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3 xl:pl-4">
       <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Repos and queues" onClick={() => overlay.set("rail")}>
@@ -31,6 +40,7 @@ export function Header({ list, warnings = [] }: { list?: { repos: string[]; filt
           <LiveStatus />
         </div>
       </div>
+      {score}
       <button
         type="button"
         onClick={openCommandBar}

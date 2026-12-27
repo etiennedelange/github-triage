@@ -10,6 +10,7 @@ import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { SecurityReport } from "@/lib/github/security";
 import { overlayAlerts, overlayItems } from "@/lib/live";
+import { scoreOf } from "@/lib/score";
 import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
 import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId } from "@/lib/workbench";
 
@@ -22,6 +23,7 @@ import { useLive, useLiveConnection } from "./live";
 import { loaded, type Loaded } from "./loaded";
 import { Rail, RailSkeleton } from "./rail";
 import { rowId } from "./row";
+import { ScoreMeter } from "./score";
 import { SecurityCoverage, securityNotice } from "./security-notes";
 import { Shortcuts } from "./shortcuts";
 import { ErrorCard, quotaBackAt, StaleNotice } from "./states";
@@ -284,6 +286,35 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   );
   const unlisted = new Map([...own].map(([repo, { unlisted: u }]) => [repo, u.prs + u.issues]));
 
+  // The overall score, once every part of it is in: a missing part would read as an improvement.
+  const scanners = security.state === "ok" ? security.data.repos.flatMap(statuses) : [];
+  const allIn =
+    !inbox.stale &&
+    !inbox.outdated &&
+    security.state === "ok" &&
+    !scanners.includes("error") &&
+    branches.state === "ok" &&
+    !branches.data.stale &&
+    !branches.data.outdated;
+  const beyond = (s: InboxSection) => Math.max(0, inbox[s].total + lists[s].delta - lists[s].items.length);
+  const score = (
+    <ScoreMeter
+      score={
+        allIn
+          ? scoreOf(
+              items,
+              inbox.repos,
+              { review: beyond("review"), incoming: beyond("incoming"), untriaged: beyond("untriaged"), assigned: beyond("assigned") },
+              now,
+            )
+          : undefined
+      }
+      partial={scanners.includes("forbidden")}
+      now={now}
+      compact={!wide}
+    />
+  );
+
   // Set while the alerts may not be the whole picture: no all-clear then.
   const securityWarning = securityNotice(security, filters.repo, oauth);
   const aboutAlerts = !filters.queue || filters.queue === "emergency" || filters.queue === "alerts";
@@ -398,9 +429,17 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   return (
     <WorkbenchContext value={workbench}>
       <Shell
-        header={<Header list={{ repos, filters, facets }} warnings={warnings} />}
+        header={<Header list={{ repos, filters, facets }} score={!wide && score} warnings={warnings} />}
         rail={
-          <Rail filters={filters} facets={facets} repos={repos} health={health} unlisted={unlisted} unchecked={unchecked}>
+          <Rail
+            filters={filters}
+            facets={facets}
+            repos={repos}
+            health={health}
+            unlisted={unlisted}
+            unchecked={unchecked}
+            score={wide && score}
+          >
             {!wide && <ApiBudgets className="pb-1.5" />}
           </Rail>
         }

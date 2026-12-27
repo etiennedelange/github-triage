@@ -79,6 +79,11 @@ const api = new Hono<AppEnv>()
   })
   .get("/assignees", validator("query", repoQuery), async (c) => c.json(await hub(c).getAssignees(c.req.valid("query").repo)))
   .post("/action", validator("json", parse(actionRequest)), async (c) => c.json(await hub(c).act(c.req.valid("json"))))
+  // The browser works the score out from its live list; the Hub only remembers it. Neither asks GitHub.
+  .get("/score", async (c) => c.json(await hub(c).getScores()))
+  .post("/score", validator("json", parse(z.object({ value: z.number().min(0).max(100) }))), async (c) =>
+    c.json(await hub(c).recordScore(c.req.valid("json").value)),
+  )
   .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
   .get("/claude/setup", validator("query", repoQuery), async (c) => c.json(await hub(c).claudeSetup(c.req.valid("query").repo)))
   .post("/claude", validator("json", parse(claudeRequest)), async (c) => {

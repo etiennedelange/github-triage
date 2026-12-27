@@ -22,6 +22,7 @@ export function Rail({
   health,
   unlisted,
   unchecked,
+  score,
   children,
 }: {
   filters: Filters;
@@ -32,6 +33,8 @@ export function Rail({
   unlisted: Map<string, number>;
   /** Queues that GitHub hasn't fully answered for: nothing in them isn't the same as none. */
   unchecked: ReadonlySet<QueueId>;
+  /** Pinned at the top. */
+  score?: ReactNode;
   /** Pinned at the bottom. */
   children?: ReactNode;
 }) {
@@ -42,6 +45,7 @@ export function Rail({
   const queues: QueueId[] = facets.queues.get("snoozed") || filters.queue === "snoozed" ? [...RAIL_QUEUES, "snoozed"] : RAIL_QUEUES;
   return (
     <>
+      {score}
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-4">
         <nav aria-labelledby="repos-title">
           <Heading id="repos-title">

@@ -55,6 +55,7 @@ Surfaces are neutral slate. Set `data-tone` on an element, then use `text-tone`,
 
 - **One item, one queue.** `src/lib/workbench.ts` files each item once. A count is always the number of rows you get by clicking it, whatever else is filtered.
 - **Say what's left out.** "Action required" hides queues that can wait, so the end of the list says how many. An empty list is never shown as an all-clear when something couldn't be checked; an unchecked queue shows a dash, not 0.
+- **The overall score is about everything**, whatever the filters, and snoozing doesn't move it. It heads the rail (the header, when there is no rail), always with its word and its change; the points lost are set like a diff's deletions. It is the only number set large. It waits until everything has been checked rather than look better than it is.
 - **Checks are said on their own.** "CI: Passing" sits beside the review or merge state, never inside it, and its icon never contradicts its words. A ratio such as 3/4 only appears when every check was counted.
 - **Colour is never alone.** Every tone comes with words or a labelled icon.
 - **One filled button per item**, the way forward. Everything else is outlined.

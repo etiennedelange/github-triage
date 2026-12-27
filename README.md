@@ -97,6 +97,14 @@ The scan runs in the background in small batches, never inside a page request: s
 
 **Stale & branch hygiene** checks up to `TRIAGE_MAX_REPOS` of your most recently pushed repos (you plus `TRIAGE_OWNERS`) five repos per GraphQL request, reading up to 100 branches each. The default branch and any branch with an open PR are skipped. A branch is listed as _Merged_ or _PR closed_ when its latest PR is done and nothing was pushed to it afterwards, so it's safe to delete, and as _No PR_ when it never had one and its last commit is 14+ days old. A branch pushed to after its PR closed counts as having no PR. The list is kept for 15 minutes; Sync, and Push or closed Pull request webhooks, refetch it. The old list stays up while a new one loads, or if GitHub fails.
 
+### Overall score
+
+One number from 0 to 100 for everything you triage: at the top of the rail, or in the header on small screens. Beside it is how far it moved in the last seven days. Open it to see how many points each kind of problem costs, with links to them, and its history.
+
+Each open item has a weight (`src/lib/score.ts`). A critical alert or a failing default branch weighs 35, a high alert or one of your PRs with failing checks 8, down to 1 for a bot PR or an unassigned issue and 0.5 for a leftover branch. The score is `100 × 100 / (100 + total weight)`, so a total of 100 halves it, and fixing something always helps. It is shown to a tenth, so one merged PR still shows when a lot is open (below about 30 it takes a few). Your own fresh PRs and drafts cost nothing, and snoozing doesn't change the score.
+
+It uses no GitHub requests: the browser works it out from the lists it already has, so it moves with live updates. The Hub only stores what it was, when it changes: every change for a week, then one a day for 90 days. Changes are recorded while a tab is open. Until the PRs, alerts and branches have all been checked, it shows the last recorded score. Default branch checks are read with the inbox, so a fix on `main` counts from the next load or Sync.
+
 ### Fix with Claude
 
 Issues have an **Ask @claude** button, in the inspector and on the row when you hover or focus it. It opens a comment starting with `@claude` that you can edit, and posts it on the issue. The [Claude GitHub Action](https://github.com/anthropics/claude-code-action) then picks it up and works on a fix. When the popover opens, the Hub checks that repo's `.github/workflows` for the Action. If it's missing, the popover says so and won't post, because nothing would answer. Set the Action up by running `/install-github-app` in Claude Code in that repo.

@@ -325,6 +325,24 @@ export function inbox() {
   };
 }
 
+/** The overall score over the last month, as the Hub would have kept it. */
+export const scores = () =>
+  [
+    [30 * 24, 21.9],
+    [27 * 24, 18.6],
+    [24 * 24, 25.6],
+    [19 * 24, 32.2],
+    [15 * 24, 28.9],
+    [11 * 24, 34.8],
+    [8 * 24, 31.1],
+    [6 * 24, 27.8],
+    [5 * 24 + 3, 33.7],
+    [4 * 24, 32.2],
+    [2 * 24 + 5, 38.1],
+    [30, 34.8],
+    [6, 37.0],
+  ].map(([hours, value]) => ({ at: Date.parse(ago(hours)), value }));
+
 export function rateLimit() {
   const reset = Math.floor(Date.now() / 1000) + 2400;
   return { resources: { graphql: { limit: 5000, remaining: 4987, reset }, core: { limit: 5000, remaining: 4912, reset } } };
