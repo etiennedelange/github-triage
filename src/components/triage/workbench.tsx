@@ -91,7 +91,11 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
             {rail}
           </aside>
         )}
-        <main id="stream" tabIndex={-1} className="@container min-w-0 flex-1 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none">
+        <main
+          id="stream"
+          tabIndex={-1}
+          className="@container relative min-w-0 flex-1 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none"
+        >
           {stream}
         </main>
         {wide && inspector !== undefined && (

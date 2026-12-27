@@ -479,7 +479,26 @@ export function activity() {
   };
 }
 
-/** Open PRs and issues per repo: a few more than the lists hold, and some repos with nothing open. */
+/** Quiet repos that bring the demo to 200, so a long list gets seen too. */
+const QUIET_REPOS = [
+  "auth",
+  "billing",
+  "catalog",
+  "checkout",
+  "email",
+  "inventory",
+  "media",
+  "orders",
+  "payments",
+  "pricing",
+  "reports",
+].flatMap((area) =>
+  ["admin", "api", "cli", "client", "config", "docs", "events", "gateway", "importer", "infra", "jobs", "metrics", "proxy", "schema"]
+    .concat(["sdk", "tests", "worker"])
+    .map((part) => `acme/${area}-${part}`),
+);
+
+/** Open PRs and issues per repo: a few more than the lists hold, and many repos with nothing open. */
 export function repoCounts() {
   const repo = (nameWithOwner: string, prs = 0, issues = 0, state = "SUCCESS") => ({
     nameWithOwner,
@@ -502,6 +521,7 @@ export function repoCounts() {
       `${VIEWER}/notes`,
       `${VIEWER}/advent`,
       `${VIEWER}/website`,
+      ...QUIET_REPOS,
     ].map((r) => repo(r)),
   ];
 }
