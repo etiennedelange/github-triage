@@ -16,7 +16,7 @@ export default defineConfig({
     env: {
       builtin: true,
     },
-    ignorePatterns: ["dist/**", ".wrangler/**", ".claude/**", "scripts/.audit-tmp/**", "cloudflare-env.d.ts"],
+    ignorePatterns: ["dist/**", ".wrangler/**", ".claude/**", "scripts/.audit-tmp/**", "cloudflare-env.d.ts", "site/**"],
     rules: {
       "constructor-super": "error",
       "for-direction": "error",
@@ -185,7 +185,17 @@ export default defineConfig({
   fmt: {
     printWidth: 140,
     sortPackageJson: false,
-    ignorePatterns: ["dist/", ".wrangler/", ".claude/", ".impeccable/", "scripts/.audit-tmp/", "cloudflare-env.d.ts", "pnpm-lock.yaml"],
+    ignorePatterns: [
+      "dist/",
+      ".wrangler/",
+      ".claude/",
+      ".impeccable/",
+      "scripts/.audit-tmp/",
+      "cloudflare-env.d.ts",
+      "pnpm-lock.yaml",
+      "site/pnpm-lock.yaml",
+      "site/.astro/",
+    ],
   },
   // React Compiler through Oxc (experimental). Components it can't compile are left as written;
   // `compiler: { logDiagnostics: true }` lists them and why.

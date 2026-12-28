@@ -1,0 +1,33 @@
+---
+// The app's logo, as it looks at a score.
+import { rating } from "@/lib/score";
+import { growSmallTree, SMALL_BOX, SMALL_LIMBS } from "@/lib/tree";
+
+const { score } = Astro.props;
+const { wood, leaf } = growSmallTree(score);
+const shade = "color-mix(in srgb, currentColor 62%, var(--bg))";
+---
+
+<span class="logo" data-tone={rating(score).tone}>
+  <svg viewBox={SMALL_BOX} aria-hidden="true">
+    {wood.map((d, i) => <path d={d} fill="none" style={`stroke:${score < 50 ? "currentColor" : shade}`} stroke-width={SMALL_LIMBS[i]} stroke-linecap="round" />)}
+    <path d={leaf[1]} style={`fill:${shade}`} />
+    <path d={leaf[0]} fill="currentColor" />
+  </svg>
+</span>
+
+<style>
+  .logo {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--size, 34px);
+    aspect-ratio: 1;
+    border-radius: 25%;
+    color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+  }
+  svg {
+    width: 81%;
+  }
+</style>

@@ -1,0 +1,33 @@
+---
+// A picture of the app in the visitor's theme. `phone…`: another one for narrow screens, where a wide page would be unreadable.
+import { getImage } from "astro:assets";
+
+const { light, dark, phoneLight, phoneDark, widths, sizes, alt, eager, class: name } = Astro.props;
+const make = (src: ImageMetadata, widths: number[], sizes: string) => getImage({ src, widths, sizes, format: "webp", quality: 88 });
+const DARK = "(prefers-color-scheme: dark)";
+const PHONE = "(max-width: 599px)";
+const phoneSizes = "calc(100vw - 40px)";
+
+const l = await make(light, widths, sizes);
+const sources = [
+  ...(phoneDark ? [{ media: `${PHONE} and ${DARK}`, src: phoneDark, widths: [390, 780, 1170], sizes: phoneSizes }] : []),
+  ...(phoneLight ? [{ media: PHONE, src: phoneLight, widths: [390, 780, 1170], sizes: phoneSizes }] : []),
+  { media: DARK, src: dark, widths, sizes },
+];
+const made = await Promise.all(sources.map(async (s) => ({ ...s, set: (await make(s.src, s.widths, s.sizes)).srcSet.attribute })));
+---
+
+<picture>
+  {made.map((s) => <source media={s.media} srcset={s.set} sizes={s.sizes} width={s.src.width} height={s.src.height} />)}
+  <img
+    src={l.src}
+    srcset={l.srcSet.attribute}
+    sizes={sizes}
+    width={light.width}
+    height={light.height}
+    alt={alt}
+    class={name}
+    loading={eager ? "eager" : "lazy"}
+    decoding="async"
+  />
+</picture>

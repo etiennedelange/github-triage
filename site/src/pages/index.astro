@@ -1,0 +1,323 @@
+---
+import "../styles/site.css";
+
+import { getImage } from "astro:assets";
+
+import { QUEUES } from "@/lib/workbench";
+
+import healthDark from "../assets/shots/health-dark.webp";
+import healthLight from "../assets/shots/health-light.webp";
+import healthPhoneDark from "../assets/shots/health-phone-dark.webp";
+import healthPhoneLight from "../assets/shots/health-phone-light.webp";
+import inboxDark from "../assets/shots/inbox-dark.webp";
+import inboxLight from "../assets/shots/inbox-light.webp";
+import inboxPhoneDark from "../assets/shots/inbox-phone-dark.webp";
+import inboxPhoneLight from "../assets/shots/inbox-phone-light.webp";
+import liveDark from "../assets/shots/live-dark.webp";
+import liveLight from "../assets/shots/live-light.webp";
+import mergeDark from "../assets/shots/merge-dark.webp";
+import mergeLight from "../assets/shots/merge-light.webp";
+import Logo from "../components/Logo.astro";
+import Shot from "../components/Shot.astro";
+import Tree from "../components/Tree.astro";
+import { STATES, THINGS } from "../hero";
+
+const title = "GitHub Triage: everything on GitHub that's waiting on you";
+const description =
+  "Pull requests, issues and security alerts in one inbox, most urgent first, that changes as GitHub does. You run your own copy.";
+const repo = "https://github.com/etiennedelange/github-triage";
+const card = await getImage({ src: inboxDark, width: 1200, height: 630, fit: "cover", position: "top", format: "png" });
+const start = STATES[0];
+
+const queues = [
+  [QUEUES.emergency, "Leaked secrets and critical alerts"],
+  [QUEUES.review, "Open pull requests that ask for your review"],
+  [QUEUES.action, "Yours, with failing checks, conflicts or requested changes"],
+  [QUEUES.merge, "Approved, with nothing failing, running or in conflict"],
+  [QUEUES.intake, "Open issues on your repos that nobody has"],
+  [QUEUES.hygiene, "Branches left behind after a merge, or untouched for two weeks"],
+] as const;
+const keys = [
+  [["j", "k"], "Next and previous item"],
+  [["m"], "Merge the pull request"],
+  [["a"], "Assign the issue to yourself"],
+  [["d"], "Delete the branch"],
+  [["o"], "Open it on GitHub"],
+  [["/"], "Find any command, queue or repo"],
+] as const;
+---
+
+<!doctype html>
+<html lang="en" style={`--mood:${start.mood}`}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={Astro.site} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#f7f7f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={Astro.site} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(card.src, Astro.site)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The GitHub Triage inbox, with a pull request open beside it" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      // The app's colours go by this attribute. Set before anything is drawn, and again if the system's theme changes.
+      (() => {
+        const dark = matchMedia("(prefers-color-scheme: dark)");
+        const set = () => (document.documentElement.dataset.theme = dark.matches ? "dark" : "light");
+        set();
+        dark.addEventListener("change", set);
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap top">
+      <a class="brand" href="/"><Logo score={92} /> GitHub Triage</a>
+      <nav aria-label="Main">
+        <a href="#run">Run it</a>
+        <a href={repo}>Source on GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="wrap hero">
+        <h1>Everything on GitHub that's waiting on you</h1>
+        <div class="pitch">
+          <p>
+            Pull requests, issues and security alerts in one inbox, most urgent first. When something changes on GitHub, its row changes in
+            front of you.
+          </p>
+          <p class="buttons">
+            <a class="button filled" href={repo}>Get the source</a>
+            <a class="button" href="#run">Try it on made-up data</a>
+          </p>
+        </div>
+        <fieldset class="things">
+          <legend>The tree is how you're doing. Clear something.</legend>
+          {
+            THINGS.map((t) => (
+              <label data-tone={t.tone}>
+                <input type="checkbox" autocomplete="off" />
+                <span class="title">{t.title}</span>
+                <span class="detail">
+                  <b>{t.state}</b> {t.repo}
+                </span>
+              </label>
+            ))
+          }
+        </fieldset>
+        <div class="health">
+          <p id="verdict" role="status" data-tone={start.tone}>
+            <b>{start.word}</b> <span><span id="value">{start.value}</span> out of 100</span>
+          </p>
+          <div class="tree" id="tree">
+            <Tree score={start.value} />
+            <canvas aria-hidden="true" hidden></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap ground" aria-label="The inbox">
+        <Shot
+          light={inboxLight}
+          dark={inboxDark}
+          phoneLight={inboxPhoneLight}
+          phoneDark={inboxPhoneDark}
+          widths={[720, 1080, 1440, 2160, 2880]}
+          sizes="(min-width: 1296px) 1200px, calc(100vw - 40px)"
+          alt="The inbox: fifteen items grouped by urgency, from an exposed API key down to unassigned issues. A pull request is open beside it with its description, its diff and an Approve button."
+          class="frame"
+          eager
+        />
+      </section>
+
+      <section class="wrap split queues">
+        <div>
+          <h2>Every item is in one place, once</h2>
+          <p>
+            An approved pull request isn't also under your open ones, and a count is always the number of rows you get when you click it. What
+            can wait stays out of the inbox, and the end of the list says how much that is.
+          </p>
+        </div>
+        <dl>
+          {
+            queues.map(([q, what]) => (
+              <div data-tone={q.tone}>
+                <dt>{q.label}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </section>
+
+      <section class="wrap split live">
+        <Shot
+          light={liveLight}
+          dark={liveDark}
+          widths={[440, 660, 880, 1320]}
+          sizes="(min-width: 480px) 420px, calc(100vw - 40px)"
+          alt="The inbox in a narrow window. On one pull request, “CI: Pending” is struck out and “CI: Failing” stands beside it, with a tilde in the margin. A new issue has a plus."
+          class="frame"
+        />
+        <div>
+          <h2>You see what changed, not just that something did</h2>
+          <p>
+            Checks finish, a review comes in, someone opens an issue. The row updates within a couple of seconds, with no reload, and the change
+            is marked like an edit on paper.
+          </p>
+          <ul class="marks">
+            <li><code data-tone="blue">~</code> <span><del>CI: Pending</del> CI: Failing</span></li>
+            <li><code data-tone="slate">+</code> <span>A new issue, just opened</span></li>
+            <li><code data-tone="emerald">−</code> <span><del>Docs: explain pagination cursors</del></span></li>
+          </ul>
+          <p>
+            A mark stays until you open the item, so looking away costs you nothing. If you were in another tab, what you missed plays when you
+            come back.
+          </p>
+          <p>
+            GitHub pushes the changes to your own copy of the app, which passes on only the row that changed. Desktop notifications arrive even
+            with every tab closed, as long as the browser is running.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap split act">
+        <div>
+          <h2>Deal with it right there</h2>
+          <p>
+            Read the description and the start of the diff, then approve, merge, re-run the checks or revoke the key. Issues have a button that
+            asks Claude for a fix and follows the run until its pull request is open.
+          </p>
+          <p>
+            Approving, merging, commenting and deleting all ask first, and say what they will do. Without write access the app still works,
+            read-only.
+          </p>
+          <dl class="keys">
+            {
+              keys.map(([ks, what]) => (
+                <div>
+                  <dt>{ks.map((k) => <kbd>{k}</kbd>)}</dt>
+                  <dd>{what}</dd>
+                </div>
+              ))
+            }
+          </dl>
+        </div>
+        <Shot
+          light={mergeLight}
+          dark={mergeDark}
+          widths={[448, 672, 896]}
+          sizes="(min-width: 500px) 448px, calc(100vw - 40px)"
+          alt="A dialog: “Merge this pull request?” It names the branch, says it is approved with passing checks and up to which commit it merges, and offers a merge method."
+          class="frame"
+        />
+      </section>
+
+      <section class="wrap score">
+        <div class="heading">
+          <h2>One tree for how it's all going</h2>
+          <p>
+            A leaked key weighs as much as thirty-five routine Dependabot updates, so clear it first. The Health page shows the last
+            thirty days, what caused each rise and fall, and what would help most now.
+          </p>
+        </div>
+        <Shot
+          light={healthLight}
+          dark={healthDark}
+          phoneLight={healthPhoneLight}
+          phoneDark={healthPhoneDark}
+          widths={[720, 1080, 1300, 1950, 2600]}
+          sizes="(min-width: 1296px) 1200px, calc(100vw - 40px)"
+          alt="The Health page: a nearly bare tree, “Needs care, 38.5 out of 100”, a chart of the last thirty days, what moved it, and the biggest gains left."
+          class="frame"
+        />
+        <div class="icons">
+          <p>The same tree is the logo and the browser tab's icon, so a glance at the tab is enough.</p>
+          <ol>
+            {[12, 38, 62, 80, 100].map((n) => <li><Logo score={n} /> <span>{n}</span></li>)}
+          </ol>
+        </div>
+      </section>
+
+      <section class="wrap honest">
+        <h2>An empty list means there is nothing there</h2>
+        <p>
+          If a scanner is off for a repo, or your token may not read its alerts, the inbox says so instead of looking clean. If GitHub is down,
+          you see the last good list and how old it is. The tree waits until everything has been checked.
+        </p>
+      </section>
+
+      <section class="wrap run" id="run">
+        <h2>Run your own</h2>
+        <p class="lead">
+          It's a personal tool, built for one GitHub account per copy and shared as it is. Your token and your data stay on your machine, or in
+          your own Cloudflare account.
+        </p>
+        <div class="ways">
+          <div>
+            <h3>Look around first</h3>
+            <p>The whole app on made-up data, with no GitHub account. Every button works. You need Node.js and pnpm.</p>
+            <pre tabindex="0"><code>git clone {repo}
+cd github-triage
+pnpm install
+pnpm demo</code></pre>
+          </div>
+          <div>
+            <h3>Use it on your GitHub</h3>
+            <p>On your own machine, put a token in <code>GITHUB_TOKEN</code>, in the file this makes.</p>
+            <pre tabindex="0"><code>cp .dev.vars.example .dev.vars
+pnpm dev</code></pre>
+            <p>
+              Live changes and notifications need it on Cloudflare, with a GitHub App. <a href={`${repo}#deploying-to-cloudflare`}>How to deploy it</a>
+            </p>
+          </div>
+        </div>
+        <p class="buttons"><a class="button filled" href={repo}>Get the source</a></p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>
+        Made by <a href="https://github.com/etiennedelange">Etienne de Lange</a>. The code is under the{" "}
+        <a href={`${repo}/blob/main/LICENSE.md`}>Functional Source License</a>.
+      </p>
+      <p>Not made or endorsed by GitHub. Everything in the pictures is made up.</p>
+    </footer>
+
+    <script type="application/json" id="states" set:html={JSON.stringify(STATES)} />
+    <script>
+      import { playTree } from "@/client/play-tree";
+
+      import type { State } from "../hero";
+
+      const states: State[] = JSON.parse(document.getElementById("states")!.textContent!);
+      const boxes = [...document.querySelectorAll<HTMLInputElement>(".things input")];
+      const verdict = document.getElementById("verdict")!;
+      const place = document.getElementById("tree")!;
+      const canvas = place.querySelector("canvas")!;
+      canvas.hidden = false;
+      place.querySelector("svg")!.remove();
+      const tree = playTree(canvas, states[0].value);
+
+      const show = () => {
+        const s = states[boxes.reduce((bits, box, i) => bits | (box.checked ? 1 << i : 0), 0)];
+        tree.set(s.value);
+        verdict.dataset.tone = s.tone;
+        verdict.querySelector("b")!.textContent = s.word;
+        document.getElementById("value")!.textContent = String(s.value);
+        document.documentElement.style.setProperty("--mood", s.mood);
+      };
+      for (const box of boxes) box.addEventListener("change", show);
+    </script>
+  </body>
+</html>

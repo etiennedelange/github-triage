@@ -1,0 +1,37 @@
+---
+// The app's large health tree, standing still: what is shown before the moving one takes over, or without JavaScript.
+import { growTree, type Leaf } from "@/lib/tree";
+
+const { limbs, leaves, fallen } = growTree(Astro.props.score);
+const WIDTHS = [11, 7.5, 5, 3.2, 2, 1.4];
+const f = (n: number) => n.toFixed(1);
+const wood = WIDTHS.map((_, i) =>
+  limbs
+    .filter((l) => l.depth === i)
+    .map(({ at: [x, y, bx, by, ex, ey] }) => `M${f(x)} ${f(y)}Q${f(bx)} ${f(by)} ${f(ex)} ${f(ey)}`)
+    .join(""),
+);
+const shape = ({ x, y, angle, size }: Leaf) => {
+  const c = Math.cos(angle) * size;
+  const s = Math.sin(angle) * size;
+  const v = 0.62;
+  return (
+    `M${f(x)} ${f(y)}Q${f(x + 0.45 * c + v * s)} ${f(y + 0.45 * s - v * c)} ${f(x + 1.25 * c)} ${f(y + 1.25 * s)}` +
+    `Q${f(x + 0.45 * c - v * s)} ${f(y + 0.45 * s + v * c)} ${f(x)} ${f(y)}Z`
+  );
+};
+const out = [...leaves, ...fallen].filter((l) => l.size >= 0.3);
+const fills = (["emerald", "amber", "crimson"] as const).flatMap((tone) =>
+  ([1, 0] as const).map((shade) => ({
+    d: out.filter((l) => l.tone === tone && l.shade === shade).map(shape).join(""),
+    fill: shade ? `color-mix(in srgb, var(--${tone}) 65%, var(--bg))` : `var(--${tone})`,
+  })),
+);
+---
+
+<svg viewBox="-48.4 0 496.8 392" aria-hidden="true">
+  <g fill="none" stroke="var(--fg-subtle)" stroke-linecap="round">
+    {wood.map((d, i) => <path d={d} stroke-width={WIDTHS[i]} />)}
+  </g>
+  {fills.map(({ d, fill }) => d && <path d={d} style={`fill:${fill}`} />)}
+</svg>

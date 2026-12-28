@@ -1,0 +1,473 @@
+/* The fonts and colours are the app's own. */
+@import "../../../src/styles/theme.css";
+
+/* The app's surfaces: a neutral with a trace of how everything is doing, which fades as the tree changes. */
+@property --mood {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+:root {
+  --page: color-mix(in srgb, var(--bg), var(--mood) var(--mood-page));
+  --panel: color-mix(in srgb, var(--bg-elevated), var(--mood) var(--mood-panel));
+  --gap: clamp(88px, 12vw, 168px);
+  transition: --mood 600ms;
+  scroll-behavior: smooth;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--page);
+}
+body {
+  margin: 0;
+  background: var(--page);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+:where(h1, h2, h3, p, dl, dd, ul, ol, pre, fieldset) {
+  margin: 0;
+  padding: 0;
+}
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+h2 {
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  line-height: 1.15;
+}
+h3 {
+  font-size: 1.1875rem;
+  letter-spacing: -0.01em;
+}
+p,
+dd {
+  color: var(--fg-body);
+}
+a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+::selection {
+  background: var(--selection);
+}
+picture,
+img {
+  display: block;
+  max-width: 100%;
+}
+img {
+  height: auto;
+}
+b {
+  font-weight: 600;
+}
+code,
+kbd,
+pre {
+  font-family: var(--font-mono);
+}
+
+/* Leaves may blow off the side. */
+main {
+  overflow-x: clip;
+}
+.wrap {
+  width: min(1200px, 100% - 40px);
+  margin-inline: auto;
+}
+.frame {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+}
+.skip:focus {
+  z-index: 1;
+  top: 12px;
+  left: 20px;
+  padding: 8px 14px;
+  background: var(--panel);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-block: 20px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.top nav {
+  display: flex;
+  gap: 24px;
+  font-size: 0.9375rem;
+}
+.top nav a {
+  padding-block: 6px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.button {
+  padding: 10px 18px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius);
+  color: var(--fg);
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--bg-highlight);
+}
+.button.filled {
+  border-color: transparent;
+  background: var(--pink);
+  color: var(--on-pink);
+}
+.button.filled:hover {
+  background: color-mix(in srgb, var(--pink) 88%, var(--fg));
+}
+
+/* The tree stands on the top edge of the picture under it. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: clamp(32px, 5vw, 80px);
+  padding-top: clamp(28px, 3.4vw, 48px);
+}
+.hero h1 {
+  grid-column: 1 / -1;
+  max-width: 15em;
+  font-size: clamp(2.375rem, 6vw, 4.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+.pitch {
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  margin-top: 28px;
+}
+.pitch p:first-child {
+  max-width: 34em;
+  font-size: 1.1875rem;
+}
+.things {
+  grid-column: 1;
+  margin: 32px 0 36px;
+  border: 0;
+  min-width: 0;
+}
+.things legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+.things label {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  margin-inline: -12px;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.things label:hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.things label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+}
+.things input {
+  grid-row: 1 / 3;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--pink);
+  outline: none;
+  cursor: pointer;
+}
+.things .title {
+  font-size: 0.9375rem;
+}
+.things .detail {
+  grid-column: 2;
+  color: var(--fg-subtle);
+  font-size: 0.8125rem;
+}
+.things .detail b {
+  margin-right: 8px;
+  color: var(--tone);
+  font-weight: 500;
+}
+.things label:has(:checked) :is(.title, .detail, b) {
+  color: var(--fg-subtle);
+  text-decoration: line-through;
+}
+
+.health {
+  grid-row: 2 / 4;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin-top: 28px;
+}
+#verdict {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+#verdict b {
+  margin-right: 8px;
+  color: var(--tone);
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+  transition: color 400ms;
+}
+/* 366 of the box's 392 is the ground; what lies under it falls behind the picture's edge. */
+.tree {
+  position: relative;
+  aspect-ratio: 432 / 380;
+  overflow-x: visible;
+}
+.tree :is(svg, canvas) {
+  position: absolute;
+  top: 0;
+  left: -7.5%;
+  width: 115%;
+  height: calc(100% * 392 / 380);
+  pointer-events: none;
+}
+.ground {
+  position: relative;
+  z-index: 0;
+}
+.ground .frame {
+  border-top-color: var(--line-strong);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 40px clamp(40px, 8vw, 120px);
+  margin-top: var(--gap);
+}
+.split > div:has(h2) {
+  display: grid;
+  gap: 20px;
+}
+.split p,
+.heading p,
+.honest p {
+  max-width: 36em;
+}
+.queues {
+  align-items: start;
+}
+.queues dl {
+  display: grid;
+  gap: 18px;
+}
+.queues dt {
+  color: var(--tone);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.live {
+  grid-template-columns: 420px minmax(0, 1fr);
+}
+.marks {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+.marks li {
+  display: flex;
+  gap: 14px;
+}
+.marks code {
+  width: 1ch;
+  color: var(--tone);
+  font-weight: 500;
+}
+.marks del {
+  color: var(--fg-subtle);
+}
+
+.act {
+  grid-template-columns: minmax(0, 1fr) 448px;
+}
+.keys {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.keys div {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  align-items: center;
+  font-size: 0.9375rem;
+}
+.keys dt {
+  display: flex;
+  gap: 6px;
+}
+kbd {
+  min-width: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.score {
+  display: grid;
+  gap: 44px;
+  margin-top: var(--gap);
+}
+.heading {
+  display: grid;
+  gap: 20px;
+}
+.icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 48px;
+}
+.icons p {
+  max-width: 26em;
+}
+.icons ol {
+  display: flex;
+  gap: clamp(14px, 3vw, 28px);
+  list-style: none;
+}
+.icons li {
+  --size: clamp(40px, 6vw, 56px);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--fg-subtle);
+  font-size: 0.875rem;
+}
+
+.honest {
+  display: grid;
+  gap: 20px;
+  margin-top: var(--gap);
+}
+
+.run {
+  display: grid;
+  gap: 20px;
+  margin-top: var(--gap);
+  scroll-margin-top: 32px;
+}
+.lead {
+  max-width: 40em;
+}
+.ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px clamp(32px, 5vw, 72px);
+  margin-block: 20px 12px;
+}
+.ways > div {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.ways p code {
+  font-size: 0.9em;
+}
+pre {
+  overflow-x: auto;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 40px;
+  margin-top: var(--gap);
+  padding-block: 28px 40px;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 960px) {
+  .split,
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .hero {
+    display: flex;
+    flex-direction: column;
+  }
+  .health {
+    margin-top: 0;
+  }
+  .things {
+    margin-bottom: 28px;
+  }
+  .tree {
+    width: min(100%, 420px);
+    align-self: center;
+  }
+  #verdict {
+    align-self: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+    scroll-behavior: auto;
+  }
+}

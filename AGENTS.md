@@ -15,3 +15,7 @@ with a Durable Object (`src/edge/hub.ts`) as the only store and cache. See READM
   Workers its I/O belongs to the request that started it, and other requests can hang.
 - Checks: `pnpm check` (format, lint, types), `pnpm test`, `pnpm build`; CI (`.github/workflows/ci.yml`)
   runs the same on every PR and push to main. Format with `pnpm format`.
+- `site/` is the marketing site: static Astro, its own package, on its own Worker (`github-triage-site`). It draws the tree with
+  the app's code (`src/lib/`, `src/client/play-tree.ts`, `src/styles/theme.css`), so build it too (`cd site && pnpm install && pnpm build`)
+  after changing those. When the app visibly changes, run `pnpm screenshots` and `pnpm screenshots:live` there and look at the pictures.
+- Decisions are in `docs/decisions.md`. Don't reverse an accepted one without asking the owner; add new ones in the same commit.
