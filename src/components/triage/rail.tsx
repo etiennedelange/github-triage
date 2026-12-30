@@ -176,11 +176,11 @@ export function Rail({
 /** Before "Show all". */
 const RUNS_SHOWN = 5;
 
-/** What's under way, then what failed in the last hour. Gone when there's neither: the header's button is always there. */
+/** What's under way, then what failed in the last hour and hasn't run again. Gone when there's neither: the header's button is always there. */
 function Workflows() {
   const [all, setAll] = useState(false);
-  const { active, finished, now } = useShownRuns();
-  const runs = [...active, ...finished.filter((r) => r.state === "failed")];
+  const { active, failed, now } = useShownRuns();
+  const runs = [...active, ...failed];
   if (!runs.length) return null;
   return (
     <nav aria-label="Workflows">

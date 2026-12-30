@@ -14,6 +14,8 @@ export type WorkflowRun = {
   name: string;
   /** What it runs on: a pull request's title, else the branch or tag. */
   subject: string;
+  /** Missing on runs stored before this was kept. */
+  branch?: string;
   url: string;
   state: WorkflowState;
   startedAt: string;
@@ -86,6 +88,7 @@ export const workflowRun = z
     repo: r.repository.full_name,
     name: r.name || "Workflow",
     subject: (r.event.startsWith("pull_request") ? r.display_title : r.head_branch) || r.head_branch || r.display_title || "",
+    branch: r.head_branch ?? undefined,
     url: r.html_url,
     state: stateOf(r.status, r.conclusion),
     startedAt: r.run_started_at ?? r.created_at,
@@ -148,20 +151,41 @@ export function mergeRuns(known: WorkflowRun[], changes: WorkflowRun[], now = Da
 const ORDER: Record<WorkflowState, number> = { waiting: 0, running: 1, queued: 2, failed: 3, passed: 3, cancelled: 3, skipped: 3 };
 const FINISHED_SHOWN = 5;
 
+/** Whether the same workflow has started again on the same thing: that run now says how it stands. */
+const isReplaced = (run: WorkflowRun, runs: WorkflowRun[]) =>
+  runs.some(
+    (r) =>
+      r.repo === run.repo &&
+      r.name === run.name &&
+      r.branch === run.branch &&
+      r.subject === run.subject &&
+      r.startedAt > run.startedAt &&
+      // These say nothing about whether it works now.
+      r.state !== "cancelled" &&
+      r.state !== "skipped",
+  );
+
 /**
  * What to show: everything under way, what waits for you first and then the longest running, and the last few that
- * finished, failures before the rest so that a busy hour doesn't push one out. Runs that were skipped did nothing.
+ * finished, failures before the rest so that a busy hour doesn't push one out. `failed` are those of them that still
+ * stand: not run again since. Runs that were skipped did nothing.
  */
-export function shownRuns(runs: WorkflowRun[], now = Date.now()): { active: WorkflowRun[]; finished: WorkflowRun[] } {
+export function shownRuns(
+  runs: WorkflowRun[],
+  now = Date.now(),
+): { active: WorkflowRun[]; finished: WorkflowRun[]; failed: WorkflowRun[] } {
   const current = runs.filter((r) => r.state !== "skipped" && isCurrent(r, now));
   const latest = (a: WorkflowRun, b: WorkflowRun) => b.updatedAt.localeCompare(a.updatedAt);
+  const stands = (r: WorkflowRun) => r.state === "failed" && !isReplaced(r, current);
+  const finished = current
+    .filter((r) => !isActive(r))
+    .toSorted((a, b) => Number(stands(b)) - Number(stands(a)) || latest(a, b))
+    .slice(0, FINISHED_SHOWN)
+    .toSorted(latest);
   return {
     active: current.filter(isActive).toSorted((a, b) => ORDER[a.state] - ORDER[b.state] || a.startedAt.localeCompare(b.startedAt)),
-    finished: current
-      .filter((r) => !isActive(r))
-      .toSorted((a, b) => Number(b.state === "failed") - Number(a.state === "failed") || latest(a, b))
-      .slice(0, FINISHED_SHOWN)
-      .toSorted(latest),
+    finished,
+    failed: finished.filter(stands),
   };
 }
 
