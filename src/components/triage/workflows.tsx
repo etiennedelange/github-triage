@@ -1,6 +1,7 @@
 // GitHub Actions runs: a button in the header with how many are under way, and the same rows in the rail.
 
 import {
+  ChevronDown,
   CircleCheck,
   CircleDashed,
   CirclePause,
@@ -11,9 +12,11 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 import { useWorkflows } from "@/client/api";
 import { useNow } from "@/client/now";
+import { createStore } from "@/client/store";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ago, relativeAge } from "@/lib/triage";
@@ -39,6 +42,45 @@ export function useShownRuns() {
   const report = loaded(useWorkflows());
   const now = useNow();
   return { report, now, ...shownRuns(report.state === "ok" ? report.data.runs : [], now) };
+}
+
+type Section = "rail" | "running" | "finished";
+/** Which of the lists you folded; remembered. */
+const folded = createStore<Section[]>([], {
+  key: "triage-workflows-folded",
+  parse: (raw) => (Array.isArray(raw) ? (raw as Section[]) : []),
+});
+
+/** Runs under a heading that folds them away. Folded, it still says how many there are, and the worst of them: the rail has no room for more. */
+export function RunSection({ id, title, runs, children }: { id: Section; title: string; runs: WorkflowRun[]; children: ReactNode }) {
+  const open = !folded.useValue().includes(id);
+  const listId = useId();
+  const count = (state: WorkflowState) => runs.filter((r) => r.state === state).length;
+  const [failed, waiting] = [count("failed"), count("waiting")];
+  return (
+    <section>
+      <h2 className="pb-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => folded.set((now) => (open ? [...now, id] : now.filter((s) => s !== id)))}
+          className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[15px] font-semibold hover:bg-muted/60"
+        >
+          {title}
+          <ChevronDown aria-hidden className={cn("size-4 text-muted-foreground", !open && "-rotate-90")} />
+          {!open && runs.length > 0 && (
+            <span className="ml-auto flex gap-2 text-[13px] whitespace-nowrap font-normal text-muted-foreground tabular-nums">
+              {failed > 0 && <span className="font-medium text-crimson">{failed} failed</span>}
+              {!failed && waiting > 0 && <span className="font-medium text-amber">{waiting} held</span>}
+              {runs.length}
+            </span>
+          )}
+        </button>
+      </h2>
+      {open && <div id={listId}>{children}</div>}
+    </section>
+  );
 }
 
 /** A run, which opens on GitHub. `narrow`: in the rail, where there's no room for its branch, nor to say the usual. */
@@ -115,8 +157,7 @@ export function WorkflowsButton() {
         aria-label="Workflows"
         className="max-h-[min(40rem,var(--radix-popover-content-available-height))] w-100 space-y-3 overflow-y-auto overscroll-contain p-2"
       >
-        <section>
-          <Heading>Running</Heading>
+        <RunSection id="running" title="Running" runs={active}>
           {active.map((run) => (
             <RunRow key={run.id} run={run} now={now} />
           ))}
@@ -141,22 +182,19 @@ export function WorkflowsButton() {
               The GitHub App or token needs read access to Actions.
             </Note>
           )}
-        </section>
+        </RunSection>
         {finished.length > 0 && (
-          <section>
-            <Heading>Just finished</Heading>
+          <RunSection id="finished" title="Just finished" runs={finished}>
             {finished.map((run) => (
               <RunRow key={run.id} run={run} now={now} />
             ))}
-          </section>
+          </RunSection>
         )}
       </PopoverContent>
     </Popover>
   );
 }
 
-const Heading = ({ children }: { children: string }) => <h2 className="px-2.5 py-1 text-[15px] font-semibold">{children}</h2>;
-
-const Note = ({ warn, children }: { warn?: boolean; children: React.ReactNode }) => (
+const Note = ({ warn, children }: { warn?: boolean; children: ReactNode }) => (
   <p className={cn("px-2.5 py-1 text-[13px] break-words", warn ? "text-amber" : "text-muted-foreground")}>{children}</p>
 );
