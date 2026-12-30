@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { mergeRuns, shownRuns, workflowRun, type WorkflowRun } from "./workflows";
+import {
+  duration,
+  hasCurrentJobs,
+  jobsKey,
+  mergeRuns,
+  progressOf,
+  runsWithJobs,
+  shownRuns,
+  workflowJob,
+  workflowRun,
+  type WorkflowRun,
+} from "./workflows";
 
 const NOW = Date.parse("2026-12-30T12:00:00Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -93,5 +104,62 @@ describe("shownRuns", () => {
     const passed = Array.from({ length: 6 }, (_, i) => run({ id: i, state: "passed", updatedAt: at(i + 1) }));
     const runs = [...passed, run({ id: 10, state: "failed", updatedAt: at(50) }), run({ id: 11, state: "skipped", updatedAt: at(0) })];
     expect(shownRuns(runs, NOW).finished.map((r) => r.id)).toEqual([0, 1, 2, 3, 10]);
+  });
+});
+
+describe("jobs", () => {
+  const step = (name: string, status: string, conclusion: string | null = null) => ({ name, status, conclusion, started_at: at(2) });
+  const job = (id: number, status: string, conclusion: string | null, steps: ReturnType<typeof step>[], started_at = at(3)) =>
+    workflowJob.parse({ id, name: `job ${id}`, status, conclusion, started_at, html_url: "", steps });
+  const done = step("Set up", "completed", "success");
+
+  it("says which step the longest running job is on", () => {
+    const jobs = [
+      job(1, "completed", "success", [done]),
+      job(2, "in_progress", null, [done, step("Late", "in_progress")], at(1)),
+      job(3, "in_progress", null, [done, step("Test", "in_progress"), step("Upload", "queued")]),
+    ];
+    expect(jobs[0].steps).toEqual([]);
+    expect(progressOf(run(), jobs)).toMatchObject({ job: { id: 3 }, step: { name: "Test" }, at: { step: 2, of: 3 }, others: 1 });
+  });
+
+  it("names the next step or job when it's between two", () => {
+    expect(progressOf(run(), [job(1, "in_progress", null, [done, step("Test", "pending")])])).toMatchObject({ step: { name: "Test" } });
+    const queued = progressOf(run(), [job(1, "completed", "success", []), job(2, "queued", null, [])]);
+    expect(queued).toMatchObject({ job: { id: 2, startedAt: undefined }, step: undefined, at: undefined });
+    expect(progressOf(run(), [])).toBeUndefined();
+  });
+
+  it("says where a failed run broke, and nothing from before it failed", () => {
+    const failed = run({ state: "failed" });
+    const jobs = [job(1, "completed", "failure", [done, step("Test", "completed", "failure"), step("Upload", "completed", "skipped")])];
+    expect(progressOf(failed, jobs)).toMatchObject({ step: { name: "Test" }, at: { step: 2, of: 3 } });
+    expect(progressOf(failed, [job(1, "in_progress", null, [step("Test", "in_progress")])])).toBeUndefined();
+    expect(progressOf(run({ state: "passed" }), [job(1, "completed", "success", [])])).toBeUndefined();
+  });
+
+  it("reads them again as a run goes on, or once when it changes state", () => {
+    const report = (r: WorkflowRun, seconds: number) => ({
+      runs: [{ id: r.id, key: jobsKey(r), jobs: [] }],
+      fetchedAt: new Date(NOW - seconds * 1000).toISOString(),
+    });
+    const failed = run({ state: "failed", updatedAt: at(1) });
+    expect(hasCurrentJobs(report(run(), 5), [run()], NOW)).toBe(true);
+    expect(hasCurrentJobs(report(run(), 9), [run()], NOW)).toBe(false);
+    expect(hasCurrentJobs(report(run(), 5), [failed], NOW)).toBe(false);
+    expect(hasCurrentJobs(report(failed, 900), [failed], NOW)).toBe(true);
+  });
+
+  it("asks about at most ten runs, those under way first", () => {
+    const running = Array.from({ length: 9 }, (_, i) => run({ id: i }));
+    const rest = (["failed", "waiting", "queued", "passed"] as const).map((state, i) => run({ id: 20 + i, state }));
+    expect(runsWithJobs([...rest, ...running], NOW).map((r) => r.id)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 20]);
+  });
+
+  it("counts seconds, then minutes, then hours", () => {
+    const took = (seconds: number) =>
+      duration({ name: "", state: "running", startedAt: new Date(NOW - seconds * 1000).toISOString() }, NOW);
+    expect([took(8), took(72), took(3900)]).toEqual(["8s", "1m 12s", "1h 5m"]);
+    expect(duration({ name: "", state: "queued" }, NOW)).toBeUndefined();
   });
 });

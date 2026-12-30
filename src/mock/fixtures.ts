@@ -398,6 +398,90 @@ export function workflowRuns() {
   ];
 }
 
+type JobPlan = { name: string; after?: number; steps: [name: string, seconds: number][]; failsAt?: string; held?: boolean };
+const START: JobPlan["steps"] = [
+  ["Set up job", 3],
+  ["Check out the code", 2],
+  ["Install dependencies", 31],
+];
+/** A step that never ends by itself: the run stays under way until an event finishes it. */
+const LONG = 1e6;
+
+/** What the runs that say more than their name do, by run ID. `after`: seconds into the run. */
+const JOBS: Record<number, JobPlan[]> = {
+  901: [
+    { name: "build", steps: [...START, ["Build", 95], ["Upload artifact", 8], ["Post checkout", 1]] },
+    {
+      name: "deploy",
+      after: 142,
+      steps: [
+        ["Set up job", 3],
+        ["Download artifact", 5],
+        ["Run database migrations", 64],
+        ["Deploy to production", 170],
+        ["Smoke test", LONG],
+        ["Tell the team", 2],
+      ],
+    },
+  ],
+  902: [
+    { name: "lint", steps: [...START, ["Lint", 12]] },
+    {
+      name: "test (node 22)",
+      steps: [...START, ["Unit tests", 60], ["Integration tests", LONG], ["Upload coverage", 4]],
+      failsAt: "Integration tests",
+    },
+    { name: "test (node 24)", after: 1, steps: [...START, ["Unit tests", 60], ["Integration tests", LONG], ["Upload coverage", 4]] },
+  ],
+  903: [
+    { name: "build", steps: [...START, ["Build", 40]] },
+    { name: "publish", after: 80, steps: [], held: true },
+  ],
+  905: [
+    { name: "build", steps: [...START, ["Build", 50]] },
+    { name: "e2e", after: 90, steps: [...START, ["Run Playwright tests", 220], ["Upload report", 6]], failsAt: "Run Playwright tests" },
+  ],
+};
+
+/** The jobs of a run as they stand now, so its steps go by while you watch. */
+export function jobsOf(run: ReturnType<typeof workflowRuns>[number]) {
+  const over = run.status === "completed";
+  const end = over ? Date.parse(run.updated_at) : Date.now();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  return (JOBS[run.id] ?? []).map((plan, i) => {
+    const start = Date.parse(run.run_started_at) + (plan.after ?? 0) * 1000;
+    const job = { id: run.id * 10 + i, name: plan.name, html_url: `${run.html_url}/job/${run.id * 10 + i}` };
+    const idle = { conclusion: null, started_at: null, completed_at: null };
+    if (plan.held) return { ...job, ...idle, status: "waiting", steps: [] };
+    let at = start;
+    let failed = false;
+    const steps = plan.steps.map(([name, seconds]) => {
+      const from = Math.min(at, end);
+      at += seconds * 1000;
+      if (failed) return { name, status: "completed", conclusion: "skipped", started_at: iso(from), completed_at: iso(from) };
+      if (from >= end && !over) return { name, status: "queued", ...idle };
+      if (at > end && !over) return { name, status: "in_progress", conclusion: null, started_at: iso(from), completed_at: null };
+      failed = run.conclusion === "failure" && name === plan.failsAt;
+      return {
+        name,
+        status: "completed",
+        conclusion: failed ? "failure" : "success",
+        started_at: iso(from),
+        completed_at: iso(Math.min(at, end)),
+      };
+    });
+    const done = steps.every((s) => s.status === "completed");
+    return {
+      ...job,
+      status: done ? "completed" : "in_progress",
+      conclusion: done ? (failed ? "failure" : "success") : null,
+      started_at: iso(start),
+      completed_at: done ? iso(Math.min(at, end)) : null,
+      steps,
+    };
+  });
+}
+
 /** The overall score over the last month, as the Hub would have kept it. */
 export const scores = (): Reading[] =>
   (

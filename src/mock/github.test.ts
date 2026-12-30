@@ -68,6 +68,12 @@ describe("the fake GitHub", () => {
     expect(await state()).toBeNull();
     await write(auth, "POST", "/mock/next", {});
     expect(await state()).toBe("failure");
+    const { jobs } = await rest<{ jobs: { conclusion: string; steps: { name: string; conclusion: string }[] }[] }>(
+      auth,
+      "/repos/acme/api/actions/runs/902/jobs",
+    );
+    expect(jobs.map((j) => j.conclusion)).toEqual(["success", "failure", "success"]);
+    expect(jobs[1].steps.find((s) => s.conclusion === "failure")?.name).toBe("Integration tests");
   });
 
   it("refuses what it doesn't know", async () => {
