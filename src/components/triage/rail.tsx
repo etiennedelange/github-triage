@@ -11,6 +11,7 @@ import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { SmallTree } from "./tree";
+import { RunRow, RunSection, useShownRuns } from "./workflows";
 
 /** Before "All repos". */
 const REPOS_SHOWN = 6;
@@ -67,7 +68,7 @@ export function Rail({
       {/* Like every pane that scrolls, `relative`: or what is absolute in it (sr-only too) makes the page itself scroll. */}
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
       <div
-        onClick={(e) => (e.target as HTMLElement).closest("a") && onPick()}
+        onClick={(e) => (e.target as HTMLElement).closest("a:not([target])") && onPick()}
         className="relative min-h-0 flex-1 space-y-7 overflow-y-auto overscroll-contain scroll-py-2 px-2.5 py-4"
       >
         <nav aria-label="Pages">
@@ -83,6 +84,7 @@ export function Rail({
             Health
           </Item>
         </nav>
+        <Workflows />
         <nav aria-labelledby="queues-title">
           <Heading id="queues-title">Queues</Heading>
           {shownQueues.map((q) => {
@@ -168,6 +170,31 @@ export function Rail({
         <NotificationsToggle />
       </div>
     </>
+  );
+}
+
+/** Before "Show all". */
+const RUNS_SHOWN = 5;
+
+/** What's under way, then what failed in the last hour. Gone when there's neither: the header's button is always there. */
+function Workflows() {
+  const [all, setAll] = useState(false);
+  const { active, finished, now } = useShownRuns();
+  const runs = [...active, ...finished.filter((r) => r.state === "failed")];
+  if (!runs.length) return null;
+  return (
+    <nav aria-label="Workflows">
+      <RunSection id="rail" title="Workflows" runs={runs}>
+        {runs.slice(0, all ? undefined : RUNS_SHOWN).map((run) => (
+          <RunRow key={run.id} run={run} now={now} narrow />
+        ))}
+        {runs.length > RUNS_SHOWN && (
+          <More open={all} onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${runs.length}`}
+          </More>
+        )}
+      </RunSection>
+    </nav>
   );
 }
 

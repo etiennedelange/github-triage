@@ -144,6 +144,7 @@ const REFETCH: Partial<Record<ServerMessage["type"], string>> = {
   claude: "claude",
   inbox: "inbox",
   security: "security",
+  workflows: "workflows",
 };
 
 /** What the inspector shows of an item isn't in the push. Changed or not, the open one is asked for once. */

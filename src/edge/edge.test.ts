@@ -194,6 +194,25 @@ describe("webhook → changes", () => {
     expect(changesFor("status", status("pending", "main"))).toEqual([]);
   });
 
+  it("takes a workflow run from its own event, and nothing from one it can't read", () => {
+    const workflow_run = {
+      id: 5,
+      name: "Deploy",
+      event: "push",
+      head_branch: "main",
+      status: "in_progress",
+      conclusion: null,
+      html_url: "https://github.com/acme/api/actions/runs/5",
+      created_at: "2026-12-30T10:00:00Z",
+      updated_at: "2026-12-30T10:00:05Z",
+      repository,
+    };
+    expect(changesFor("workflow_run", { action: "in_progress", repository, workflow_run })).toMatchObject([
+      { kind: "workflow", run: { id: 5, repo: "acme/api", name: "Deploy", state: "running" } },
+    ]);
+    expect(changesFor("workflow_run", { action: "in_progress", repository, workflow_run: { id: "x" } })).toEqual([]);
+  });
+
   it("rechecks open PRs only when the default branch moves, and stale branches on any other push", () => {
     expect(changesFor("push", { ref: "refs/heads/main", repository })).toEqual([
       { kind: "repo-prs", repo: "acme/api" },

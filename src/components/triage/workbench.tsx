@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactN
 import { useActivity, useBranches, useInbox, useSecurity, useSession } from "@/client/api";
 import { useMarks } from "@/client/marks";
 import { markSeen, observe, useNews } from "@/client/news";
+import { useNow } from "@/client/now";
 import { createStore } from "@/client/store";
 import { filterHref, navigate, openInbox, parseFilters, useFilters, useNothingOpen, useOnHealth } from "@/client/url";
 import type { Activity } from "@/lib/github/activity";
@@ -166,16 +167,6 @@ function Slide({ open, side, title, children }: { open: boolean; side: "left" | 
  */
 const selection = createStore<{ id?: string; index: number; view?: string; closed?: boolean; at?: number }>({ index: 0 });
 const openItem = (now: { id: string; index: number; view: string }) => selection.set({ ...now, at: Date.now() });
-
-/** Ticks each minute, so ages stay true and snoozed items come back on time. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
 
 /** `value` once it has stayed the same for `ms`. */
 function useSettled<T>(value: T, ms: number): T {

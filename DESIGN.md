@@ -83,6 +83,7 @@ Surfaces and lines are plain neutrals, before the mood (below): the page is the 
 - **12px is the smallest text**, and only for footnotes and keys.
 - **A row says only what helps you pick it:** title, repo, age, and its state if something is off. Labels, passing checks and who commented last are in the inspector; diff size shows only where you're asked to review.
 - **Rows have no buttons.** What you can do is on the page beside them, and on the keys. Repeated on every row, buttons are the loudest thing on screen.
+- **Workflow runs are news, not work.** They have a button in the header and a list in the rail, never a queue or a weight in the score. Running, queued and passed are grey; only "Needs approval" and "Failed" are coloured. The header's button never moves or goes, only its number does.
 - **Normal says nothing.** The header names the connection only when it's down.
 - **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail (a filter never folds one, so picking a repo moves nothing), the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
 - **Motion** answers an action: a row that just changed, panels sliding over, the score's digits rolling and the mood fading as it changes. A state never snaps: its colour, mark and words fade in and out over about 0.4s. Only the large health tree moves all the time; add no others. All off under reduced motion.

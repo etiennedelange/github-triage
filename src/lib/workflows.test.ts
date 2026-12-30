@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { mergeRuns, shownRuns, workflowRun, type WorkflowRun } from "./workflows";
+
+const NOW = Date.parse("2026-12-30T12:00:00Z");
+const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+const run = (o: Partial<WorkflowRun> = {}): WorkflowRun => ({
+  id: 1,
+  attempt: 1,
+  repo: "acme/api",
+  name: "CI",
+  subject: "main",
+  url: "https://github.com/acme/api/actions/runs/1",
+  state: "running",
+  startedAt: at(5),
+  updatedAt: at(5),
+  ...o,
+});
+
+describe("workflowRun", () => {
+  const raw = {
+    id: 7,
+    run_attempt: 2,
+    name: "CI",
+    display_title: "Add retries",
+    event: "pull_request",
+    head_branch: "retries",
+    status: "in_progress",
+    conclusion: null,
+    html_url: "https://github.com/acme/api/actions/runs/7",
+    created_at: at(9),
+    run_started_at: at(4),
+    updated_at: at(3),
+    repository: { full_name: "acme/api" },
+  };
+
+  it("names the pull request, or else the branch", () => {
+    expect(workflowRun.parse(raw)).toMatchObject({ attempt: 2, subject: "Add retries", state: "running", startedAt: at(4) });
+    expect(workflowRun.parse({ ...raw, event: "push" }).subject).toBe("retries");
+    expect(workflowRun.parse({ ...raw, event: "schedule", head_branch: null }).subject).toBe("Add retries");
+  });
+
+  it.each([
+    ["requested", null, "queued"],
+    ["pending", null, "queued"],
+    ["waiting", null, "waiting"],
+    ["completed", "action_required", "waiting"],
+    ["completed", "timed_out", "failed"],
+    ["completed", "skipped", "skipped"],
+    ["completed", "success", "passed"],
+  ])("reads %s, %s as %s", (status, conclusion, state) => {
+    expect(workflowRun.parse({ ...raw, status, conclusion }).state).toBe(state);
+  });
+});
+
+describe("mergeRuns", () => {
+  it("ignores what arrives late, even within the same second", () => {
+    const done = [run({ state: "passed", updatedAt: at(1) })];
+    expect(mergeRuns(done, [run({ updatedAt: at(1) })], NOW)).toBe(done);
+    expect(mergeRuns(done, [run({ updatedAt: at(0) })], NOW)).toBe(done);
+    const running = [run()];
+    expect(mergeRuns(running, [run({ state: "queued" })], NOW)).toBe(running);
+  });
+
+  it("moves a run on, and starts it over when it's rerun", () => {
+    const failed = mergeRuns([run()], [run({ state: "failed", updatedAt: at(1) })], NOW);
+    expect(failed).toEqual([run({ state: "failed", updatedAt: at(1) })]);
+    const again = run({ attempt: 2, state: "queued", updatedAt: at(0) });
+    expect(mergeRuns(failed, [again], NOW)).toEqual([again]);
+  });
+
+  it("drops what finished over an hour ago, and never adds it", () => {
+    const old = run({ state: "passed", updatedAt: at(61) });
+    expect(mergeRuns([old], [], NOW)).toEqual([]);
+    expect(mergeRuns([], [old], NOW)).toEqual([]);
+    const long = run({ updatedAt: at(600) });
+    expect(mergeRuns([long], [], NOW)).toEqual([long]);
+  });
+});
+
+describe("shownRuns", () => {
+  it("puts what waits for you first, then the longest running", () => {
+    const runs = [
+      run({ id: 1, state: "queued" }),
+      run({ id: 2, startedAt: at(2) }),
+      run({ id: 3, startedAt: at(8) }),
+      run({ id: 4, state: "waiting" }),
+    ];
+    expect(shownRuns(runs, NOW).active.map((r) => r.id)).toEqual([4, 3, 2, 1]);
+  });
+
+  it("shows five finished runs, never at the cost of a failure, and no skipped ones", () => {
+    const passed = Array.from({ length: 6 }, (_, i) => run({ id: i, state: "passed", updatedAt: at(i + 1) }));
+    const runs = [...passed, run({ id: 10, state: "failed", updatedAt: at(50) }), run({ id: 11, state: "skipped", updatedAt: at(0) })];
+    expect(shownRuns(runs, NOW).finished.map((r) => r.id)).toEqual([0, 1, 2, 3, 10]);
+  });
+});

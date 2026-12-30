@@ -15,6 +15,7 @@ import { toggleRail } from "./context";
 import { LiveStatus, NewVersion, SyncButton } from "./live";
 import { openShortcuts } from "./shortcuts";
 import { Logo, useMood, useTabIcon } from "./tree";
+import { WorkflowsButton } from "./workflows";
 import { Warnings, type Warning } from "./warnings";
 
 /** `query`: what the list is searched for. `health`: the overall score, once known. */
@@ -47,6 +48,7 @@ export function Header({ query, health, warnings = [] }: { query?: string; healt
         <Warnings warnings={warnings} />
         <NewVersion />
         <SyncButton />
+        <WorkflowsButton />
         <ThemeToggle />
         <Account />
       </div>

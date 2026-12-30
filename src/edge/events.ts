@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { CLAUDE_BOT, claudeBranchIssue, type ClaudeSignal } from "@/lib/claude";
 import type { ActivityEvent } from "@/lib/github/activity";
+import { workflowRun, type WorkflowRun } from "@/lib/workflows";
 import { codeScanningAlert, dependabotAlert, secretScanningAlert, type AlertSource, type SecurityAlert } from "@/lib/triage";
 
 /** A PR or issue to refetch, as "owner/name#number". */
@@ -32,6 +33,8 @@ export type Change =
   | { kind: "branches"; repo: string }
   /** Progress on a "Fix with Claude" run; ignored unless we started one for that issue. */
   | { kind: "claude"; signal: ClaudeSignal }
+  /** A workflow run was requested, started or finished. */
+  | { kind: "workflow"; run: WorkflowRun }
   /** The installation's repo set changed: only a full refetch can tell what's visible now. */
   | { kind: "resync" };
 
@@ -49,6 +52,8 @@ const payload = z.looseObject({
   check_suite: z
     .looseObject({ head_branch: z.string().nullish(), pull_requests: z.array(z.looseObject({ number: z.number() })) })
     .optional(),
+  /** Parsed on its own: a run that doesn't match must not cost us the rest of the event. */
+  workflow_run: z.unknown().optional(),
   state: z.string().optional(),
   branches: z.array(z.looseObject({ name: z.string() })).optional(),
   alert: z.looseObject({ number: z.number(), html_url: z.string() }).optional(),
@@ -117,6 +122,12 @@ export function changesFor(event: string, raw: unknown): Change[] {
       // GitHub names neither the branch nor the PR when the push was to a fork.
       else if (!branch && !prs.length) out.push({ kind: "repo-checks", repo });
       return out;
+    }
+
+    // Needs the App subscribed to Workflow run events. It carries the whole run, so nothing is read back.
+    case "workflow_run": {
+      const run = workflowRun.safeParse(p.workflow_run);
+      return run.success ? [{ kind: "workflow", run: run.data }] : [];
     }
 
     // Needs the App subscribed to Status events: the older API that some CI services still use.
