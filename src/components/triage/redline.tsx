@@ -15,7 +15,12 @@ import { rowId } from "./row";
  * stands in the margin, until you've seen the item. What it does over time is in globals.css.
  */
 
-const GLYPH = { new: "+", changed: "~", cleared: "−" } as const;
+const GLYPH = {
+  // As wide as the characters are, so it stands in the same column.
+  new: <span className="mx-[1.5px] inline-block size-1.5 rounded-full bg-current align-middle" />,
+  changed: "~",
+  cleared: "−",
+};
 const WORDS = { new: "New", changed: "Changed", cleared: "Cleared" } as const;
 
 /** For the element that carries the change: the CSS plays by these. */
