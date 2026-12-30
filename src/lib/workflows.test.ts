@@ -105,6 +105,18 @@ describe("shownRuns", () => {
     const runs = [...passed, run({ id: 10, state: "failed", updatedAt: at(50) }), run({ id: 11, state: "skipped", updatedAt: at(0) })];
     expect(shownRuns(runs, NOW).finished.map((r) => r.id)).toEqual([0, 1, 2, 3, 10]);
   });
+
+  it("lets go of a failure once the same workflow runs again there", () => {
+    const old = run({ id: 1, branch: "main", state: "failed", startedAt: at(9) });
+    const failed = (o: Partial<WorkflowRun>) =>
+      shownRuns([old, run({ id: 2, branch: "main", startedAt: at(1), ...o })], NOW).failed.map((r) => r.id);
+    expect(failed({ state: "running" })).toEqual([]);
+    expect(failed({ state: "passed" })).toEqual([]);
+    expect(failed({ state: "failed" })).toEqual([2]);
+    expect(failed({ state: "cancelled" })).toEqual([1]);
+    expect(failed({ state: "passed", startedAt: at(20) })).toEqual([1]);
+    for (const other of [{ name: "Deploy" }, { branch: "fix" }, { repo: "acme/web" }]) expect(failed(other)).toEqual([1]);
+  });
 });
 
 describe("jobs", () => {
