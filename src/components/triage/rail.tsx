@@ -11,7 +11,7 @@ import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay, useWorkbench } from "./context";
 import { NotificationsToggle } from "./notifications";
 import { SmallTree } from "./tree";
-import { RunRow, RunSection, useShownRuns } from "./workflows";
+import { RunRows, RunSection, useShownRuns } from "./workflows";
 
 /** Before "All repos". */
 const REPOS_SHOWN = 6;
@@ -185,9 +185,7 @@ function Workflows() {
   return (
     <nav aria-label="Workflows">
       <RunSection id="rail" title="Workflows" runs={runs}>
-        {runs.slice(0, all ? undefined : RUNS_SHOWN).map((run) => (
-          <RunRow key={run.id} run={run} now={now} narrow />
-        ))}
+        <RunRows runs={runs.slice(0, all ? undefined : RUNS_SHOWN)} now={now} narrow />
         {runs.length > RUNS_SHOWN && (
           <More open={all} onClick={() => setAll(!all)}>
             {all ? "Show fewer" : `Show all ${runs.length}`}

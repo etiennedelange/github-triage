@@ -11,12 +11,12 @@ import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from 
 import { fetchDefaultBranches, fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
-import { fetchRuns, toReport } from "@/lib/github/workflows";
+import { fetchJobs, fetchRuns, toReport } from "@/lib/github/workflows";
 import { applyAlerts, type AlertChange } from "@/lib/live";
 import { logScore, type Counts, type Reading, type Score, type ScoreLog } from "@/lib/score";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
-import { mergeRuns, type WorkflowReport } from "@/lib/workflows";
+import { hasCurrentJobs, mergeRuns, runsWithJobs, type WorkflowJobsReport, type WorkflowReport } from "@/lib/workflows";
 import type { MockWrite } from "@/mock/github";
 
 import { HUB_PREFIX, isMocked, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
@@ -162,6 +162,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       "branches",
       "branchesChanged",
       "workflows",
+      "workflowJobs",
       "graphqlPausedUntil",
       "pushSubs",
     ]);
@@ -424,6 +425,21 @@ export class Hub extends DurableObject<EdgeEnv> {
         // Webhooks may have moved some on while GitHub was answering.
         const latest = await this.ctx.storage.get<WorkflowReport>("workflows");
         return toReport(latest?.runs ?? [], read, fetchedAt);
+      },
+    );
+  }
+
+  /** The jobs and steps of the runs under way or failed. Read only while a tab shows them, and once for all tabs. */
+  async getWorkflowJobs(): Promise<Result<WorkflowJobsReport>> {
+    const wanted = async () => runsWithJobs((await this.ctx.storage.get<WorkflowReport>("workflows"))?.runs ?? []);
+    return this.snapshot(
+      "workflowJobs",
+      {},
+      async (cached: WorkflowJobsReport) => hasCurrentJobs(cached, await wanted()),
+      async (cached) => {
+        const fetchedAt = new Date().toISOString();
+        const runs = await wanted();
+        return { runs: await this.withAuth((auth) => fetchJobs(auth, runs, cached?.runs ?? [])), fetchedAt };
       },
     );
   }

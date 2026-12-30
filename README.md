@@ -34,7 +34,7 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **Only what needs action**, under **Filter**, is on by default and leaves out the queues that can wait; a line under the list says how many items that is. Picking a queue always shows all of it. The repo, priority and search filters and **Hide bots** combine with it, live in the URL, and every count is the number of rows you get by clicking it.
 
-**Workflows**, the button in the header, counts the GitHub Actions runs under way on your repos: running, queued, or held for an approval, which turns the count amber. It opens a list of them and of the last five that finished in the past hour; each opens on GitHub. The rail lists the same runs above the queues while something is under way or failed in the past hour, five until you choose **Show all**. Click a heading to fold its list to a count; that is remembered. Runs are not in the inbox and don't count towards your health.
+**Workflows**, the button in the header, counts the GitHub Actions runs under way on your repos: running, queued, or held for an approval, which turns the count amber. It opens a list of them and of the last five that finished in the past hour; each opens on GitHub. The rail lists the same runs above the queues while something is under way or failed in the past hour, five until you choose **Show all**. Under a run is the step it is on, such as **test › Integration tests 5/6**, or the one it failed at; click it for all its jobs, with their steps and how long each took. Click a heading to fold its list to a count; that is remembered. Runs are not in the inbox and don't count towards your health.
 
 **The inspector** is the selected item as a page: its description with its Markdown, a PR's checks and the start of its diff, an alert's affected version and fix, a branch's PR. Its buttons, the shortcuts and the command palette all run the same actions; the ones you need less are under **More**. The first button in the header shows the queues and repos beside the list, or hides them; a very wide window starts with them. Below 1024px the page slides over the list.
 
@@ -141,15 +141,15 @@ Deployed, the app is one Cloudflare Worker. You sign in with GitHub, and changes
 
 The browser app is a static Vite + React SPA. The Worker (`src/worker/index.ts`, Hono) never renders HTML; it handles:
 
-| Path                                                                                                                 | What it does                                                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `/auth/login`, `/auth/callback`, `/auth/logout`                                                                      | GitHub App OAuth. Only logins in `ALLOWED_LOGINS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser.  |
-| `/api/github/webhook`                                                                                                | GitHub App webhooks, verified with `X-Hub-Signature-256`. The only path that doesn't need a session.                          |
-| `/api/inbox`, `/api/security`, `/api/branches`, `/api/workflows`, `/api/rate-limits`, `/api/refresh`, `/api/session` | JSON for the app, each a single call to the Hub. Typed end to end with Hono RPC (`src/client/api.ts`).                        |
-| `/api/pr`, `/api/issue`, `/api/alert`, `/api/assignees`                                                              | What the inspector shows about one item, read when you select it.                                                             |
-| `/api/action`                                                                                                        | The only path that changes anything on GitHub. Same-origin POSTs only, each checked against the list in `src/lib/actions.ts`. |
-| `/api/live`                                                                                                          | The dashboard's WebSocket.                                                                                                    |
-| everything else                                                                                                      | The SPA's static files, behind the session check.                                                                             |
+| Path                                                                                                                                        | What it does                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `/auth/login`, `/auth/callback`, `/auth/logout`                                                                                             | GitHub App OAuth. Only logins in `ALLOWED_LOGINS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser.  |
+| `/api/github/webhook`                                                                                                                       | GitHub App webhooks, verified with `X-Hub-Signature-256`. The only path that doesn't need a session.                          |
+| `/api/inbox`, `/api/security`, `/api/branches`, `/api/workflows`, `/api/workflows/jobs`, `/api/rate-limits`, `/api/refresh`, `/api/session` | JSON for the app, each a single call to the Hub. Typed end to end with Hono RPC (`src/client/api.ts`).                        |
+| `/api/pr`, `/api/issue`, `/api/alert`, `/api/assignees`                                                                                     | What the inspector shows about one item, read when you select it.                                                             |
+| `/api/action`                                                                                                                               | The only path that changes anything on GitHub. Same-origin POSTs only, each checked against the list in `src/lib/actions.ts`. |
+| `/api/live`                                                                                                                                 | The dashboard's WebSocket.                                                                                                    |
+| everything else                                                                                                                             | The SPA's static files, behind the session check.                                                                             |
 
 The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds your OAuth tokens and refreshes them. Refresh tokens are single-use, so there's exactly one place that refreshes. It also holds the open tabs' WebSockets, which hibernate so idle tabs cost nothing, and it turns changes into small updates:
 
@@ -158,7 +158,7 @@ The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds y
 - What's too much to send, such as the stale branches, the Hub rereads itself, once, and then tells the tabs to fetch it from the Hub.
 - With no tab open, the Hub does no work. It only notes that something changed, and the next tab to open resyncs once.
 
-Each tab has one WebSocket, which every page and panel shares. While it's up nothing in the browser polls: request budgets, new builds and score changes come over it as well. If it drops, the timers take over until it's back.
+Each tab has one WebSocket, which every page and panel shares. While it's up nothing in the browser polls, except for the steps of a workflow run you're looking at: request budgets, new builds and score changes come over it as well. If it drops, the timers take over until it's back.
 
 The browser overlays these updates on the snapshot it fetched. A change is shown as an edit: the old word is struck out beside the new one, with a `~` in the margin; something new gets a dot, and what is done is struck out and folds away. The marks stay until you open the item, or for a few seconds if you already have it open. If you were in another tab, what you missed plays when you come back; if it is further down the list, a round button takes you there. Comments and labels just update, and what you did yourself is never marked. If a tab could have missed something (it was offline, or it was rendered from an older cached snapshot), it runs **Sync** once. While the connection is up there is no Sync button, as there is nothing to fetch: `r` and the command palette still do it, and the button comes back when the connection is down.
 
@@ -194,19 +194,20 @@ A scan is 3 GitHub calls per repo, which can be well over Cloudflare Workers' pe
 
 ### Realtime coverage
 
-| What                                                                                      | How it updates                                                                                    |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| PRs, issues, checks, branches, stars and alerts on repos with the App installed           | Webhooks, typically within about 2s                                                               |
-| Default branch checks, and so Health                                                      | Webhooks, when the checks finish                                                                  |
-| Checks on PRs from forks, commit statuses (the older API that some CI services still use) | Webhooks; statuses need the App subscribed to Status events                                       |
-| Health's score, line and causes                                                           | Worked out in the browser as the rest changes; each change is pushed to the other tabs            |
-| Other repos (e.g. a review request on a public repo)                                      | A search for PRs and issues involving you that changed since the last check, every 2 minutes      |
-| Workflow runs                                                                             | Webhooks. Every 15 minutes, and every 2 in local mode, also read from the 15 repos pushed to last |
-| Followers and watchers                                                                    | About every 6 minutes                                                                             |
-| Request budgets, a new version of the app                                                 | Every 2 minutes                                                                                   |
-| Anything a lost webhook, or local mode without them, would miss                           | The Hub rereads the lists and stale branches every 15 minutes                                     |
+| What                                                                                      | How it updates                                                                                                                         |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| PRs, issues, checks, branches, stars and alerts on repos with the App installed           | Webhooks, typically within about 2s                                                                                                    |
+| Default branch checks, and so Health                                                      | Webhooks, when the checks finish                                                                                                       |
+| Checks on PRs from forks, commit statuses (the older API that some CI services still use) | Webhooks; statuses need the App subscribed to Status events                                                                            |
+| Health's score, line and causes                                                           | Worked out in the browser as the rest changes; each change is pushed to the other tabs                                                 |
+| Other repos (e.g. a review request on a public repo)                                      | A search for PRs and issues involving you that changed since the last check, every 2 minutes                                           |
+| Workflow runs                                                                             | Webhooks. Every 15 minutes, and every 2 in local mode, also read from the 15 repos pushed to last                                      |
+| The step a workflow run is on                                                             | About every 10 seconds, longer with more than five running, while one runs and a visible tab lists it. GitHub has no webhook for steps |
+| Followers and watchers                                                                    | About every 6 minutes                                                                                                                  |
+| Request budgets, a new version of the app                                                 | Every 2 minutes                                                                                                                        |
+| Anything a lost webhook, or local mode without them, would miss                           | The Hub rereads the lists and stale branches every 15 minutes                                                                          |
 
-The timed ones run in the Hub, once for all tabs, and only while one is open.
+The timed ones run in the Hub, once for all tabs, and only while one is open. Steps are the exception: the tab asks, and the Hub reads them from GitHub once for all tabs.
 
 ## Development
 

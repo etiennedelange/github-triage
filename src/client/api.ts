@@ -2,7 +2,7 @@
 // TanStack Query hooks. TanStack Query does what Next's server rendering + cache did for
 // the UI: fetch once, share across components, refetch on Refresh.
 
-import { notifyManager, QueryClient, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, notifyManager, QueryClient, useQuery } from "@tanstack/react-query";
 import { hc, type ClientResponse } from "hono/client";
 
 import type { BranchReport } from "@/lib/github/branches";
@@ -11,7 +11,7 @@ import type { Result } from "@/lib/github/result";
 import type { Reading, Score } from "@/lib/score";
 import { newest, type Snapshot } from "@/lib/snapshot";
 import type { SecurityAlert } from "@/lib/triage";
-import type { WorkflowReport } from "@/lib/workflows";
+import { jobsKey, type WorkflowReport, type WorkflowRun } from "@/lib/workflows";
 import type { ApiType } from "@/worker";
 
 import { connected } from "./connection";
@@ -107,6 +107,23 @@ export const useWorkflows = () => {
     queryKey: ["workflows"],
     queryFn: () => loadSnapshot<WorkflowReport>("workflows", async (query) => json(await api.workflows.$get({ query }))),
     refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : every),
+  });
+};
+
+/**
+ * Which step each of these runs is on. GitHub announces no steps, so this is asked for on a timer even with the live
+ * connection up, but only while something runs and a visible tab shows it. Asked at once when a run changes state.
+ */
+export const useWorkflowJobs = (runs: WorkflowRun[]) => {
+  const running = runs.some((r) => r.state === "running");
+  return useQuery({
+    queryKey: ["workflow-jobs", ...runs.map(jobsKey)],
+    queryFn: async () => json(await api.workflows.jobs.$get()),
+    enabled: runs.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 8_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : running && 10_000),
   });
 };
 

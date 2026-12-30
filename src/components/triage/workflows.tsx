@@ -12,9 +12,9 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
-import { useWorkflows } from "@/client/api";
+import { useWorkflowJobs, useWorkflows } from "@/client/api";
 import { useNow } from "@/client/now";
 import { createStore } from "@/client/store";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,18 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ago, relativeAge } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import type { Tone } from "@/lib/workbench";
-import { isActive, shownRuns, type WorkflowRun, type WorkflowState } from "@/lib/workflows";
+import {
+  duration,
+  isActive,
+  progressOf,
+  runsWithJobs,
+  shownRuns,
+  type Progress,
+  type WorkflowJob,
+  type WorkflowRun,
+  type WorkflowState,
+  type WorkflowStep,
+} from "@/lib/workflows";
 
 import { loaded } from "./loaded";
 
@@ -83,48 +94,186 @@ export function RunSection({ id, title, runs, children }: { id: Section; title: 
   );
 }
 
-/** A run, which opens on GitHub. `narrow`: in the rail, where there's no room for its branch, nor to say the usual. */
-export function RunRow({ run, now, narrow }: { run: WorkflowRun; now: number; narrow?: boolean }) {
-  const { icon: Icon, tone, words, hint } = STATE[run.state];
-  const age = relativeAge(run.startedAt, now);
+function StateIcon({ state, className }: { state: WorkflowState; className?: string }) {
+  const { icon: Icon, tone } = STATE[state];
   return (
-    <a
-      href={run.url}
-      target="_blank"
-      rel="noreferrer"
+    <Icon
+      aria-hidden
       data-tone={tone}
-      title={[hint, `${run.repo}, ${run.subject}`, "Opens on GitHub"].filter(Boolean).join(". ")}
-      className={cn("group flex gap-2.5 rounded-md px-2.5 hover:bg-muted/60 [a+&]:mt-0.5", narrow ? "py-1" : "py-1.5")}
-    >
-      <Icon
-        aria-hidden
-        className={cn(
-          "mt-[3px] size-4 shrink-0",
-          run.state === "running" ? "text-foreground [&_path]:fill-current" : tone === "slate" ? "text-muted-foreground" : "text-tone",
-        )}
-      />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className={cn("min-w-0 flex-1 truncate text-[15px]", narrow && "text-fg-body")}>{run.name}</span>
-          {!narrow && (
-            <ExternalLink aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground opacity-0 group-hover:opacity-100" />
+      className={cn(
+        "shrink-0",
+        state === "running" ? "text-foreground [&_path]:fill-current" : tone === "slate" ? "text-muted-foreground" : "text-tone",
+        className,
+      )}
+    />
+  );
+}
+
+/** Mounted only while its section is open, so that nobody asks GitHub for steps you don't see. */
+export function RunRows({ runs, now, narrow }: { runs: WorkflowRun[]; now: number; narrow?: boolean }) {
+  const all = loaded(useWorkflows());
+  // For every list the same runs, so that the rail and the popover share one request.
+  const read = loaded(useWorkflowJobs(runsWithJobs(all.state === "ok" ? all.data.runs : [], now)));
+  const report = read.state === "ok" ? read.data : undefined;
+  return runs.map((run) => (
+    <RunRow
+      key={run.id}
+      run={run}
+      now={now}
+      narrow={narrow}
+      jobs={report?.runs.find((r) => r.id === run.id)?.jobs ?? []}
+      readAt={report ? Date.parse(report.fetchedAt) : now}
+    />
+  ));
+}
+
+/**
+ * A run, which opens on GitHub, and under it the step it's on, which unfolds all its jobs.
+ * `narrow`: in the rail, where there's no room for its branch, nor to say the usual.
+ */
+function RunRow({
+  run,
+  now,
+  narrow,
+  jobs,
+  readAt,
+}: {
+  run: WorkflowRun;
+  now: number;
+  narrow?: boolean;
+  jobs: WorkflowJob[];
+  readAt: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const jobsId = useId();
+  const { tone, words, hint } = STATE[run.state];
+  const age = relativeAge(run.startedAt, now);
+  const progress = progressOf(run, jobs);
+  return (
+    <div className="group rounded-md hover:bg-muted/60 [div+&]:mt-0.5">
+      <a
+        href={run.url}
+        target="_blank"
+        rel="noreferrer"
+        data-tone={tone}
+        title={[hint, `${run.repo}, ${run.subject}`, "Opens on GitHub"].filter(Boolean).join(". ")}
+        className={cn("flex gap-2.5 rounded-md px-2.5", narrow ? "py-1" : "py-1.5", progress && "pb-0")}
+      >
+        <StateIcon state={run.state} className="mt-[3px] size-4" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className={cn("min-w-0 flex-1 truncate text-[15px]", narrow && "text-fg-body")}>{run.name}</span>
+            {!narrow && (
+              <ExternalLink aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground opacity-0 group-hover:opacity-100" />
+            )}
+            <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
+              {!isActive(run) ? ago(run.updatedAt, now) : age === "0m" ? "<1m" : age}
+            </span>
+          </span>
+          <span className="flex gap-2.5 text-[13px] text-muted-foreground">
+            <span className={cn("shrink-0", tone !== "slate" && "font-medium text-tone", narrow && run.state === "running" && "sr-only")}>
+              {words}
+            </span>
+            {/* The name alone: the title has its owner, and there's no room for both. */}
+            <span translate="no" className={cn("truncate", !narrow && "max-w-[60%] shrink-0")}>
+              {run.repo.split("/")[1]}
+            </span>
+            {!narrow && run.subject && <span className="min-w-0 truncate">{run.subject}</span>}
+          </span>
+        </span>
+      </a>
+      {progress && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? jobsId : undefined}
+          onClick={() => setOpen(!open)}
+          title={describe(progress)}
+          className={cn(
+            "flex w-full cursor-pointer items-center gap-1.5 rounded-md pr-2.5 pl-9 text-left text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-8",
+            narrow ? "pb-1" : "pb-1.5",
           )}
-          <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
-            {!isActive(run) ? ago(run.updatedAt, now) : age === "0m" ? "<1m" : age}
+        >
+          <span translate="no" className="flex min-w-0 flex-1 gap-1.5">
+            {/* The step is what you came for, so the job's name gives way first. */}
+            <span className={cn("truncate", progress.step && "max-w-[40%] shrink-0")}>{progress.job.name}</span>
+            {progress.step && (
+              <>
+                <span aria-hidden>›</span>
+                <span className="min-w-0 truncate text-foreground">{progress.step.name}</span>
+              </>
+            )}
           </span>
+          {!narrow && progress.others > 0 && (
+            <span className="shrink-0">
+              +{progress.others} {progress.others === 1 ? "job" : "jobs"}
+            </span>
+          )}
+          {progress.at && (
+            <span className="shrink-0 tabular-nums">
+              {progress.at.step}/{progress.at.of}
+            </span>
+          )}
+          <ChevronDown aria-hidden className={cn("size-3.5 shrink-0", !open && "-rotate-90")} />
+        </button>
+      )}
+      {progress && open && (
+        <ul id={jobsId} aria-label={`Jobs of ${run.name}`} className="space-y-1 pr-2.5 pb-2 pl-9 text-[13px]">
+          {jobs.map((job) => (
+            <li key={job.id}>
+              <Line of={job} readAt={readAt} href={job.url} />
+              {job.steps.length > 0 && (
+                <ol className="ml-[7px] border-l pl-3">
+                  {job.steps.map((step, i) => (
+                    <li key={i}>
+                      <Line of={step} readAt={readAt} />
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const describe = ({ job, step, at, others }: Progress) =>
+  [
+    `${STATE[job.state].words}: ${job.name}`,
+    step && at && `Step ${at.step} of ${at.of}: ${step.name}`,
+    others > 0 && `${others} more ${others === 1 ? "job" : "jobs"} like it`,
+  ]
+    .filter(Boolean)
+    .join(". ");
+
+/** A job or a step: how it stands and how long it took, or has taken when GitHub was asked. */
+function Line({ of, readAt, href }: { of: WorkflowStep; readAt: number; href?: string }) {
+  const now = of.state === "running" || of.state === "failed";
+  const name = cn("min-w-0 flex-1 truncate", now ? "text-foreground" : "text-muted-foreground", of.state === "running" && "font-medium");
+  return (
+    <span className="flex items-center gap-1.5 leading-6">
+      <StateIcon state={of.state} className="size-3.5" />
+      <span className="sr-only">{STATE[of.state].words}: </span>
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          translate="no"
+          title={`${of.name}. Opens on GitHub`}
+          className={cn(name, "hover:underline")}
+        >
+          {of.name}
+        </a>
+      ) : (
+        <span translate="no" title={of.name} className={name}>
+          {of.name}
         </span>
-        <span className="flex gap-2.5 text-[13px] text-muted-foreground">
-          <span className={cn("shrink-0", tone !== "slate" && "font-medium text-tone", narrow && run.state === "running" && "sr-only")}>
-            {words}
-          </span>
-          {/* The name alone: the title has its owner, and there's no room for both. */}
-          <span translate="no" className={cn("truncate", !narrow && "max-w-[60%] shrink-0")}>
-            {run.repo.split("/")[1]}
-          </span>
-          {!narrow && run.subject && <span className="min-w-0 truncate">{run.subject}</span>}
-        </span>
-      </span>
-    </a>
+      )}
+      <span className="shrink-0 text-muted-foreground tabular-nums">{duration(of, readAt)}</span>
+    </span>
   );
 }
 
@@ -158,9 +307,7 @@ export function WorkflowsButton() {
         className="max-h-[min(40rem,var(--radix-popover-content-available-height))] w-100 space-y-3 overflow-y-auto overscroll-contain p-2"
       >
         <RunSection id="running" title="Running" runs={active}>
-          {active.map((run) => (
-            <RunRow key={run.id} run={run} now={now} />
-          ))}
+          <RunRows runs={active} now={now} />
           {!active.length && report.state !== "failed" && (
             <Note>
               {report.state === "pending"
@@ -185,9 +332,7 @@ export function WorkflowsButton() {
         </RunSection>
         {finished.length > 0 && (
           <RunSection id="finished" title="Just finished" runs={finished}>
-            {finished.map((run) => (
-              <RunRow key={run.id} run={run} now={now} />
-            ))}
+            <RunRows runs={finished} now={now} />
           </RunSection>
         )}
       </PopoverContent>

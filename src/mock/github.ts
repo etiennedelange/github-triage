@@ -13,6 +13,7 @@ import {
   EVENTS,
   filesOf,
   inbox,
+  jobsOf,
   rateLimit,
   repoCounts,
   ROUND,
@@ -232,6 +233,14 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       ([, repo, id]) => {
         const run = runs.find((r) => r.repository.full_name === repo && r.id === Number(id));
         return run ? ok(run) : NOT_FOUND;
+      },
+    ],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/jobs$/,
+      ([, repo, id]) => {
+        const run = runs.find((r) => r.repository.full_name === repo && r.id === Number(id));
+        return run ? ok({ jobs: jobsOf(run) }) : NOT_FOUND;
       },
     ],
     [

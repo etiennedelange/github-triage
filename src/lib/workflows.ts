@@ -26,6 +26,17 @@ export type WorkflowReport = Snapshot & {
   unchecked: string[];
 };
 
+export type WorkflowStep = { name: string; state: WorkflowState; startedAt?: string; finishedAt?: string };
+export type WorkflowJob = WorkflowStep & {
+  id: number;
+  url: string;
+  /** Only while it runs, or if it failed: nobody asks which step a passed job is on. */
+  steps: WorkflowStep[];
+};
+/** `key`: the state of the run they were read for (see `jobsKey`). */
+export type RunJobs = { id: number; key: string; jobs: WorkflowJob[] };
+export type WorkflowJobsReport = Snapshot & { runs: RunJobs[] };
+
 const ACTIVE: ReadonlySet<WorkflowState> = new Set(["waiting", "running", "queued"]);
 export const isActive = (run: WorkflowRun) => ACTIVE.has(run.state);
 
@@ -81,6 +92,28 @@ export const workflowRun = z
     updatedAt: r.updated_at,
   }));
 
+const stepFields = {
+  name: z.string(),
+  status: z.string().nullable(),
+  conclusion: z.string().nullable(),
+  started_at: z.string().nullish(),
+  completed_at: z.string().nullish(),
+};
+const toStep = (s: z.infer<z.ZodObject<typeof stepFields>>): WorkflowStep => {
+  const state = stateOf(s.status, s.conclusion);
+  // GitHub gives a job that is still queued a start: when it was created.
+  return { name: s.name, state, startedAt: (state !== "queued" && s.started_at) || undefined, finishedAt: s.completed_at ?? undefined };
+};
+
+/** A job as the REST API sends it. */
+export const workflowJob = z
+  .object({ ...stepFields, id: z.number(), html_url: z.string().nullish(), steps: z.array(z.object(stepFields)).nullish() })
+  .transform((j): WorkflowJob => {
+    const job = toStep(j);
+    const steps = job.state === "running" || job.state === "failed" ? (j.steps ?? []).map(toStep) : [];
+    return { ...job, id: j.id, url: j.html_url ?? "", steps };
+  });
+
 /** Webhooks can arrive out of order, and a list GitHub was asked for earlier can land after one. */
 function supersedes(next: WorkflowRun, known: WorkflowRun): boolean {
   if (next.attempt !== known.attempt) return next.attempt > known.attempt;
@@ -130,4 +163,65 @@ export function shownRuns(runs: WorkflowRun[], now = Date.now()): { active: Work
       .slice(0, FINISHED_SHOWN)
       .toSorted(latest),
   };
+}
+
+/** One request each, every few seconds. */
+const MAX_WITH_JOBS = 10;
+
+/** The shown runs whose jobs say something: where a running one is, what a held one waits for, where a failed one broke. */
+export function runsWithJobs(runs: WorkflowRun[], now = Date.now()): WorkflowRun[] {
+  const { active, finished } = shownRuns(runs, now);
+  const of = (list: WorkflowRun[], state: WorkflowState) => list.filter((r) => r.state === state);
+  return [...of(active, "running"), ...of(finished, "failed"), ...of(active, "waiting")].slice(0, MAX_WITH_JOBS);
+}
+
+/** Changes when a run's jobs must be read again. While it runs they change all the time, so then age decides. */
+export const jobsKey = (run: WorkflowRun) => [run.id, run.attempt, run.state, run.state === "running" ? "" : run.updatedAt].join(" ");
+
+/** Longer with many running, so that watching never takes more than 1,800 of GitHub's 5,000 requests an hour. */
+const jobsMaxAge = (running: number) => Math.max(8_000, running * 2_000);
+
+/** Whether the jobs as read will do for these runs. */
+export function hasCurrentJobs(report: WorkflowJobsReport, runs: WorkflowRun[], now = Date.now()): boolean {
+  const known = new Set(report.runs.map((r) => r.key));
+  const running = runs.filter((r) => r.state === "running").length;
+  return runs.every((r) => known.has(jobsKey(r))) && (!running || now - Date.parse(report.fetchedAt) < jobsMaxAge(running));
+}
+
+export type Progress = {
+  job: WorkflowJob;
+  step?: WorkflowStep;
+  /** Which step that is, of how many. */
+  at?: { step: number; of: number };
+  /** Other jobs in the same state. */
+  others: number;
+};
+
+/** The job and step a run is on, broke at, or is held before. Undefined if its jobs don't say. */
+export function progressOf(run: WorkflowRun, jobs: WorkflowJob[]): Progress | undefined {
+  // Between two jobs nothing runs: the next one waits for a runner.
+  const states: WorkflowState[] =
+    run.state === "running" ? ["running", "waiting", "queued"] : run.state === "failed" || run.state === "waiting" ? [run.state] : [];
+  const state = states.find((s) => jobs.some((j) => j.state === s));
+  if (!state) return undefined;
+  const same = jobs.filter((j) => j.state === state).toSorted((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
+  const [job] = same;
+  let index = job.steps.findIndex((s) => s.state === state);
+  // Between two steps: the one about to start.
+  if (index < 0 && state === "running") index = job.steps.findIndex((s) => s.state === "queued");
+  return {
+    job,
+    step: job.steps[index],
+    at: index < 0 ? undefined : { step: index + 1, of: job.steps.length },
+    others: same.length - 1,
+  };
+}
+
+/** How long a job or step took, or has taken by `now`. Undefined if it hasn't started, or did nothing. */
+export function duration({ state, startedAt, finishedAt }: WorkflowStep, now: number): string | undefined {
+  if (!startedAt || state === "skipped" || state === "waiting") return undefined;
+  const seconds = Math.max(0, Math.round(((finishedAt ? Date.parse(finishedAt) : now) - Date.parse(startedAt)) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }

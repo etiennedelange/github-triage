@@ -44,7 +44,7 @@ Message types are in `src/edge/protocol.ts`. `seq` goes up by one per broadcast,
 | Keys                                                                                  | Hold                                                                       |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `tokens`, `teams`, `localLogin`                                                       | OAuth tokens, your teams (a day), the login in local mode                  |
-| `inbox`, `activity`, `branches`, `workflows`                                          | Last good snapshots                                                        |
+| `inbox`, `activity`, `branches`, `workflows`, `workflowJobs`                          | Last good snapshots                                                        |
 | `inboxChangedAt`, `branchesChanged`, `lastEventAt`                                    | What makes a snapshot out of date                                          |
 | `securityReport`, `securityJob`, `alertsDuringScan`                                   | The last scan, a scan in progress, and alerts that changed while it ran    |
 | `starLog`, `followers`, `watchers`                                                    | Stars from webhooks, and who was seen before                               |
