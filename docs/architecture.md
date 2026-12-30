@@ -29,7 +29,7 @@ Three rules live in one place each: which lists an item belongs in (`sectionsFor
 
 1. The Worker checks the signature, answers 202 and passes the event to the Hub of every login in `ALLOWED_LOGINS`.
 2. The Hub drops repeated deliveries, and `changesFor` reduces the event to what changed.
-3. It updates stored scans, stars and Claude runs, and sends notifications. This happens with no tab open too.
+3. It updates stored scans, stars, workflow runs and Claude runs, and sends notifications. This happens with no tab open too.
 4. With a tab open, it puts keys in a queue: a PR or issue, a repo's PRs, a default branch, or a whole list.
 5. The alarm takes the keys that are due, reads them from GitHub in batches and broadcasts the results.
 
@@ -44,7 +44,7 @@ Message types are in `src/edge/protocol.ts`. `seq` goes up by one per broadcast,
 | Keys                                                                                  | Hold                                                                       |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `tokens`, `teams`, `localLogin`                                                       | OAuth tokens, your teams (a day), the login in local mode                  |
-| `inbox`, `activity`, `branches`                                                       | Last good snapshots                                                        |
+| `inbox`, `activity`, `branches`, `workflows`                                          | Last good snapshots                                                        |
 | `inboxChangedAt`, `branchesChanged`, `lastEventAt`                                    | What makes a snapshot out of date                                          |
 | `securityReport`, `securityJob`, `alertsDuringScan`                                   | The last scan, a scan in progress, and alerts that changed while it ran    |
 | `starLog`, `followers`, `watchers`                                                    | Stars from webhooks, and who was seen before                               |

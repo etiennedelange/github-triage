@@ -342,15 +342,61 @@ export function inbox() {
  * What other people do while you watch, one after the other and then from the start, so live changes can be seen
  * without a GitHub: a round of three each time you open the app, and the next round takes them back.
  */
-export const EVENTS: { key: string; checks?: "SUCCESS" | "FAILURE"; state?: "OPEN" | "CLOSED" | "MERGED" }[] = [
-  { key: "acme/api#233", checks: "FAILURE" },
+export const EVENTS: {
+  key: string;
+  checks?: "SUCCESS" | "FAILURE";
+  state?: "OPEN" | "CLOSED" | "MERGED";
+  run?: { id: number; conclusion: string };
+}[] = [
+  { key: "acme/api#233", checks: "FAILURE", run: { id: 902, conclusion: "failure" } },
   { key: "acme/api#237", state: "OPEN" },
-  { key: "acme/api#235", state: "MERGED" },
-  { key: "acme/api#233", checks: "SUCCESS" },
+  { key: "acme/api#235", state: "MERGED", run: { id: 901, conclusion: "success" } },
+  { key: "acme/api#233", checks: "SUCCESS", run: { id: 902, conclusion: "success" } },
   { key: "acme/api#237", state: "CLOSED" },
   { key: "acme/api#235", state: "OPEN" },
 ];
 export const ROUND = 3;
+
+/** GitHub Actions runs, by repo: under way, held, queued and finished. Run 1 is what "Re-run failed checks" finds. */
+export function workflowRuns() {
+  const run = (
+    repo: string,
+    id: number,
+    name: string,
+    on: { branch: string; title?: string },
+    minutes: number,
+    status: string,
+    conclusion: string | null = null,
+  ) => ({
+    id,
+    run_attempt: 1,
+    name,
+    display_title: on.title ?? name,
+    event: on.title ? "pull_request" : "push",
+    head_branch: on.branch,
+    status,
+    conclusion,
+    html_url: `https://github.com/${repo}/actions/runs/${id}`,
+    created_at: ago(minutes / 60),
+    run_started_at: ago(minutes / 60),
+    updated_at: ago((conclusion ? minutes - 3 : minutes) / 60),
+    repository: { full_name: repo },
+  });
+  const [storefront, api, design, dotfiles] = REPOS;
+  const main = { branch: "main" };
+  const old = (repo: string) => run(repo, 1, "CI", { branch: "change-1", title: "An older change" }, 2000, "completed", "failure");
+  return [
+    run(storefront, 901, "Deploy production", main, 6, "in_progress"),
+    run(api, 902, "CI", { branch: "change-233", title: "Add rate limiting to public endpoints" }, 2, "in_progress"),
+    run(design, 903, "Release and publish to every registry", { branch: "v4.2.0" }, 14, "waiting"),
+    run(storefront, 904, "CI", { branch: "change-141", title: "Checkout: support saved payment methods" }, 0, "queued"),
+    run(api, 905, "E2E tests", main, 9, "completed", "failure"),
+    run(dotfiles, 906, "Lint", main, 14, "completed", "success"),
+    run(storefront, 907, "Claude", main, 20, "completed", "skipped"),
+    run(api, 908, "Nightly backup", main, 41, "completed", "success"),
+    ...REPOS.map(old),
+  ];
+}
 
 /** The overall score over the last month, as the Hub would have kept it. */
 export const scores = (): Reading[] =>

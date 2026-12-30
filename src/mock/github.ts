@@ -18,6 +18,7 @@ import {
   ROUND,
   userRepos,
   VIEWER,
+  workflowRuns,
 } from "./fixtures";
 
 type Inbox = ReturnType<typeof inbox>;
@@ -76,6 +77,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
   const lists: Inbox = inbox();
   const repoBranches = branches();
   const repoAlerts = alerts();
+  const runs = workflowRuns();
   const nodesOf = (s: Section) => lists[s].nodes as Node[];
   const everyNode = SECTIONS.flatMap(nodesOf);
 
@@ -222,7 +224,15 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
     [
       "GET",
       /^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/,
-      () => ok({ workflow_runs: [{ id: 1, status: "completed", conclusion: "failure" }] }),
+      ([, repo]) => ok({ workflow_runs: runs.filter((r) => r.repository.full_name === repo) }),
+    ],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)$/,
+      ([, repo, id]) => {
+        const run = runs.find((r) => r.repository.full_name === repo && r.id === Number(id));
+        return run ? ok(run) : NOT_FOUND;
+      },
     ],
     [
       "POST",
@@ -270,10 +280,12 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       "POST",
       /^\/mock\/next$/,
       () => {
-        const { key, checks, state } = EVENTS[happened++ % EVENTS.length];
+        const { key, checks, state, run } = EVENTS[happened++ % EVENTS.length];
         const node = everyNode.find((n) => keyOf(n) === key)!;
         if (checks && node.commits?.nodes[0]) node.commits.nodes[0].commit.statusCheckRollup.state = checks;
         if (state) node.state = state;
+        const finished = run && runs.find((r) => r.id === run.id);
+        if (finished) Object.assign(finished, { status: "completed", conclusion: run.conclusion, updated_at: new Date().toISOString() });
         touch(node);
         return ok({ key, last: happened % ROUND === 0 });
       },

@@ -11,6 +11,7 @@ import type { Result } from "@/lib/github/result";
 import type { Reading, Score } from "@/lib/score";
 import { newest, type Snapshot } from "@/lib/snapshot";
 import type { SecurityAlert } from "@/lib/triage";
+import type { WorkflowReport } from "@/lib/workflows";
 import type { ApiType } from "@/worker";
 
 import { connected } from "./connection";
@@ -99,6 +100,16 @@ export const useBranches = () =>
     refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : false),
   });
 
+/** GitHub Actions runs. Pushed as they start and finish; without the live connection, asked for as often as the Hub reads them. */
+export const useWorkflows = () => {
+  const every = useOffline(2 * 60_000);
+  return useQuery({
+    queryKey: ["workflows"],
+    queryFn: () => loadSnapshot<WorkflowReport>("workflows", async (query) => json(await api.workflows.$get({ query }))),
+    refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : every),
+  });
+};
+
 /** Pushed every couple of minutes. */
 export const useRateLimits = () =>
   useQuery({
@@ -133,21 +144,23 @@ export const useSecurity = () => {
 };
 
 /**
- * Refresh: the Hub refetches the inbox, stars and stale branches from GitHub and returns them. The security scan isn't
+ * Refresh: the Hub refetches the inbox, stars, stale branches and workflow runs from GitHub and returns them. The security scan isn't
  * redone (it's expensive and runs on its own schedule), but the stored one is reread: it may
  * have finished, or dropped a deleted repo, since this tab loaded it.
  */
 export async function refreshAll(): Promise<void> {
-  const [inbox, activity, branches] = await Promise.all([
+  const [inbox, activity, branches, workflows] = await Promise.all([
     api.refresh.$post().then(json),
     api.activity.$post().then(json),
     api.branches.$post().then(json),
+    api.workflows.$post().then(json),
     queryClient.invalidateQueries({ queryKey: ["security"] }),
   ]);
   notifyManager.batch(() => {
     queryClient.setQueryData(["inbox"], newest(current<Inbox>("inbox"), inbox));
     queryClient.setQueryData(["activity"], activity);
     queryClient.setQueryData(["branches"], newest(current<BranchReport>("branches"), branches));
+    queryClient.setQueryData(["workflows"], newest(current<WorkflowReport>("workflows"), workflows));
   });
   void queryClient.invalidateQueries({ queryKey: ["rate-limits"] });
 }
@@ -158,7 +171,7 @@ export async function refreshAll(): Promise<void> {
  * already under way; if something changed after that one started, the second gets it.
  */
 export async function catchUp(): Promise<void> {
-  const keys = ["inbox", "activity", "branches", "security", "score", "claude"];
+  const keys = ["inbox", "activity", "branches", "security", "score", "claude", "workflows"];
   for (let round = 0; round < 2; round++) {
     await Promise.all(keys.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" }, { cancelRefetch: false })));
   }

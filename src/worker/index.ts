@@ -69,6 +69,10 @@ const api = new Hono<AppEnv>()
     c.json(await hub(c).getBranches({ stored: c.req.valid("query").stored === "1" })),
   )
   .post("/branches", async (c) => c.json(await hub(c).getBranches({ force: true })))
+  .get("/workflows", validator("query", storedQuery), async (c) =>
+    c.json(await hub(c).getWorkflows({ stored: c.req.valid("query").stored === "1" })),
+  )
+  .post("/workflows", async (c) => c.json(await hub(c).getWorkflows({ force: true })))
   .get("/rate-limits", async (c) => c.json(await hub(c).getRateLimits()))
   .post("/refresh", async (c) => c.json(await hub(c).getInbox({ force: true })))
   // One item, for the inspector.

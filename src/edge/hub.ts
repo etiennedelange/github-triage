@@ -11,10 +11,12 @@ import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from 
 import { fetchDefaultBranches, fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
+import { fetchRuns, toReport } from "@/lib/github/workflows";
 import { applyAlerts, type AlertChange } from "@/lib/live";
 import { logScore, type Counts, type Reading, type Score, type ScoreLog } from "@/lib/score";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
+import { mergeRuns, type WorkflowReport } from "@/lib/workflows";
 import type { MockWrite } from "@/mock/github";
 
 import { HUB_PREFIX, isMocked, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
@@ -51,6 +53,13 @@ const BRANCHES_MAX_AGE_MS = 15 * 60_000;
 const INBOX_REREAD_MS = 15 * 60_000;
 /** Until then only repos pushed to are reread. A branch going idle, or a PR closing without a webhook, shows no push. */
 const BRANCHES_READ_ALL_MS = 60 * 60_000;
+
+/** Workflow runs come by webhook; this is only for a delivery that got lost. */
+const WORKFLOWS_MAX_AGE_MS = 15 * 60_000;
+/** Without webhooks, at every poll: a little under POLL_MS, so none is missed by a moment. */
+const WORKFLOWS_LOCAL_MAX_AGE_MS = 90_000;
+/** One request each, so only the repos pushed to last. Webhooks cover the others. */
+const WORKFLOW_REPOS = 15;
 
 /** How often an active Claude run is checked on GitHub when its runs are read. */
 const CLAUDE_CHECK_MS = 20_000;
@@ -93,7 +102,7 @@ type SecurityJob = {
 const LEGACY_KEPT = ["tokens", "localLogin", "starLog", "followers", "watchers", "claudeRuns", "securityReport"];
 
 /** What the tabs hold a copy of: reread here once, then they're told to fetch it from here. */
-type Reread = "inbox" | "activity" | "branches";
+type Reread = "inbox" | "activity" | "branches" | "workflows";
 /** When the tabs last heard of a reread; from when the first one connected. */
 type Told = Partial<Record<Reread, number>>;
 /** Queue keys: a subject ("o/r#12"), every open PR in a repo ("prs:o/r", rechecked once as "prs2:o/r"), its default branch ("main:o/r"). */
@@ -152,6 +161,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       "activity",
       "branches",
       "branchesChanged",
+      "workflows",
       "graphqlPausedUntil",
       "pushSubs",
     ]);
@@ -226,6 +236,8 @@ export class Hub extends DurableObject<EdgeEnv> {
     const signals = changes.flatMap((c) => (c.kind === "claude" ? [c.signal] : []));
     const advanced = signals.length ? await this.advanceClaude(signals) : [];
     const claude = advanced.length > 0;
+    // Runs too: the next tab to open shows what is under way.
+    const workflows = await this.keepRuns(changes.flatMap((c) => (c.kind === "workflow" ? [c.run] : [])));
     // Notifications go out whether or not a tab is open: they're for when none is.
     await this.notify(event, payload, changes, advanced);
     // Before the no-tab return: the stored scan must forget the repo even with nobody watching.
@@ -241,6 +253,7 @@ export class Hub extends DurableObject<EdgeEnv> {
 
     for (const url of goneAlerts) this.broadcast({ type: "alert-gone", at, url });
     if (claude) this.broadcast({ type: "claude", at });
+    if (workflows) this.broadcast({ type: "workflows", at });
     const keys: QueueKey[] = [];
     for (const c of changes) {
       if (c.kind === "subject") keys.push(c.key);
@@ -386,6 +399,47 @@ export class Hub extends DurableObject<EdgeEnv> {
         return this.withAuth((auth) => fetchBranches(auth, owners, Number(this.env.TRIAGE_MAX_REPOS) || 50, previous, repos));
       },
     );
+  }
+
+  private get workflowsMaxAge(): number {
+    return this.localMode ? WORKFLOWS_LOCAL_MAX_AGE_MS : WORKFLOWS_MAX_AGE_MS;
+  }
+
+  /** What GitHub Actions is running, and what just finished. */
+  getWorkflows(options: ReadOptions = {}): Promise<Result<WorkflowReport>> {
+    return this.snapshot(
+      "workflows",
+      options,
+      async (cached: WorkflowReport) => Date.now() - Date.parse(cached.fetchedAt) < this.workflowsMaxAge,
+      async (cached) => {
+        const fetchedAt = new Date().toISOString();
+        const owners = await this.owners();
+        const read = await this.withAuth(async (auth) =>
+          fetchRuns(
+            auth,
+            await (this.localMode ? listOwnedRepos(auth, owners, WORKFLOW_REPOS) : listInstalledRepos(auth, WORKFLOW_REPOS)),
+            cached?.runs ?? [],
+          ),
+        );
+        // Webhooks may have moved some on while GitHub was answering.
+        const latest = await this.ctx.storage.get<WorkflowReport>("workflows");
+        return toReport(latest?.runs ?? [], read, fetchedAt);
+      },
+    );
+  }
+
+  /** Stores what a webhook said of a run; true if that was news. Before the first read there is no report, so its date says "never". */
+  private async keepRuns(runs: WorkflowReport["runs"]): Promise<boolean> {
+    if (!runs.length) return false;
+    const report = (await this.ctx.storage.get<WorkflowReport>("workflows")) ?? {
+      runs: [],
+      unchecked: [],
+      fetchedAt: new Date(0).toISOString(),
+    };
+    const merged = mergeRuns(report.runs, runs);
+    if (merged === report.runs) return false;
+    await this.ctx.storage.put("workflows", { ...report, runs: merged } satisfies WorkflowReport);
+    return true;
   }
 
   /** Started on first use, so "stars since" has a date even before the first star arrives. */
@@ -760,7 +814,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       await this.ctx.storage.put({
         nextPollAt: now + POLL_MS,
         pollSince: now - POLL_OVERLAP_MS,
-        told: { inbox: now, branches: now } satisfies Told,
+        told: { inbox: now, branches: now, workflows: now } satisfies Told,
       });
       await this.schedule();
     }
@@ -816,7 +870,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       const attempt = (what: string, work: () => Promise<void>) => work().catch((err) => console.error(`hub: ${what} failed`, err));
       const items = due.filter(isItemKey);
       if (items.length) await attempt("flush", () => this.flush(items));
-      const rereads = new Set(due.filter((k): k is Reread => k === "inbox" || k === "activity" || k === "branches"));
+      const rereads = new Set(due.filter((k): k is Reread => k === "inbox" || k === "activity" || k === "branches" || k === "workflows"));
       let claude = due.includes("claude");
       if (((await this.ctx.storage.get<number>("nextPollAt")) ?? Infinity) <= now) {
         await this.ctx.storage.put("nextPollAt", now + POLL_MS);
@@ -860,6 +914,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       // Missing: a star came in and reading it back failed.
       ...(!activity || now - Date.parse(activity.fetchedAt) >= ACTIVITY_MAX_AGE_MS ? (["activity"] as const) : []),
       ...(now - (told.branches ?? 0) >= BRANCHES_MAX_AGE_MS ? (["branches"] as const) : []),
+      ...(now - (told.workflows ?? 0) >= this.workflowsMaxAge ? (["workflows"] as const) : []),
     ];
   }
 
@@ -867,9 +922,9 @@ export class Hub extends DurableObject<EdgeEnv> {
   private async reread(key: Reread): Promise<void> {
     // Tells them itself, if there's anything new.
     if (key === "activity") return void (await this.getActivity());
-    const result = key === "inbox" ? await this.getInbox() : await this.getBranches();
+    const result = await (key === "inbox" ? this.getInbox() : key === "branches" ? this.getBranches() : this.getWorkflows());
     // Failed: a tab asking would only make GitHub fail again. For branches the old list was marked out of date, so it says so.
-    if (key === "inbox" && (!result.ok || result.data.stale)) return;
+    if (key !== "branches" && (!result.ok || result.data.stale)) return;
     this.broadcast({ type: key, at: Date.now() });
     const told = (await this.ctx.storage.get<Told>("told")) ?? {};
     await this.ctx.storage.put("told", { ...told, [key]: Date.now() } satisfies Told);
@@ -882,6 +937,8 @@ export class Hub extends DurableObject<EdgeEnv> {
     const at = Date.now();
     await this.ctx.storage.put({ lastEventAt: at, inboxChangedAt: at });
     await this.flush([event.key]);
+    await this.getWorkflows({ force: true });
+    this.broadcast({ type: "workflows", at });
     if (!event.last) await this.enqueue(["mock"], MOCK_NEXT_MS);
   }
 

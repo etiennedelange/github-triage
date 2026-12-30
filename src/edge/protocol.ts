@@ -23,6 +23,8 @@ export type ServerMessage =
   | { type: "branches"; seq: number; at: number }
   /** A "Fix with Claude" run changed: refetch the runs. */
   | { type: "claude"; seq: number; at: number }
+  /** Workflow runs started, moved or finished: refetch them. */
+  | { type: "workflows"; seq: number; at: number }
   /** The Hub reread the lists: refetch them from it. */
   | { type: "inbox"; seq: number; at: number }
   /** A security scan finished: refetch the alerts. */
@@ -50,6 +52,7 @@ export const serverEnvelope = z.looseObject({
     "activity",
     "branches",
     "claude",
+    "workflows",
     "inbox",
     "security",
     "default-branch",

@@ -62,6 +62,14 @@ describe("the fake GitHub", () => {
     expect(await now()).toEqual({ checks: ["passing"], opened: false, merged: false });
   });
 
+  it("finishes a workflow run while you watch", async () => {
+    const auth = signIn();
+    const state = async () => (await rest<{ status: string; conclusion: string }>(auth, "/repos/acme/api/actions/runs/902")).conclusion;
+    expect(await state()).toBeNull();
+    await write(auth, "POST", "/mock/next", {});
+    expect(await state()).toBe("failure");
+  });
+
   it("refuses what it doesn't know", async () => {
     await expect(rest(signIn(), "/nope")).rejects.toMatchObject({ status: 404 });
   });
