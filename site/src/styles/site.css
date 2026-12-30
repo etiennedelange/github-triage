@@ -326,6 +326,14 @@ main {
   color: var(--tone);
   font-weight: 500;
 }
+.marks .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
 .marks del {
   color: var(--fg-subtle);
 }
