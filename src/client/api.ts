@@ -123,7 +123,13 @@ export const useWorkflowJobs = (runs: WorkflowRun[]) => {
     placeholderData: keepPreviousData,
     staleTime: 8_000,
     refetchOnWindowFocus: true,
-    refetchInterval: (q) => (retrying(q.state.data) ? 60_000 : running && 10_000),
+    refetchInterval: (q) => {
+      if (retrying(q.state.data)) return 60_000;
+      if (running) return 10_000;
+      // GitHub didn't answer for one of them: nothing else would ask again.
+      const read = q.state.data?.ok ? q.state.data.data.runs : undefined;
+      return read && runs.some((run) => !read.some((r) => r.key === jobsKey(run))) ? 60_000 : false;
+    },
   });
 };
 
