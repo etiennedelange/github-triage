@@ -1,0 +1,57 @@
+---
+type: Architecture
+title: Architecture
+description: Where code lives, how the Hub's queue and alarm work, what the Hub stores, and the live message rules.
+tags: [architecture, durable-objects, realtime]
+generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
+---
+
+# Overview
+
+A React SPA, a Hono Worker that serves it and its JSON API, and one Hub Durable Object per signed-in login. The README explains [how it fits together](../README.md#how-it-fits-together), [caching](../README.md#caching) and [realtime coverage](../README.md#realtime-coverage). This page covers what you need inside the code.
+
+# Where code lives
+
+| Path                     | Holds                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `src/worker/index.ts`    | Every route. Nearly every `/api` route is one Hub call; their type is what the browser's client uses      |
+| `src/edge/hub.ts`        | The Hub: tokens, stored snapshots, queue, alarm, WebSockets                                               |
+| `src/edge/`              | What the Hub uses: webhook reduction (`events.ts`), targeted reads (`refetch.ts`), push, tokens, protocol |
+| `src/lib/github/`        | GitHub calls: lists, details, scans and writes                                                            |
+| `src/lib/`               | Rules and schemas shared by both sides, mostly pure and tested                                            |
+| `src/client/`            | Browser state: API hooks, URL, live news, sync                                                            |
+| `src/components/triage/` | The interface                                                                                             |
+| `src/mock/`              | A fake GitHub that stands in for `fetch` inside the Hub when `MOCK_GITHUB` is `1`                         |
+
+Three rules live in one place each: which lists an item belongs in (`sectionsFor` in `src/lib/triage.ts`), which queue it is shown in (`src/lib/workbench.ts`), and what an action may be (`src/lib/actions.ts`).
+
+# From webhook to screen
+
+1. The Worker checks the signature, answers 202 and passes the event to the Hub of every login in `ALLOWED_LOGINS`.
+2. The Hub drops repeated deliveries, and `changesFor` reduces the event to what changed.
+3. It updates stored scans, stars and Claude runs, and sends notifications. This happens with no tab open too.
+4. With a tab open, it puts keys in a queue: a PR or issue, a repo's PRs, a default branch, or a whole list.
+5. The alarm takes the keys that are due, reads them from GitHub in batches and broadcasts the results.
+
+There is one alarm for the queue, the two-minute poll and the security scan. `schedule()` sets it to whichever is due first. The poll runs only while a tab is connected; a scan that has started runs to its end.
+
+# Live messages
+
+Message types are in `src/edge/protocol.ts`. `seq` goes up by one per broadcast, so a gap tells a tab that it missed something. On connecting, a tab sends when its snapshot was fetched, and the Hub answers `welcome`, or `resync` if something changed since. Both carry the build ID, so a tab from an older build knows it is out of date.
+
+# What the Hub stores
+
+| Keys                                                                                  | Hold                                                                       |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `tokens`, `teams`, `localLogin`                                                       | OAuth tokens, your teams (a day), the login in local mode                  |
+| `inbox`, `activity`, `branches`                                                       | Last good snapshots                                                        |
+| `inboxChangedAt`, `branchesChanged`, `lastEventAt`                                    | What makes a snapshot out of date                                          |
+| `securityReport`, `securityJob`, `alertsDuringScan`                                   | The last scan, a scan in progress, and alerts that changed while it ran    |
+| `starLog`, `followers`, `watchers`                                                    | Stars from webhooks, and who was seen before                               |
+| `scores`, `scores:counts`                                                             | Score history, and what was open at the last reading                       |
+| `claudeRuns`                                                                          | Progress of "Fix with Claude" runs                                         |
+| `vapid`, `pushSubs`                                                                   | The notification key pair and the browsers subscribed                      |
+| `queue`, `nextPollAt`, `pollSince`, `told`, `seq`, `deliveries`, `graphqlPausedUntil` | Bookkeeping for the alarm, the broadcasts, repeated webhooks and the quota |
+| `adopted`, `mockLog`                                                                  | Migration from the older single Hub, and changes made to the fake GitHub   |
+
+Signing out deletes the tokens, teams, snapshots and push subscriptions, and keeps the history. Snoozed and triaged items are not here: they are in the browser's `localStorage`.
