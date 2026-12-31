@@ -49,6 +49,18 @@ describe("parseUpdates", () => {
 });
 
 describe("judgeUpdate", () => {
+  it("lists every rule, and takes its verdict from them", () => {
+    expect(judgeUpdate(facts()).rules.map((r) => r.state)).toEqual(Array(8).fill("pass"));
+    const major = judgeUpdate(facts({ commits: [commit(message(["hono", "5.0.3", "major"]))], otherUpdateMerged: true }));
+    expect(major.rules.filter((r) => r.state !== "pass")).toEqual([
+      { state: "held", text: "Major version: hono." },
+      { state: "refresh", text: "Another update was merged after its checks ran." },
+    ]);
+    expect(major).toMatchObject({ state: "held", reason: "Major version: hono." });
+    // Dependabot redoes these, so old results don't count against it.
+    expect(judgeUpdate(facts({ mergeState: "dirty", checks: { passed: 0, other: 2 } })).state).toBe("refresh");
+  });
+
   it("says when the app itself can only look", () => {
     expect(judgeUpdate(facts({ canWrite: false }))).toMatchObject({ state: "safe", readOnly: true });
     expect(judgeUpdate(facts())).toMatchObject({ readOnly: false });

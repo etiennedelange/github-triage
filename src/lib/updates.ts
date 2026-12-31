@@ -76,11 +76,16 @@ export type UpdateFacts = {
   methods: MergeMethod[];
 };
 
+/** One line of the checklist the dialog shows. */
+export type UpdateRule = { state: "pass" | "refresh" | "held"; text: string };
+
 export type UpdateVerdict = {
   /** `refresh`: fine, but its checks have to run again on top of what was merged since. */
   state: "safe" | "refresh" | "held";
-  /** Why it isn't safe. */
+  /** Why it isn't safe: the first rule that stopped it. */
   reason?: string;
+  /** Every rule and how it went, in order. The verdict is made from these and nothing else. */
+  rules: UpdateRule[];
   sha: string;
   updates: Update[];
   passed: number;
@@ -93,41 +98,91 @@ export type UpdateVerdict = {
 
 const names = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.join(", "));
 
-export function judgeUpdate(f: UpdateFacts): UpdateVerdict {
-  const theirs = f.commits.filter((c) => c.author === "dependabot[bot]");
-  const updates = theirs.flatMap((c) => parseUpdates(c.message));
-  const edited = theirs.length < f.commits.length;
-  const base = { sha: f.sha, updates, passed: f.checks.passed, method: f.methods[0], edited, readOnly: !f.canWrite };
-  const held = (reason: string): UpdateVerdict => ({ ...base, state: "held", reason });
+const pass = (text: string): UpdateRule => ({ state: "pass", text });
+const refresh = (text: string): UpdateRule => ({ state: "refresh", text });
+const held = (text: string): UpdateRule => ({ state: "held", text });
 
+function origin(f: UpdateFacts): UpdateRule {
   if (!DEPENDABOT.test(f.author)) return held("It isn't Dependabot's.");
   if (!f.open) return held("It's already closed.");
   if (f.draft) return held("It's a draft.");
-  if (!f.canPush || !f.methods.length) return held("You can't merge in this repo.");
-  if (!theirs.length || f.moreCommits) return held("Its commits couldn't all be read.");
+  return pass("Opened by Dependabot.");
+}
+
+const access = (f: UpdateFacts) =>
+  f.canPush && f.methods.length ? pass("You can merge in this repo.") : held("You can't merge in this repo.");
+
+function signatures(f: UpdateFacts): UpdateRule {
+  if (f.moreCommits || !f.commits.some((c) => c.author === "dependabot[bot]")) return held("Its commits couldn't all be read.");
   if (f.commits.some((c) => !c.verified)) return held("It has a commit GitHub can't verify.");
-  // A workflow of yours may repair it, and you may bring it up to date. Anything else is new code to read.
+  return pass("Every commit has a signature GitHub verified.");
+}
+
+/** A workflow of yours may repair it, and you may bring it up to date. Anything else is new code to read. */
+function authors(f: UpdateFacts): UpdateRule {
   const stranger = f.commits.find(
     (c) =>
       c.author !== "dependabot[bot]" &&
       c.author !== "github-actions[bot]" &&
       !(c.parents === 2 && c.author?.toLowerCase() === f.viewer.toLowerCase()),
   );
-  if (stranger) return held(`${stranger.author ?? "Someone"} added a commit to it.`);
+  return stranger ? held(`${stranger.author ?? "Someone"} added a commit to it.`) : pass("Nobody else added code to it.");
+}
 
+function size(updates: Update[]): UpdateRule {
   if (!updates.length) return held("It doesn't say what it updates.");
   const of = (size: UpdateSize | null) => updates.filter((u) => u.size === size).map((u) => u.name);
   if (of("major").length) return held(`Major version: ${names(of("major"))}.`);
   if (of(null).length) return held(`It doesn't say how big the change is: ${names(of(null))}.`);
+  if (updates.length === 1) return pass(`A ${updates[0].size} version.`);
+  return pass(`${updates.length} updates, none of them a major version.`);
+}
 
-  if (f.mergeState === "dirty") return edited ? held("It has conflicts.") : { ...base, state: "refresh", reason: "It has conflicts." };
+function conflicts(f: UpdateFacts, edited: boolean): UpdateRule {
+  if (f.mergeState !== "dirty") return pass("No conflicts.");
+  // Dependabot redoes its own work, but not someone else's.
+  return edited ? held("It has conflicts.") : refresh("It has conflicts.");
+}
+
+function checks(f: UpdateFacts, redone: boolean): UpdateRule {
+  if (redone) return refresh("Its checks run again without the conflicts.");
   if (f.checks.other > 0 || f.mergeState === "unstable") return held("A check failed or is still running.");
   if (f.checks.passed === 0) return held("No checks ran on it.");
-  if (f.mergeState === "behind") return { ...base, state: "refresh", reason: "It's behind its base branch." };
-  if (f.mergeState === "unknown") return held("GitHub is still working out whether it can merge. Try again in a moment.");
-  if (f.mergeState !== "clean") return held("GitHub won't merge it yet: a required review or check is missing.");
-  if (f.otherUpdateMerged) return { ...base, state: "refresh", reason: "Another update was merged after its checks ran." };
-  return { ...base, state: "safe" };
+  return pass(f.checks.passed === 1 ? "Its check passed." : `All ${f.checks.passed} checks passed.`);
+}
+
+function fresh(f: UpdateFacts): UpdateRule {
+  if (f.mergeState === "behind") return refresh("It's behind its base branch.");
+  if (f.otherUpdateMerged) return refresh("Another update was merged after its checks ran.");
+  return pass("No other update was merged since its checks ran.");
+}
+
+export function judgeUpdate(f: UpdateFacts): UpdateVerdict {
+  const theirs = f.commits.filter((c) => c.author === "dependabot[bot]");
+  const updates = theirs.flatMap((c) => parseUpdates(c.message));
+  const edited = theirs.length < f.commits.length;
+  const conflict = conflicts(f, edited);
+  const rules = [origin(f), access(f), signatures(f), authors(f), size(updates)];
+  if (f.mergeState !== "unknown") rules.push(conflict);
+  rules.push(checks(f, conflict.state === "refresh"));
+  if (f.mergeState === "unknown") rules.push(held("GitHub is still working out whether it can merge. Try again in a moment."));
+  // Only what no rule above explains.
+  else if (!["clean", "dirty", "unstable", "behind"].includes(f.mergeState))
+    rules.push(held("GitHub won't merge it yet: a required review or check is missing."));
+  rules.push(fresh(f));
+
+  const stop = rules.find((r) => r.state === "held") ?? rules.find((r) => r.state === "refresh");
+  return {
+    state: !stop || stop.state === "pass" ? "safe" : stop.state,
+    reason: stop?.text,
+    rules,
+    sha: f.sha,
+    updates,
+    passed: f.checks.passed,
+    method: f.methods[0],
+    edited,
+    readOnly: !f.canWrite,
+  };
 }
 
 /** Below 1.0 a minor version may break things too. */
