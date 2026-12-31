@@ -8,7 +8,29 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-31T10:40:37Z" }
 
 # Status
 
-Proposed on 2026-12-31. No code exists. Phase 0 decides whether the rest is worth building.
+Proposed on 2026-12-31. No code exists.
+
+The count that opens Phase 0 is done, and it came out **below the bar for building the repair agent**. Recommended: build Phase 1, fix the `vite` pins at the source, and leave Phases 2 and 3 until the failures change. The owner has not decided yet.
+
+# Result of the count
+
+All 74 failed pull request runs since 2026-10-01 in ten of the owner's repos. Four of the ten had no failures.
+
+| Cause                                                                                       | Runs | What it needs                                            |
+| ------------------------------------------------------------------------------------------- | ---- | -------------------------------------------------------- |
+| `vite`, `vitest` and `vite-plus` versions out of step, or the type errors that come with it | 27   | A script. `vite-plus` lists the matching versions itself |
+| Security audit fails on an advisory the pull request didn't cause                           | 14   | A free check: the default branch has the same problem    |
+| The Claude review action couldn't run, mostly because it refuses bots                       | 11   | Workflow settings                                        |
+| Mistakes on own feature branches, fixed there and merged                                    | 7    | Nothing                                                  |
+| Major framework upgrade that needs a migration                                              | 4    | **An agent**                                             |
+| Test runner failed to start                                                                 | 4    | Unknown. Not caused by the pull request                  |
+| Formatter changed its output after an update                                                | 3    | Run the formatter                                        |
+| Browser test or install timed out                                                           | 3    | A re-run or a sturdier test                              |
+| A test's result changed after a group of 23 updates                                         | 1    | **An agent**, probably                                   |
+
+Update pull requests had four different causes that need a change in the repo; the bar was five. Only two of them, 5 of 74 runs, need judgement.
+
+The version cause was tested in two repos: matching the pins made the failing step pass in both. For the other runs it is inferred from the same error text. Public repos other than this one, and small or experimental repos, were not counted.
 
 # What it does
 
@@ -123,7 +145,7 @@ starting -> working -> ready -> approved -> pr-open
 
 ## 0. Prove it by hand
 
-**First, count (free).** Sort the failed pull request runs of the last three months in your other active repos by cause, as done above. Go on only if at least five different causes needed a code or config change. Otherwise build Phase 1 and stop.
+**First, count (free). Done, see [the result](#result-of-the-count).** Sort the failed pull request runs of the last three months in your other active repos by cause, as done above. Go on only if at least five different causes needed a code or config change. Otherwise build Phase 1 and stop.
 
 **Then, try it.** A local script, no app code. Run #84, #69 and #56 at their current commits, three times each. Keep the commits by SHA, as the pull requests will change.
 
