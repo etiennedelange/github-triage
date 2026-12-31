@@ -1,4 +1,4 @@
-import { CircleArrowUp, RefreshCw } from "lucide-react";
+import { ArrowUp, RefreshCw } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { addReading, catchUp, queryClient, useDeployedBuild, useInbox } from "@/client/api";
@@ -392,9 +392,15 @@ export function NewVersion() {
   const deployed = useDeployedBuild().data?.build;
   if (!outdated && (deployed === undefined || !isNewerBuild(deployed, __BUILD_ID__))) return null;
   return (
-    <Button size="sm" title="A new version of GitHub Triage was deployed. Reload to use it." onClick={() => location.reload()}>
-      <CircleArrowUp data-icon="inline-start" />
-      <span className="hidden sm:inline">New version:</span> Reload
+    <Button
+      variant="ghost"
+      size="sm"
+      title="A new version of GitHub Triage was deployed. Reload to use it."
+      onClick={() => location.reload()}
+      className="bg-pink-wash hover:bg-primary/20 motion-safe:animate-[appear_0.4s_ease-out] dark:hover:bg-primary/25"
+    >
+      <ArrowUp data-icon="inline-start" className="text-primary" />
+      Update
     </Button>
   );
 }
