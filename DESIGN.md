@@ -60,7 +60,7 @@ Surfaces and lines are plain neutrals, before the mood (below): the page is the 
 | Violet  | Branch hygiene, and nothing else                                                 |
 | Slate   | Can wait: drafts, lower alerts, bots, stars                                      |
 
-**Pink is the app's own**, and the one hue that isn't a tone. It is on the filled button and, as a wash, the row you're on: where you are and the way forward. Nowhere else, or it stops standing out. The logo keeps the colour of your health.
+**Pink is the app's own**, and the one hue that isn't a tone. It is on the filled button and, as a wash, the row you're on and the header's Update: where you are and the way forward. Nowhere else, or it stops standing out. The logo keeps the colour of your health.
 
 ## Rules
 

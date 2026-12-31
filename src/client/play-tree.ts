@@ -10,6 +10,11 @@ const WIDTH = 432 * 1.15;
 const FRAME_MS = 1000 / 30;
 /** After a pause (another tab, scrolled away) it goes on from where it was, rather than catching up. */
 const LONGEST_STEP = 0.1;
+/** Of the canvas, in its own pixels: zoomed far in, it goes soft rather than slow. */
+const WIDEST = 3000;
+
+/** Screen pixels to a CSS pixel. A pinch zooms without changing `devicePixelRatio`. */
+const density = () => (devicePixelRatio || 1) * Math.max(1, window.visualViewport?.scale ?? 1);
 
 export type PlayingTree = { set: (score: number) => void; stop: () => void };
 
@@ -54,6 +59,18 @@ export function playTree(canvas: HTMLCanvasElement, score: number): PlayingTree 
   let visible = true;
   let frame = 0;
   let last = 0;
+  let drawnFor = 0;
+
+  /** As many pixels as the screen has there, or its edges show steps. */
+  function fit() {
+    drawnFor = density();
+    const ratio = Math.min(drawnFor, WIDEST / Math.max(1, canvas.clientWidth));
+    const [width, height] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
+    if (width === canvas.width && height === canvas.height) return;
+    canvas.width = width;
+    canvas.height = height;
+    draw();
+  }
 
   function draw() {
     const scale = canvas.width / WIDTH;
@@ -137,6 +154,8 @@ export function playTree(canvas: HTMLCanvasElement, score: number): PlayingTree 
     if (now - last < FRAME_MS - 4) return;
     motion.step(Math.min(LONGEST_STEP, (now - last) / 1000));
     last = now;
+    // Also when the window moves to another screen, which no event tells of.
+    if (drawnFor !== density()) fit();
     draw();
   }
   /** The browser stops asking for frames in a hidden tab by itself. */
@@ -148,13 +167,9 @@ export function playTree(canvas: HTMLCanvasElement, score: number): PlayingTree 
     } else if (visible) frame = requestAnimationFrame(tick);
   }
 
-  const resized = new ResizeObserver(() => {
-    const ratio = Math.min(2, devicePixelRatio || 1);
-    canvas.width = Math.round(canvas.clientWidth * ratio);
-    canvas.height = Math.round(canvas.clientHeight * ratio);
-    draw();
-  });
+  const resized = new ResizeObserver(fit);
   resized.observe(canvas);
+  window.visualViewport?.addEventListener("resize", fit);
   const seenOnScreen = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     run();
@@ -180,6 +195,7 @@ export function playTree(canvas: HTMLCanvasElement, score: number): PlayingTree 
     stop() {
       cancelAnimationFrame(frame);
       resized.disconnect();
+      window.visualViewport?.removeEventListener("resize", fit);
       seenOnScreen.disconnect();
       themed.disconnect();
       still.removeEventListener("change", run);
