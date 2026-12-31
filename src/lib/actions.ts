@@ -55,6 +55,10 @@ export const actionRequest = z.union([
   z.object({ type: z.literal("request-changes"), ...subject, sha: sha.optional(), body: text.min(1) }),
   z.object({ type: z.literal("comment"), ...subject, body: text.min(1) }),
   z.object({ type: z.literal("merge"), ...subject, sha, method: z.enum(MERGE_METHODS) }),
+  /** A Dependabot update judged safe, and judged again before it's merged. The Worker picks the method. */
+  z.object({ type: z.literal("merge-update"), ...subject, sha }),
+  /** Puts an update on top of what was merged since, so its checks run again. */
+  z.object({ type: z.literal("refresh-update"), ...subject, sha }),
   z.object({ type: z.literal("rerun"), ...subject }),
   /** Without a login: to you. */
   z.object({
@@ -90,6 +94,8 @@ export const PERMISSION: Record<ActionType, { name: string; scope: string }> = {
   "request-changes": { name: "Pull requests", scope: "repo" },
   comment: { name: "Issues and Pull requests", scope: "repo" },
   merge: { name: "Contents", scope: "repo" },
+  "merge-update": { name: "Contents (and Workflows, if it changes one)", scope: "repo" },
+  "refresh-update": { name: "Pull requests", scope: "repo" },
   rerun: { name: "Actions", scope: "repo" },
   assign: { name: "Issues", scope: "repo" },
   "delete-branch": { name: "Contents", scope: "repo" },
@@ -103,6 +109,7 @@ export function explainFailure(type: ActionType, error: { message: string; statu
   if (error.status === 403 || error.status === 404) {
     return `GitHub refused (${error.message}). This needs write access to ${name} (classic token: ${scope}), and to the repo.`;
   }
-  if (type === "merge" && error.status === 409) return "New commits were pushed since you looked. Review them, then merge.";
+  if ((type === "merge" || type === "merge-update") && error.status === 409)
+    return "New commits were pushed since you looked. Review them, then merge.";
   return error.message;
 }

@@ -4,12 +4,13 @@ import { CircleCheck, CircleX, ExternalLink, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import { act } from "@/client/act";
-import { useAssignees, usePrDetail } from "@/client/api";
+import { act, runUpdates } from "@/client/act";
+import { useAssignees, usePrDetail, useUpdateVerdicts } from "@/client/api";
 import { dismissToast, useToasts } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DISMISS_REASONS, type ActionRequest, type MergeMethod } from "@/lib/actions";
+import { earlyMinors, planUpdates, type UpdateVerdict } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import type { ItemOf } from "@/lib/workbench";
 
@@ -49,6 +50,8 @@ function Body({ request }: { request: DialogRequest }) {
       return <BranchForm type={request.type} item={request.item} />;
     case "dismiss":
       return <DismissForm item={request.item} />;
+    case "updates":
+      return <UpdatesForm items={request.items} />;
   }
 }
 
@@ -340,6 +343,115 @@ function DismissForm({ item }: { item: ItemOf<"alert"> }) {
         </select>
       </label>
       {secret && <p className="text-muted-foreground">This doesn't revoke the key. Do that with its provider first.</p>}
+    </Form>
+  );
+}
+
+const PLACES = 3;
+const brief = ({ updates }: UpdateVerdict) =>
+  updates
+    .slice(0, PLACES)
+    .map((u) => `${u.name} ${u.version}`)
+    .join(", ") + (updates.length > PLACES ? ` and ${updates.length - PLACES} more` : "");
+
+/** Merges every Dependabot update that's safe, after showing what that comes to. */
+function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
+  // As they were when you asked: the list behind changes while this is open.
+  const [items] = useState(given);
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const query = useUpdateVerdicts(items.map((i) => i.pr));
+  const read = items.flatMap((item) => {
+    const answer = query.data?.get(item.pr.url);
+    return answer ? [{ item, repo: item.repo, answer }] : [];
+  });
+  const fit = read.flatMap(({ item, repo, answer }) =>
+    answer.ok && answer.data.state !== "held" ? [{ item, repo, verdict: answer.data }] : [],
+  );
+  const held = read.flatMap(({ item, answer }) =>
+    !answer.ok
+      ? [{ item, reason: `Couldn't be checked: ${answer.error.message}` }]
+      : answer.data.state === "held"
+        ? [{ item, reason: answer.data.reason }]
+        : [],
+  );
+  const plan = planUpdates(fit.filter((f) => !off.has(f.item.id)));
+  const steps = new Map(plan.map((p) => [p.item.id, p.step]));
+  const merges = plan.filter((p) => p.step === "merge").length;
+  const refreshes = plan.length - merges;
+  const toggle = (id: string) => setOff((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set(s).add(id)));
+
+  return (
+    <Form
+      key={query.data ? "ready" : "loading"}
+      title="Merge safe updates?"
+      subject="Dependabot's minor and patch updates whose checks all passed. Each is checked once more before it's merged."
+      confirm={merges ? `Merge ${merges}${refreshes ? `, re-check ${refreshes}` : ""}` : refreshes ? `Re-check ${refreshes}` : "Merge"}
+      disabled={plan.length === 0}
+      focusConfirm={plan.length > 0}
+      onConfirm={() => void runUpdates(plan.map(({ item, verdict, step }) => ({ item, step, sha: verdict.sha })))}
+    >
+      {!query.data ? (
+        <div aria-busy aria-label="Checking each update" className="space-y-2">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+      ) : (
+        <div className="-mx-2 max-h-[45vh] space-y-4 overflow-y-auto px-2">
+          {fit.length === 0 && <p className="text-muted-foreground">None of them can be merged without a look.</p>}
+          {fit.length > 0 && (
+            <ul className="space-y-3">
+              {fit.map(({ item, verdict }) => {
+                const early = earlyMinors(verdict.updates);
+                const step = steps.get(item.id);
+                return (
+                  <li key={item.id}>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={!off.has(item.id)}
+                        onChange={() => toggle(item.id)}
+                        className="mt-1 size-4 shrink-0 accent-primary"
+                      />
+                      <span className="min-w-0 break-words">
+                        <Subject item={item} />
+                        <span className="block text-[13px] text-muted-foreground">
+                          {brief(verdict)}. {verdict.passed} {verdict.passed === 1 ? "check" : "checks"} passed.
+                        </span>
+                        {early.length > 0 && (
+                          <span className="block text-[13px] text-amber">
+                            Below 1.0, so a minor version may break things: {early.join(", ")}.
+                          </span>
+                        )}
+                        {step === "refresh" && (
+                          <span className="block text-[13px] text-muted-foreground">
+                            Not merged yet: {verdict.reason ?? "Another update in this repo goes first."} Its checks run again.
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {held.length > 0 && (
+            <div className="space-y-2 border-t pt-3">
+              <h3 className="text-[13px] text-muted-foreground">Left for you</h3>
+              <ul className="space-y-2">
+                {held.map(({ item, reason }) => (
+                  <li key={item.id} className="break-words">
+                    <a href={item.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                      <Subject item={item} />
+                    </a>
+                    <span className="block text-[13px] text-muted-foreground">{reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+      {merges > 0 && <p className="text-muted-foreground">Repos that deploy from their main branch will deploy.</p>}
     </Form>
   );
 }

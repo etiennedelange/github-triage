@@ -6,6 +6,7 @@ import { keepPreviousData, notifyManager, QueryClient, useQuery } from "@tanstac
 import { hc, type ClientResponse } from "hono/client";
 
 import type { BranchReport } from "@/lib/github/branches";
+import { mapLimit } from "@/lib/github/http";
 import type { Inbox } from "@/lib/github/inbox";
 import type { Result } from "@/lib/github/result";
 import type { Reading, Score } from "@/lib/score";
@@ -216,6 +217,29 @@ export const usePrDetail = (pr: { url: string; repo: string; number: number; upd
       json(await api.pr.$get({ query: { repo: pr.repo, number: String(pr.number) } })),
     ),
   );
+
+/** GitHub is asked about each update several times, so only a few at once. */
+const UPDATES_AT_ONCE = 4;
+
+/** Whether each Dependabot update can be merged, read fresh every time you ask. By URL. */
+export const useUpdateVerdicts = (prs: { url: string; repo: string; number: number }[]) =>
+  useQuery({
+    queryKey: ["updates", ...prs.map((p) => p.url)],
+    queryFn: async () =>
+      new Map(
+        await mapLimit(prs, UPDATES_AT_ONCE, async ({ url, repo, number }) => {
+          const read = api.update.$get({ query: { repo, number: String(number) } }).then(json);
+          // One that can't be read doesn't stop the others.
+          const verdict = await read.catch((err: unknown) => ({
+            ok: false as const,
+            error: { message: err instanceof Error ? err.message : String(err) },
+          }));
+          return [url, verdict] as const;
+        }),
+      ),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
 
 export const useIssueDetail = (issue: { url: string; repo: string; number: number; updatedAt: string }, enabled: boolean) =>
   useQuery(

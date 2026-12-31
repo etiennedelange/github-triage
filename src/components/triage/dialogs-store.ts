@@ -7,7 +7,9 @@ export type DialogRequest =
   | { type: "comment"; item: ItemOf<"pr"> | ItemOf<"issue"> }
   | { type: "assign"; item: ItemOf<"issue"> }
   | { type: "delete" | "archive"; item: ItemOf<"branch"> }
-  | { type: "dismiss"; item: ItemOf<"alert"> };
+  | { type: "dismiss"; item: ItemOf<"alert"> }
+  /** Every Dependabot update that may be safe. Each is checked before it's offered. */
+  | { type: "updates"; items: ItemOf<"pr">[] };
 
 export const dialog = createStore<DialogRequest | null>(null);
 export const openDialog = (request: DialogRequest) => dialog.set(request);

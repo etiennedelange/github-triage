@@ -6,6 +6,7 @@ import type { ActionRequest } from "@/lib/actions";
 
 import { rest, write, type GitHubAuth } from "./http";
 import { SCANNERS } from "./security";
+import { mergeUpdate, refreshUpdate } from "./updates";
 
 const pullHead = z.object({ head: z.object({ sha: z.string() }) });
 const runs = z.object({
@@ -33,6 +34,10 @@ export async function performAction(auth: GitHubAuth, viewer: string, action: Ac
       return write(auth, "POST", `${repo}/issues/${action.number}/comments`, { body: action.body });
     case "merge":
       return write(auth, "PUT", `${repo}/pulls/${action.number}/merge`, { sha: action.sha, merge_method: action.method });
+    case "merge-update":
+      return mergeUpdate(auth, viewer, action);
+    case "refresh-update":
+      return refreshUpdate(auth, viewer, action);
     case "rerun":
       return rerunFailed(auth, action.repo, action.number);
     case "assign": {

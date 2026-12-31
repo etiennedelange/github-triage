@@ -28,6 +28,7 @@ type Node = {
   __typename: string;
   number: number;
   url: string;
+  title: string;
   state: string;
   updatedAt: string;
   author: { login: string };
@@ -49,6 +50,15 @@ const shaOf = (key: string) =>
     .toString(16)
     .padStart(8, "0")
     .repeat(5);
+
+/** Dependabot's commit message, from a title like "bump vite from 8.2.0 to 8.3.1". */
+function updateMessage(title: string): string {
+  const [, name, from, to] = title.match(/bump (\S+) from (\S+) to (\S+)/) ?? [];
+  if (!name) return title;
+  const at = from.split(".").findIndex((part, i) => part !== to.split(".")[i]);
+  const list = `- dependency-name: "${name}"\n  dependency-version: ${to}\n  update-type: version-update:semver-${["major", "minor", "patch"][at]}`;
+  return `${title}\n\n---\nupdated-dependencies:\n${list}\n...\n`;
+}
 
 type Variables = { ids?: string[]; owner?: string; name?: string; number?: number } & Record<string, unknown>;
 
@@ -168,6 +178,10 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
     return { viewer: { organizations: { nodes: [] } } };
   }
 
+  /** Dependabot's merged updates per repo, and which of them each redone pull request already has. */
+  const unseen = new Map<string, Set<string>>();
+  const redone = new Map<string, Set<string>>();
+
   let happened = 0;
   const touch = (n: Node) => (n.updatedAt = new Date().toISOString());
 
@@ -176,10 +190,12 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
     [
       "POST",
       /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/,
-      ([, repo, number]) => {
+      ([, repo, number], { body }) => {
         const node = find(repo, number);
         if (!node) return NOT_FOUND;
         node.comments.totalCount++;
+        // Dependabot does it at once here, and its checks pass again.
+        if (body === "@dependabot rebase") redone.set(shaOf(keyOf(node)), new Set(unseen.get(repo)));
         touch(node);
         return ok({ html_url: `https://github.com/${repo}/issues/${number}#issuecomment-1` }, 201);
       },
@@ -196,7 +212,46 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       },
     ],
     ["GET", /^\/repos\/([^/]+\/[^/]+)\/assignees$/, () => ok([VIEWER, "sam-ortiz", "morgan-ng", "riley"].map((login) => ({ login })))],
-    ["GET", /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/, ([, repo, n]) => ok({ head: { sha: shaOf(`${repo}#${n}`) } })],
+    ["GET", /^\/repos\/([^/]+\/[^/]+)$/, () => ok({ permissions: { push: true }, allow_squash_merge: true, allow_merge_commit: true })],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/,
+      ([, repo, n]) => {
+        const node = find(repo, n);
+        if (!node) return NOT_FOUND;
+        const bot = node.author.login.endsWith("[bot]");
+        return ok({
+          state: node.state === "OPEN" ? "open" : "closed",
+          mergeable_state: "clean",
+          user: { login: node.author.login, type: bot ? "Bot" : "User" },
+          head: { sha: shaOf(keyOf(node)) },
+          base: { ref: "main" },
+        });
+      },
+    ],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/commits$/,
+      ([, repo, n]) => {
+        const node = find(repo, n);
+        return node
+          ? ok([{ author: node.author, parents: [{}], commit: { message: updateMessage(node.title), verification: { verified: true } } }])
+          : NOT_FOUND;
+      },
+    ],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/commits\/\w+\/check-runs$/,
+      () => ok({ total_count: 3, check_runs: Array.from({ length: 3 }, () => ({ status: "completed", conclusion: "success" })) }),
+    ],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/compare\/(\w+)\.\.\..+$/,
+      ([, repo, sha]) => {
+        const merged = [...(unseen.get(repo) ?? [])].filter((key) => !redone.get(sha)?.has(key));
+        return ok({ total_commits: merged.length, commits: merged.map(() => ({ author: { login: "dependabot[bot]" } })) });
+      },
+    ],
     ["GET", /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/files$/, ([, repo, n]) => ok(filesOf(`${repo}#${n}`))],
     [
       "POST",
@@ -218,6 +273,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
         if (!node) return NOT_FOUND;
         if (sha !== shaOf(keyOf(node))) return { status: 409, body: { message: "Head branch was modified." } };
         node.state = "MERGED";
+        if (node.author.login.startsWith("dependabot")) unseen.set(repo, new Set(unseen.get(repo)).add(keyOf(node)));
         touch(node);
         return ok({ merged: true });
       },
