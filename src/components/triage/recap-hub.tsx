@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { Making, Recap } from "@/lib/recap";
 import { hubView, places, trace, type HubRepo } from "@/lib/recap-hub";
@@ -20,22 +20,37 @@ const COMET = [
 ];
 /** How long the last one, sent when a repo is done, takes to reach the chip. */
 const LAST_MS = 650;
+/** How long a count stands that nothing would otherwise leave up: the last repo read, and the last of all. */
+const BEAT_MS = 700;
 
 /**
  * While a recap is made: a chip with a light for each of your repos wired to it, and data running in from the ones being
  * read. Lights have no names, so it stays the same size however many there are. The larger the light, the more changed.
  * Decorative: the status line above says the same in words, and what was found is listed below by name.
+ * `onSettled`: it's done, and the last count has been up for a moment.
  */
-export function RecapHub({ recap, making }: { recap: Recap; making: Making }) {
+export function RecapHub({ recap, making, onSettled }: { recap: Recap; making: Making; onSettled: () => void }) {
   return (
     <div aria-hidden className="mt-8 motion-safe:animate-[appear_0.4s_ease-out]">
-      <Board recap={recap} making={making} size={NARROW} className="mx-auto max-w-md @2xl:hidden" />
-      <Board recap={recap} making={making} size={WIDE} className="hidden @2xl:block" />
+      <Board recap={recap} making={making} onSettled={onSettled} size={NARROW} className="mx-auto max-w-md @2xl:hidden" />
+      <Board recap={recap} making={making} onSettled={onSettled} size={WIDE} className="hidden @2xl:block" />
     </div>
   );
 }
 
-function Board({ recap, making, size, className }: { recap: Recap; making: Making; size: Size; className: string }) {
+function Board({
+  recap,
+  making,
+  onSettled,
+  size,
+  className,
+}: {
+  recap: Recap;
+  making: Making;
+  onSettled: () => void;
+  size: Size;
+  className: string;
+}) {
   const { repos, ...count } = hubView(recap, making);
   const { rows, cols, at } = places(repos.length, size.rows);
   const { width, chip } = size;
@@ -93,7 +108,7 @@ function Board({ recap, making, size, className }: { recap: Recap; making: Makin
       {side("left")}
       <g transform={`matrix(-1 0 0 1 ${width} 0)`}>{side("right")}</g>
       <g transform={`translate(${edge} ${(height - chip) / 2})`}>
-        <Chip size={size} {...count} />
+        <Chip size={size} {...count} read={recap.read} repos={recap.total} over={recap.state === "done"} onSettled={onSettled} />
       </g>
     </svg>
   );
@@ -189,13 +204,38 @@ function Comet({ d, seconds, delay, last, risky }: { d: string; seconds?: number
   ));
 }
 
-/** Counts a repo once its last comet has arrived. */
-function Chip({ size: { chip, pin, pins }, ...now }: { size: Size; done: number; total: number; what: string }) {
-  const [{ done, total, what }, setShown] = useState(now);
+type Count = { done: number; total: number; what: string };
+
+/** Counts a repo once its last comet has arrived. `read`, of `repos`: how far the reading got, to end on before the reviews. */
+function Chip({
+  size: { chip, pin, pins },
+  read,
+  repos,
+  over,
+  onSettled,
+  ...now
+}: Count & { size: Size; read: number; repos: number; over: boolean; onSettled: () => void }) {
+  const [{ done, total, what }, setShown] = useState<Count>({ done: now.done, total: now.total, what: now.what });
+  const was = useRef(now.what);
+  /** When the count before this one has had its turn. */
+  const free = useRef(0);
   useEffect(() => {
-    // Not cancelled by the next one: each lands by itself.
-    setTimeout(() => setShown({ done: now.done, total: now.total, what: now.what }), LAST_MS);
-  }, [now.done, now.total, now.what]);
+    // Not cancelled by the next one: each lands by itself, in turn.
+    const show = (count: Count, after: number) => {
+      free.current = Math.max(Date.now() + LAST_MS, free.current + after);
+      setTimeout(() => setShown(count), free.current - Date.now());
+    };
+    // The last repo is read and the reviews begin in one go.
+    const turned = was.current === "read" && now.what === "reviewed";
+    if (turned) show({ done: read, total: repos, what: "read" }, 0);
+    was.current = now.what;
+    show({ done: now.done, total: now.total, what: now.what }, turned ? BEAT_MS : 0);
+  }, [now.done, now.total, now.what, read, repos]);
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(onSettled, Math.max(LAST_MS, free.current - Date.now()) + BEAT_MS);
+    return () => clearTimeout(timer);
+  }, [over, onSettled]);
   const roomy = chip > 100;
   const at = Array.from({ length: pins }, (_, i) => chip / 2 + (i - (pins - 1) / 2) * pin);
   const [from, to, r] = [8, chip - 8, 8];

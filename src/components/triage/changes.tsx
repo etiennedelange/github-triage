@@ -20,7 +20,7 @@ import {
   type Recap,
   type RepoRecap,
 } from "@/lib/recap";
-import { cardSpans, firstRecap } from "@/lib/recap-hub";
+import { cardSpans, finished, firstRecap } from "@/lib/recap-hub";
 import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
@@ -243,6 +243,15 @@ function Start({ days, again, busy, onStart }: { days: Period; again: boolean; b
 /** `making`: how far it is, while it is being made. */
 function Report({ recap, making }: { recap: Recap; making?: Making }) {
   const { repos, state } = recap;
+  // Once done, the board stays for its last count, then folds away.
+  const live = state === "done" ? undefined : making;
+  const [last, setLast] = useState<{ making: Making; until: string }>();
+  const [settled, setSettled] = useState(false);
+  const boardId = useId();
+  if (live && (live !== last?.making || recap.until !== last.until)) setLast({ making: live, until: recap.until });
+  if (live && settled) setSettled(false);
+  // Not when it's another recap that is done: the one before, back because this one couldn't start.
+  const board = live ?? (state === "done" && last?.until === recap.until ? finished(recap, last.making) : undefined);
   const flags = sortFlags(repos.flatMap((r) => r.flags.map((flag) => ({ ...flag, repo: r.repo }))));
   const changes = repos.reduce((n, r) => n + r.changesInAll, 0);
   const active = repos.filter((r) => r.changesInAll).length;
@@ -264,7 +273,11 @@ function Report({ recap, making }: { recap: Recap; making?: Making }) {
           Stopped after {recap.read} of {plural(recap.total, "repo")}, so this isn't everything: {recap.stopped}
         </p>
       )}
-      {making && state !== "done" && <RecapHub recap={recap} making={making} />}
+      {board && (
+        <Unfold open={!settled} id={boardId}>
+          <RecapHub recap={recap} making={board} onSettled={() => setSettled(true)} />
+        </Unfold>
+      )}
       <Section title="Could be unsafe" count={0}>
         {flags.length ? (
           <Flags flags={flags} />

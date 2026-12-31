@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Flag, Recap, RepoRecap } from "./recap";
-import { cardSpans, firstRecap, hubView, places, trace } from "./recap-hub";
+import { cardSpans, finished, firstRecap, hubView, places, trace } from "./recap-hub";
 
 const flag: Flag = { level: "danger", title: "x", by: "rule" };
 const repo = (name: string, over: Partial<RepoRecap> = {}): RepoRecap => ({
@@ -44,6 +44,22 @@ describe("firstRecap", () => {
   it("shows an empty board when your repos aren't known", () => {
     const { recap: r, making } = firstRecap(7, []);
     expect(hubView(r, making)).toMatchObject({ repos: [], done: 0, total: 0 });
+  });
+});
+
+describe("finished", () => {
+  const last = { days: 7 as const, queue: ["a/1", "a/2"], reading: ["a/2"], done: ["a/1"] };
+
+  it("counts the last repo, also when nothing is reviewed", () => {
+    const r = recap({ state: "done", read: 2, total: 2, repos: [repo("a/2")] });
+    const view = hubView(r, finished(r, last));
+    expect(view).toMatchObject({ done: 2, total: 2, what: "read" });
+    expect(view.repos.map((x) => x.state)).toEqual(["done", "done"]);
+  });
+
+  it("leaves what it never got to unread", () => {
+    const r = recap({ state: "done", read: 1, total: 2, stopped: "No quota" });
+    expect(hubView(r, finished(r, last)).repos.map((x) => x.words)).toEqual(["Nothing new", "Not read"]);
   });
 });
 
