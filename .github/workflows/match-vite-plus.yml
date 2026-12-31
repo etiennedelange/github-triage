@@ -1,0 +1,45 @@
+name: Match Vite+ versions
+
+# Dependabot updates vite-plus without the Vite core that must match it, so its pull request can't
+# build. This adds the matching version to that pull request. Nothing is merged, and no package is
+# installed or run: pnpm only writes the lockfile, with the release-age and publisher checks on.
+on:
+  pull_request:
+    paths: [pnpm-workspace.yaml]
+
+permissions: {}
+
+jobs:
+  match:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to push the fix to Dependabot's branch
+      actions: write # to start CI on it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      # Reads the version from packageManager in package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - run: node scripts/match-vite-plus.ts
+      - run: pnpm install --lockfile-only
+      - name: Push the fix and start CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Match the Vite core to vite-plus" -- pnpm-workspace.yaml pnpm-lock.yaml
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$BRANCH"
+          # GitHub doesn't start CI for a push made with this token, but it may be started by hand.
+          gh workflow run ci.yml --ref "$BRANCH"
