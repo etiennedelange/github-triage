@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # match-vite-plus.yml starts it on Dependabot's branch.
+  workflow_dispatch:
 
 permissions:
   contents: read
