@@ -87,8 +87,8 @@ export type UpdateVerdict = {
   method?: MergeMethod;
   /** Someone besides Dependabot committed to it, so Dependabot won't redo it. */
   edited: boolean;
-  /** The app seems to lack the permission to merge, so GitHub may refuse. */
-  mayRefuse: boolean;
+  /** The app has no write access to Contents, so it can only show you this. */
+  readOnly: boolean;
 };
 
 const names = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.join(", "));
@@ -97,7 +97,7 @@ export function judgeUpdate(f: UpdateFacts): UpdateVerdict {
   const theirs = f.commits.filter((c) => c.author === "dependabot[bot]");
   const updates = theirs.flatMap((c) => parseUpdates(c.message));
   const edited = theirs.length < f.commits.length;
-  const base = { sha: f.sha, updates, passed: f.checks.passed, method: f.methods[0], edited, mayRefuse: !f.canWrite };
+  const base = { sha: f.sha, updates, passed: f.checks.passed, method: f.methods[0], edited, readOnly: !f.canWrite };
   const held = (reason: string): UpdateVerdict => ({ ...base, state: "held", reason });
 
   if (!DEPENDABOT.test(f.author)) return held("It isn't Dependabot's.");

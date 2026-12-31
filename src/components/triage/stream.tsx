@@ -174,7 +174,7 @@ function SectionRows({
       {updates.length > 0 && (
         <div className="pt-1 pr-4 pb-2 pl-6">
           <Button variant="outline" size="sm" onClick={() => openDialog({ type: "updates", items: updates })}>
-            Merge safe updates
+            Safe updates
           </Button>
         </div>
       )}

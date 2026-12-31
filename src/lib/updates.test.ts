@@ -49,9 +49,9 @@ describe("parseUpdates", () => {
 });
 
 describe("judgeUpdate", () => {
-  it("only warns when the app itself may lack write access", () => {
-    expect(judgeUpdate(facts({ canWrite: false }))).toMatchObject({ state: "safe", mayRefuse: true });
-    expect(judgeUpdate(facts())).toMatchObject({ mayRefuse: false });
+  it("says when the app itself can only look", () => {
+    expect(judgeUpdate(facts({ canWrite: false }))).toMatchObject({ state: "safe", readOnly: true });
+    expect(judgeUpdate(facts())).toMatchObject({ readOnly: false });
   });
 
   it("passes a minor or patch update whose checks passed", () => {

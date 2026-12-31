@@ -45,5 +45,5 @@ it("doesn't take settings GitHub leaves out for a repo you can't merge in", asyn
   // What an app without write access to Contents gets.
   const fetch: typeof globalThis.fetch = async (input, init) =>
     new URL(input as string).pathname === "/repos/acme/storefront" ? Response.json({}) : fake(input, init);
-  expect(await fetchUpdate({ token: "mock", fetch }, "me", "acme/storefront", 96)).toMatchObject({ state: "safe", mayRefuse: true });
+  expect(await fetchUpdate({ token: "mock", fetch }, "me", "acme/storefront", 96)).toMatchObject({ state: "safe", readOnly: true });
 });
