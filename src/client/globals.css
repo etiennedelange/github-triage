@@ -364,6 +364,17 @@
     opacity: 0;
   }
 }
+/* "What changed" being made (components/triage/recap-hub.tsx): data running along a line of length 100, one gap at a time. */
+@keyframes data-in {
+  from {
+    stroke-dashoffset: 25;
+  }
+}
+@keyframes chip-glow {
+  50% {
+    opacity: 0.35;
+  }
+}
 @keyframes appear {
   from {
     opacity: 0;

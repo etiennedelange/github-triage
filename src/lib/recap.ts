@@ -87,6 +87,8 @@ export type Recap = {
 /** Which parts of Claude's set-up are there (README). It reviews nothing until all are. */
 export type ClaudeSetup = { agent: boolean; environment: boolean; signIn: boolean };
 
+/** Repos read at the same time: about ten requests each. */
+export const RECAP_CHUNK = 3;
 export const CHANGES_KEPT = 40;
 
 // ---------- Rules on the diff ----------

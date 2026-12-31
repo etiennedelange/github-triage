@@ -1,4 +1,4 @@
-// Made-up history for "What changed", and a stand-in for Claude that answers at once. Nothing is sent anywhere.
+// Made-up history for "What changed", and a stand-in for Claude that answers in seconds. Nothing is sent anywhere.
 
 import type { Reviewer } from "@/edge/reviewer";
 import type { DiffFile, SubmittedReview } from "@/lib/recap";
@@ -198,6 +198,12 @@ export function recapHistory(repo: string, since: string) {
 }
 
 export const mockReviewer: Reviewer = {
-  start: async (repo) => repo,
-  check: async (repo) => ({ state: "done", review: REPOS[repo]?.review ?? { summary: "Small changes only.", concerns: [] } }),
+  start: async (repo) => `${repo} ${Date.now()}`,
+  // One after the other, a few seconds each, so you see it at work.
+  check: async (session) => {
+    const [repo, started] = session.split(" ");
+    const takes = 4_000 + Object.keys(REPOS).indexOf(repo) * 2_500;
+    if (Date.now() - Number(started) < takes) return { state: "running" };
+    return { state: "done", review: REPOS[repo]?.review ?? { summary: "Small changes only.", concerns: [] } };
+  },
 };

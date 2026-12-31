@@ -19,6 +19,7 @@ import {
   briefFor,
   flagsOfReview,
   PERIODS,
+  RECAP_CHUNK,
   sortFlags,
   type ClaudeSetup,
   type Flag,
@@ -89,8 +90,7 @@ const SECURITY_RESCAN_MS = 60 * 60_000;
 const SECURITY_SCAN_CHUNK = 15;
 const SECURITY_SCAN_TICK_MS = 2_000;
 
-/** Repos read per alarm tick for "What changed": about ten requests each. */
-const RECAP_CHUNK = 3;
+/** Between the repos read for "What changed", a few at a time. */
 const RECAP_TICK_MS = 500;
 /** How often Claude's sessions are asked whether they're done, and when to stop asking. */
 const REVIEW_TICK_MS = 10_000;
@@ -826,13 +826,18 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   // ---------- RPC: what changed over a period ----------
 
-  /** The last one made for this period, or null. `setup`: what Claude's reviews still need, or null once set up. `busy`: the one being made. */
-  getRecap(days: Period): Promise<Result<{ recap: Recap | null; setup: ClaudeSetup | null; busy: Period | null }>> {
-    return asResult(async () => ({
-      recap: (await this.ctx.storage.get<Recap>(recapKey(days))) ?? null,
-      setup: (await this.reviewer()) ? null : claudeSetup(this.env),
-      busy: (await this.ctx.storage.get<RecapJob>("recapJob"))?.days ?? null,
-    }));
+  /** The last one made for this period, or null. `setup`: what Claude's reviews still need, or null once set up. `making`: the one being made, and its repos in the order they're read. */
+  getRecap(
+    days: Period,
+  ): Promise<Result<{ recap: Recap | null; setup: ClaudeSetup | null; making: { days: Period; queue: string[] } | null }>> {
+    return asResult(async () => {
+      const job = await this.ctx.storage.get<RecapJob>("recapJob");
+      return {
+        recap: (await this.ctx.storage.get<Recap>(recapKey(days))) ?? null,
+        setup: (await this.reviewer()) ? null : claudeSetup(this.env),
+        making: job ? { days: job.days, queue: job.repos } : null,
+      };
+    });
   }
 
   /** Made in the background, a few repos per alarm tick, and to its end even if every tab closes. One at a time. */
@@ -1048,13 +1053,17 @@ export class Hub extends DurableObject<EdgeEnv> {
     // So does a recap, which Claude is paid for by then.
     const recapJob = await this.ctx.storage.get<RecapJob>("recapJob");
     const collecting = recapJob && (await this.ctx.storage.get<Recap>(recapKey(recapJob.days)))?.state === "collecting";
-    const nextRecapAt = recapJob ? Date.now() + (collecting ? RECAP_TICK_MS : this.reviewTick) : Infinity;
+    const nextRecapAt = recapJob ? Date.now() + (collecting ? this.recapTick : this.reviewTick) : Infinity;
     const next = Math.min(nextPollAt, nextScanAt, nextRecapAt, ...Object.values(queue));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     else await this.ctx.storage.deleteAlarm();
   }
 
-  /** The made-up reviewer answers at once. */
+  /** The made-up GitHub answers at once, so without a pause there would be nothing to see. */
+  private get recapTick(): number {
+    return isMocked(this.env) ? 2_500 : RECAP_TICK_MS;
+  }
+
   private get reviewTick(): number {
     return isMocked(this.env) ? 1_500 : REVIEW_TICK_MS;
   }

@@ -21,6 +21,7 @@ import {
 import { ago } from "@/lib/triage";
 
 import { Age, Chip, RepoName, severityWords } from "./chips";
+import { RecapHub } from "./recap-hub";
 import { ErrorCard } from "./states";
 
 const NAMES: Record<Period, string> = { 1: "Last 24 hours", 7: "Last 7 days", 30: "Last 30 days" };
@@ -42,7 +43,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
   }, []);
 
   const failure: Failure | undefined = isError ? { kind: "unexpected", message: error.message } : data && !data.ok ? data.error : undefined;
-  const { recap, setup, busy } = data?.ok ? data.data : {};
+  const { recap, setup, making } = data?.ok ? data.data : {};
   return (
     <div className="mx-auto max-w-4xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9">
       <h1 className="text-3xl leading-9 font-semibold tracking-[-0.015em]">What changed</h1>
@@ -54,7 +55,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
             </Button>
           ))}
         </div>
-        {data?.ok && <Start days={days} again={!!recap} busy={busy ?? null} />}
+        {data?.ok && <Start days={days} again={!!recap} busy={making?.days ?? null} />}
       </div>
       {setup && <SetUpClaude setup={setup} />}
       {failure ? (
@@ -64,7 +65,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
       ) : !data ? (
         <Skeleton className="mt-8 h-40 w-full" />
       ) : recap ? (
-        <Report key={recap.until} recap={recap} />
+        <Report key={recap.until} recap={recap} queue={making?.days === days ? making.queue : undefined} />
       ) : (
         <p className="mt-6 max-w-[70ch] text-[15px] text-muted-foreground">
           Reads what was merged or pushed to each repo's default branch, failed CI and what got it passing again, and Dependabot alerts.
@@ -159,7 +160,8 @@ function Start({ days, again, busy }: { days: Period; again: boolean; busy: Peri
   );
 }
 
-function Report({ recap }: { recap: Recap }) {
+/** `queue`: the repos in the order they are read, while it is being made. */
+function Report({ recap, queue }: { recap: Recap; queue?: string[] }) {
   const { repos, state } = recap;
   const flags = sortFlags(repos.flatMap((r) => r.flags.map((flag) => ({ ...flag, repo: r.repo }))));
   const changes = repos.reduce((n, r) => n + r.changesInAll, 0);
@@ -182,6 +184,7 @@ function Report({ recap }: { recap: Recap }) {
           Stopped after {recap.read} of {plural(recap.total, "repo")}, so this isn't everything: {recap.stopped}
         </p>
       )}
+      {queue && state !== "done" && <RecapHub recap={recap} queue={queue} />}
       <Section title="Could be unsafe" count={flags.length}>
         {flags.length ? (
           <Fold items={flags} shown={8} render={(f, i) => <FlagRow key={i} flag={f} repo={f.repo} />} />
