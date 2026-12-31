@@ -27,7 +27,7 @@ This app's own look. It doesn't follow the personal brand; `src/styles/theme.css
 
 ## North star
 
-An inbox you empty from the top, and one page for how it is going (Health). A list, and the page it opens: the item you're on is what you read, so it gets the room. Queues and repos dock beside the list on a very wide screen, or when you ask. Dark is the default; light is a full second theme, not an inversion.
+An inbox you empty from the top, and one page for how it is going (Health). A list, and the page it opens: the item you're on is what you read, so it gets the room. Queues and repos dock beside the list on a very wide screen, or when you ask, and an item can take the list's room too (`f`). Dark is the default; light is a full second theme, not an inversion.
 
 ## The look: a page and its index
 
@@ -87,5 +87,6 @@ Surfaces and lines are plain neutrals, before the mood (below): the page is the 
 - **Workflow runs are news, not work.** They have a button in the header and a list in the rail, never a queue or a weight in the score. Running, queued and passed are grey; only "Needs approval" and "Failed" are coloured. The header's button never moves or goes, only its number does.
 - **Normal says nothing.** The header names the connection only when it's down.
 - **Say it once.** A queue on its own page has no second heading, empty queues fold away in the rail (a filter never folds one, so picking a repo moves nothing), the repo list folds after six, filters sit behind one button, and the API quotas are in the account menu until they run low.
+- **A heading folds its list**, with one control (`fold.tsx`): a chevron after the words, and what's wrong still said when it's shut. Your folds in the inbox and rail are remembered; a search or a queue on its own page ignores them, and going to an item unfolds its group. A list that stops short always has a "Show all".
 - **Motion** answers an action: a row that just changed, panels sliding over, the score's digits rolling and the mood fading as it changes. A state never snaps: its colour, mark and words fade in and out over about 0.4s. Only the large health tree moves all the time; add no others. Work you wait for may move until it is done, if what moves is what is being worked on: on What changed, data runs into a chip from the repos being read. That chip has no box round it. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.

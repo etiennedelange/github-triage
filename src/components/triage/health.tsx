@@ -265,21 +265,24 @@ function Moves({
           </li>
         ))}
       </ul>
-      {moves.length > CHANGES_SHOWN && (
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-          className="mt-1 ml-13 h-8 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
-        >
-          {all ? "Show fewer" : `Show all ${moves.length}`}
-        </button>
-      )}
+      {moves.length > CHANGES_SHOWN && <ShowAll all={all} count={moves.length} onClick={() => setAll(!all)} />}
     </section>
   );
 }
 
+const ShowAll = ({ all, count, onClick }: { all: boolean; count: number; onClick: () => void }) => (
+  <button
+    type="button"
+    aria-expanded={all}
+    onClick={onClick}
+    className="mt-1 ml-13 h-8 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
+  >
+    {all ? "Show fewer" : `Show all ${count}`}
+  </button>
+);
+
 function Gains({ gains }: { gains?: Gain[] }) {
+  const [all, setAll] = useState(false);
   const workbench = useWorkbench();
   return (
     <section aria-labelledby="gains-title">
@@ -292,7 +295,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
         </p>
       )}
       <ul>
-        {gains?.slice(0, GAINS_SHOWN).map((gain) => {
+        {gains?.slice(0, all ? undefined : GAINS_SHOWN).map((gain) => {
           const { by, item } = gain;
           const repo = gain.item ? gain.item.repo : gain.repo.repo;
           const branch = gain.repo?.branch;
@@ -333,6 +336,7 @@ function Gains({ gains }: { gains?: Gain[] }) {
           );
         })}
       </ul>
+      {gains && gains.length > GAINS_SHOWN && <ShowAll all={all} count={gains.length} onClick={() => setAll(!all)} />}
     </section>
   );
 }

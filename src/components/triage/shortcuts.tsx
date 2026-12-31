@@ -51,10 +51,12 @@ export function useShortcutsOn(): boolean {
 
 // ---------- Moving around ----------
 
-/** The nth group's first row, or its fold. */
+/** The nth group's first row, or what unfolds it. */
 function focusGroup(n: number) {
   const group = document.querySelectorAll<HTMLElement>("#stream section[id]")[n];
-  const target = group?.querySelector<HTMLElement>("[data-row-link], button[aria-expanded]");
+  const target =
+    group?.querySelector<HTMLElement>("[data-row-link]") ??
+    [...(group?.querySelectorAll<HTMLElement>("button[aria-expanded]") ?? [])].at(-1);
   if (!target) return;
   if (target.matches("[data-row-link]")) target.click();
   target.focus({ preventScroll: true });
@@ -114,6 +116,7 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
         o: openActive,
         enter: inList(e.target) ? openActive : undefined,
         i: active && (() => overlay.set("inspector")),
+        f: active && matchMedia("(min-width: 64rem)").matches ? () => workbench.widen(!workbench.wide) : undefined,
         a: perform("a", "Select an issue that isn't yours to assign it to yourself."),
         m: perform("m", "Select a pull request that's ready to merge."),
         d: perform("d", "Select a branch to delete."),
@@ -121,7 +124,7 @@ export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
         "/": openCommandBar,
         "?": () => dialog.current?.showModal(),
         // One thing at a time, the last opened first, until nothing is.
-        escape: active ? workbench.close : closeView,
+        escape: workbench.wide ? () => workbench.widen(false) : active ? workbench.close : closeView,
       };
       const action = /^[1-9]$/.test(key) ? () => focusGroup(Number(key) - 1) : actions[key];
       if (!action) return;
@@ -149,6 +152,7 @@ const KEYS: [keys: string[], what: string][] = [
   [["a"], "Assign the issue to yourself"],
   [["m"], "Merge the pull request (asks first)"],
   [["d"], "Delete the branch (asks first)"],
+  [["f"], "Give it the full width, or show the list again"],
   [["i"], "Show its details, on small screens"],
   [["1", "–", "9"], "Jump to a group"],
   [["r"], "Sync with GitHub"],

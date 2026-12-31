@@ -11,6 +11,7 @@ import { QUEUES, type Facets, type Filters, type Group, type QueueId, type Secti
 
 import { botsOpen, useWorkbench } from "./context";
 import { openDialog } from "./dialogs-store";
+import { FoldButton, setOpen } from "./fold";
 import { FilterMenu, PRIORITY } from "./filter-menus";
 import { NewsBelow } from "./redline";
 import { Row } from "./row";
@@ -20,6 +21,7 @@ export function Stream({
   facets,
   groups,
   bots,
+  shut,
   leaving,
   complete,
   notices,
@@ -31,6 +33,8 @@ export function Stream({
   groups: Group[];
   /** The bot group is open. */
   bots: boolean;
+  /** Groups you folded. */
+  shut: ReadonlySet<QueueId>;
   /** Rows that are folding away: on screen, but no longer counted. */
   leaving: ReadonlySet<string>;
   /** False while something may be missing: no all-clear then. */
@@ -48,7 +52,7 @@ export function Stream({
       <div className="pb-10">
         <div className="empty:hidden">{notices}</div>
         {groups.map((g) => (
-          <GroupCard key={g.queue} group={g} only={g.queue === filters.queue} bots={bots} leaving={leaving} />
+          <GroupCard key={g.queue} group={g} only={g.queue === filters.queue} bots={bots} open={!shut.has(g.queue)} leaving={leaving} />
         ))}
         {groups.length === 0 && <Empty filters={filters} complete={complete} held={facets.held} />}
         {facets.held > 0 && groups.length > 0 && <Held filters={filters} held={facets.held} />}
@@ -57,7 +61,7 @@ export function Stream({
           {more}
         </div>
       </div>
-      <NewsBelow rows={groups.flatMap((g) => g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items)))} />
+      <NewsBelow rows={groups.flatMap((g) => (shut.has(g.queue) ? [] : g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items))))} />
     </>
   );
 }
@@ -108,11 +112,13 @@ function GroupCard({
   group: { queue, sections },
   only,
   bots,
+  open,
   leaving,
 }: {
   group: Group;
   only: boolean;
   bots: boolean;
+  open: boolean;
   leaving: ReadonlySet<string>;
 }) {
   const { title, tone } = QUEUES[queue];
@@ -120,13 +126,28 @@ function GroupCard({
   return (
     <section id={queue} data-tone={tone} aria-labelledby={`${queue}-title`} className="pt-4 [div:empty+&]:pt-0">
       <div aria-hidden className="mx-6 mb-2 border-t [div:empty+section>&]:hidden" />
-      <h2 id={`${queue}-title`} className={cn("flex h-9 items-center gap-2 pr-4 pl-6 text-[15px] font-semibold", only && "sr-only")}>
-        {title}
-        <span className="text-tone">{count}</span>
+      <h2 id={`${queue}-title`} className={only ? "sr-only" : "mx-2 text-[15px] font-semibold"}>
+        {only ? (
+          `${title} ${count}`
+        ) : (
+          <FoldButton
+            open={open}
+            controls={`${queue}-rows`}
+            onClick={() => setOpen(`group ${queue}`, !open)}
+            className="h-9 gap-2 px-4 focus-visible:-outline-offset-2"
+          >
+            <span className="truncate">{title}</span>
+            <span className="text-tone">{count}</span>
+          </FoldButton>
+        )}
       </h2>
-      {sections.map((s) => (
-        <SectionRows key={s.id} section={s} leaving={leaving} open={!s.fold || bots} foldable={!!s.fold && sections.length > 1} />
-      ))}
+      {open && (
+        <div id={`${queue}-rows`}>
+          {sections.map((s) => (
+            <SectionRows key={s.id} section={s} leaving={leaving} open={!s.fold || bots} foldable={!!s.fold && sections.length > 1} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

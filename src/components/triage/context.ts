@@ -13,10 +13,22 @@ export type Workbench = {
   open: (id: string) => void;
   /** Closes it, leaving nothing selected. */
   close: () => void;
+  /** The page beside the list has the list's room too. */
+  wide: boolean;
+  /** Gives it that room, or the list its room back. */
+  widen: (on: boolean) => void;
   /** Selects an item wherever it is, changing the filters if they hide it. */
   jump: (id: string) => void;
 };
-export const WorkbenchContext = createContext<Workbench>({ viewer: "", items: new Map(), open: () => {}, close: () => {}, jump: () => {} });
+export const WorkbenchContext = createContext<Workbench>({
+  viewer: "",
+  items: new Map(),
+  open: () => {},
+  close: () => {},
+  wide: false,
+  widen: () => {},
+  jump: () => {},
+});
 export const useWorkbench = () => use(WorkbenchContext);
 
 /** The bot group in "Incoming" starts folded; how you leave it is remembered. */

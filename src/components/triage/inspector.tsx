@@ -1,6 +1,6 @@
-import { ChevronDown, CircleCheck, CircleDashed, CircleX, ExternalLink, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleDashed, CircleX, ExternalLink, Maximize2, Minimize2, X, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 
 import { useBusy } from "@/client/act";
 import { useAlertDetail, useIssueDetail, usePrDetail } from "@/client/api";
@@ -17,6 +17,7 @@ import type { ItemOf, WorkItem } from "@/lib/workbench";
 import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
+import { FoldButton } from "./fold";
 import { menuContent, menuItem } from "./filter-menus";
 import { ActionButton, itemActions, revokeUrl, type ItemAction } from "./item-actions";
 import { checksWere, Edit, stateWas, useEdits } from "./redline";
@@ -62,7 +63,8 @@ function Page({
   labelled?: boolean;
   children?: ReactNode;
 }) {
-  const { close } = useWorkbench();
+  const { close, wide, widen } = useWorkbench();
+  const Widen = wide ? Minimize2 : Maximize2;
   const number =
     item.kind === "pr" ? item.pr.number : item.kind === "issue" ? item.issue.number : item.kind === "alert" ? item.alert.number : undefined;
   const icon =
@@ -86,7 +88,17 @@ function Page({
           <a href={item.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub" title="Open on GitHub (o)" className={icon}>
             <ExternalLink aria-hidden className="size-4" />
           </a>
-          {/* On small screens the panel has its own. */}
+          {/* On small screens the panel has its own, and no list beside it. */}
+          <button
+            type="button"
+            onClick={() => widen(!wide)}
+            aria-label="Full width"
+            aria-pressed={wide}
+            title={wide ? "Show the list again (f)" : "Full width (f)"}
+            className={cn(icon, "max-lg:hidden")}
+          >
+            <Widen aria-hidden className="size-4" />
+          </button>
           <button type="button" onClick={close} aria-label="Close" title="Close (Esc)" className={cn(icon, "max-lg:hidden")}>
             <X aria-hidden className="size-4" />
           </button>
@@ -249,32 +261,7 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
   return (
     <section aria-label="Diff preview" className="space-y-2">
       {files.map((f) => (
-        <figure key={f.path} className="overflow-hidden rounded-md border bg-background">
-          <figcaption className="flex items-center gap-2 border-b px-2.5 py-1.5 font-mono text-xs">
-            {/* The end of a path says the most, so that's what stays when it's cut. */}
-            <span className="min-w-0 truncate text-muted-foreground [direction:rtl]" title={f.path}>
-              <bdi>{f.path}</bdi>
-            </span>
-            <span className="ml-auto shrink-0">
-              <span className="text-emerald">+{f.additions}</span> <span className="text-crimson">-{f.deletions}</span>
-            </span>
-          </figcaption>
-          {/* Focusable, so a keyboard can scroll it sideways. */}
-          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <pre tabIndex={0} className="overflow-x-auto py-1 font-mono text-[13px] leading-[1.65] focus-visible:-outline-offset-2">
-            <code className="block w-max min-w-full">
-              {f.lines.map((line, i) => (
-                <span
-                  key={i}
-                  data-tone={line.startsWith("+") ? "emerald" : line.startsWith("-") ? "crimson" : undefined}
-                  className="block px-2.5 data-tone:tone-tint data-tone:text-tone"
-                >
-                  {line || " "}
-                </span>
-              ))}
-            </code>
-          </pre>
-        </figure>
+        <FileDiff key={f.path} file={f} />
       ))}
       <a
         href={url}
@@ -285,6 +272,52 @@ function Diff({ files, total, url }: { files: DiffFile[]; total: number; url: st
         {total > files.length ? `See all ${total} files` : files.some((f) => f.cut) ? "See the full diff" : "Open the diff"}
       </a>
     </section>
+  );
+}
+
+function FileDiff({ file: f }: { file: DiffFile }) {
+  const [open, setOpen] = useState(true);
+  const linesId = useId();
+  return (
+    <figure className="overflow-hidden rounded-md border bg-background">
+      <figcaption className={cn("font-mono text-xs", open && "border-b")}>
+        <FoldButton
+          open={open}
+          controls={linesId}
+          onClick={() => setOpen(!open)}
+          className="gap-2 rounded-none px-2.5 py-1.5 focus-visible:-outline-offset-2"
+        >
+          {/* The end of a path says the most, so that's what stays when it's cut. */}
+          <span className="min-w-0 truncate text-muted-foreground [direction:rtl]" title={f.path}>
+            <bdi>{f.path}</bdi>
+          </span>
+          <span className="order-1 ml-auto shrink-0">
+            <span className="text-emerald">+{f.additions}</span> <span className="text-crimson">-{f.deletions}</span>
+          </span>
+        </FoldButton>
+      </figcaption>
+      {open && (
+        // Focusable, so a keyboard can scroll it sideways.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <pre
+          id={linesId}
+          tabIndex={0}
+          className="overflow-x-auto py-1 font-mono text-[13px] leading-[1.65] focus-visible:-outline-offset-2"
+        >
+          <code className="block w-max min-w-full">
+            {f.lines.map((line, i) => (
+              <span
+                key={i}
+                data-tone={line.startsWith("+") ? "emerald" : line.startsWith("-") ? "crimson" : undefined}
+                className="block px-2.5 data-tone:tone-tint data-tone:text-tone"
+              >
+                {line || " "}
+              </span>
+            ))}
+          </code>
+        </pre>
+      )}
+    </figure>
   );
 }
 

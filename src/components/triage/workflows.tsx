@@ -16,7 +16,6 @@ import { useId, useState, type ReactNode } from "react";
 
 import { useWorkflowJobs, useWorkflows } from "@/client/api";
 import { useNow } from "@/client/now";
-import { createStore } from "@/client/store";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ago, relativeAge } from "@/lib/triage";
@@ -35,6 +34,7 @@ import {
   type WorkflowStep,
 } from "@/lib/workflows";
 
+import { FoldButton, folded, setOpen } from "./fold";
 import { loaded } from "./loaded";
 
 /** Only what needs you, or went wrong, is coloured. No spinner: only the health tree moves all the time. */
@@ -55,15 +55,18 @@ export function useShownRuns() {
   return { report, now, ...shownRuns(report.state === "ok" ? report.data.runs : [], now) };
 }
 
-type Section = "rail" | "running" | "finished";
-/** Which of the lists you folded; remembered. */
-const folded = createStore<Section[]>([], {
-  key: "triage-workflows-folded",
-  parse: (raw) => (Array.isArray(raw) ? (raw as Section[]) : []),
-});
-
 /** Runs under a heading that folds them away. Folded, it still says how many there are, and the worst of them: the rail has no room for more. */
-export function RunSection({ id, title, runs, children }: { id: Section; title: string; runs: WorkflowRun[]; children: ReactNode }) {
+export function RunSection({
+  id,
+  title,
+  runs,
+  children,
+}: {
+  id: "rail" | "running" | "finished";
+  title: string;
+  runs: WorkflowRun[];
+  children: ReactNode;
+}) {
   const open = !folded.useValue().includes(id);
   const listId = useId();
   const count = (state: WorkflowState) => runs.filter((r) => r.state === state).length;
@@ -71,23 +74,23 @@ export function RunSection({ id, title, runs, children }: { id: Section; title: 
   return (
     <section>
       <h2 className="pb-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={open ? listId : undefined}
-          onClick={() => folded.set((now) => (open ? [...now, id] : now.filter((s) => s !== id)))}
-          className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[15px] font-semibold hover:bg-muted/60"
+        <FoldButton
+          open={open}
+          controls={listId}
+          onClick={() => setOpen(id, !open)}
+          className="h-8 px-2.5 text-[15px] font-semibold"
+          summary={
+            runs.length > 0 && (
+              <>
+                {failed > 0 && <span className="font-medium text-crimson">{failed} failed</span>}
+                {!failed && waiting > 0 && <span className="font-medium text-amber">{waiting} held</span>}
+                {runs.length}
+              </>
+            )
+          }
         >
           {title}
-          <ChevronDown aria-hidden className={cn("size-4 text-muted-foreground", !open && "-rotate-90")} />
-          {!open && runs.length > 0 && (
-            <span className="ml-auto flex gap-2 text-[13px] whitespace-nowrap font-normal text-muted-foreground tabular-nums">
-              {failed > 0 && <span className="font-medium text-crimson">{failed} failed</span>}
-              {!failed && waiting > 0 && <span className="font-medium text-amber">{waiting} held</span>}
-              {runs.length}
-            </span>
-          )}
-        </button>
+        </FoldButton>
       </h2>
       {open && <div id={listId}>{children}</div>}
     </section>

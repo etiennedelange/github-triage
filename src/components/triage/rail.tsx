@@ -9,6 +9,7 @@ import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type Repo
 
 import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay, useWorkbench } from "./context";
+import { FoldButton, folded, setOpen } from "./fold";
 import { NotificationsToggle } from "./notifications";
 import { SmallTree } from "./tree";
 import { RunRows, RunSection, useShownRuns } from "./workflows";
@@ -50,6 +51,8 @@ export function Rail({
   const [allQueues, setAllQueues] = useState(false);
   const [query, setQuery] = useState("");
   const { viewer } = useWorkbench();
+  const shut = folded.useValue();
+  const urgent = facets.queues.get("emergency") ?? 0;
   // The box goes away when repos do or the list is folded, and a filter you can't see or clear mustn't stay on.
   const searching = all && repos.length > REPOS_SHOWN && query.trim() !== "";
   const top = repos.slice(0, all ? undefined : REPOS_SHOWN);
@@ -93,84 +96,102 @@ export function Rail({
         </nav>
         <Workflows />
         <nav aria-labelledby="queues-title">
-          <Heading id="queues-title">Queues</Heading>
-          {shownQueues.map((q) => {
-            const { label, tone } = QUEUES[q];
-            const Icon = QUEUE_ICON[q];
-            const active = filters.queue === q;
-            const count = facets.queues.get(q) ?? 0;
-            return (
-              <Item
-                key={q}
-                href={filterHref({ ...filters, queue: active ? undefined : q })}
-                active={active}
-                count={count}
-                unchecked={unchecked.has(q)}
-                // The list says how urgent the rest are.
-                tone={count && q === "emergency" ? tone : "slate"}
-                icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
-              >
-                {label}
-              </Item>
-            );
-          })}
-          {idle > 0 && (
-            <More open={allQueues} onClick={() => setAllQueues(!allQueues)}>
-              {allQueues ? "Hide empty queues" : `${idle} empty ${idle === 1 ? "queue" : "queues"}`}
-            </More>
-          )}
+          <Heading
+            id="queues"
+            open={!shut.includes("queues")}
+            summary={
+              urgent > 0 && (
+                <span className="font-medium text-crimson">
+                  {urgent} {urgent === 1 ? "emergency" : "emergencies"}
+                </span>
+              )
+            }
+          >
+            Queues
+          </Heading>
+          <div id="queues-list" hidden={shut.includes("queues")}>
+            {shownQueues.map((q) => {
+              const { label, tone } = QUEUES[q];
+              const Icon = QUEUE_ICON[q];
+              const active = filters.queue === q;
+              const count = facets.queues.get(q) ?? 0;
+              return (
+                <Item
+                  key={q}
+                  href={filterHref({ ...filters, queue: active ? undefined : q })}
+                  active={active}
+                  count={count}
+                  unchecked={unchecked.has(q)}
+                  // The list says how urgent the rest are.
+                  tone={count && q === "emergency" ? tone : "slate"}
+                  icon={<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+                >
+                  {label}
+                </Item>
+              );
+            })}
+            {idle > 0 && (
+              <More open={allQueues} onClick={() => setAllQueues(!allQueues)}>
+                {allQueues ? "Hide empty queues" : `${idle} empty ${idle === 1 ? "queue" : "queues"}`}
+              </More>
+            )}
+          </div>
         </nav>
         <nav aria-labelledby="repos-title">
-          <Heading id="repos-title">
-            {repos.length} {repos.length === 1 ? "repo" : "repos"}
+          <Heading id="repos" open={!shut.includes("repos")} summary={filters.repo && <RepoName repo={filters.repo} />}>
+            <span className="shrink-0">
+              {repos.length} {repos.length === 1 ? "repo" : "repos"}
+            </span>
           </Heading>
-          {all && repos.length > REPOS_SHOWN && (
-            <div className="relative mx-0.5 mb-1.5">
-              <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Filter repos"
-                placeholder="Filter repos…"
-                autoComplete="off"
-                spellCheck={false}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="h-9 w-full rounded-md border border-transparent bg-muted/60 pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
-              />
-            </div>
-          )}
-          <Item
-            href={filterHref({ ...filters, repo: undefined })}
-            active={!filters.repo && !home && !page && !empty}
-            count={facets.allRepos}
-          >
-            All repos
-          </Item>
-          {shown.map((repo) => {
-            const state = health.get(repo);
-            const rest = unlisted.get(repo) ?? 0;
-            const active = filters.repo === repo;
-            return (
-              <Item
-                key={repo}
-                href={filterHref({ ...filters, repo: active ? undefined : repo })}
-                active={active}
-                count={facets.repos.get(repo) ?? 0}
-                title={[repo, state?.words, rest && `${rest} more open on GitHub`].filter(Boolean).join(". ")}
-                icon={state && <RepoTree health={state} />}
-              >
-                <RepoName repo={repo} />
-              </Item>
-            );
-          })}
-          <p role="status" className={cn("text-xs text-muted-foreground", searching && !shown.length ? "px-2.5 py-1.5" : "sr-only")}>
-            {searching && (shown.length ? `${shown.length} matching` : "No repos match")}
-          </p>
-          {!searching && repos.length > REPOS_SHOWN && (
-            <More open={all} onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${repos.length}`}
-            </More>
-          )}
+          <div id="repos-list" hidden={shut.includes("repos")}>
+            {all && repos.length > REPOS_SHOWN && (
+              <div className="relative mx-0.5 mb-1.5">
+                <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label="Filter repos"
+                  placeholder="Filter repos…"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="h-9 w-full rounded-md border border-transparent bg-muted/60 pr-2 pl-8.5 text-sm pointer-coarse:text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+                />
+              </div>
+            )}
+            <Item
+              href={filterHref({ ...filters, repo: undefined })}
+              active={!filters.repo && !home && !page && !empty}
+              count={facets.allRepos}
+            >
+              All repos
+            </Item>
+            {shown.map((repo) => {
+              const state = health.get(repo);
+              const rest = unlisted.get(repo) ?? 0;
+              const active = filters.repo === repo;
+              return (
+                <Item
+                  key={repo}
+                  href={filterHref({ ...filters, repo: active ? undefined : repo })}
+                  active={active}
+                  count={facets.repos.get(repo) ?? 0}
+                  title={[repo, state?.words, rest && `${rest} more open on GitHub`].filter(Boolean).join(". ")}
+                  icon={state && <RepoTree health={state} />}
+                >
+                  <RepoName repo={repo} />
+                </Item>
+              );
+            })}
+            <p role="status" className={cn("text-xs text-muted-foreground", searching && !shown.length ? "px-2.5 py-1.5" : "sr-only")}>
+              {searching && (shown.length ? `${shown.length} matching` : "No repos match")}
+            </p>
+            {!searching && repos.length > REPOS_SHOWN && (
+              <More open={all} onClick={() => setAll(!all)}>
+                {all ? "Show fewer" : `Show all ${repos.length}`}
+              </More>
+            )}
+          </div>
         </nav>
       </div>
       <div className="flex flex-col items-start gap-0.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground">
@@ -203,9 +224,18 @@ function Workflows() {
   );
 }
 
-const Heading = ({ id, children }: { id: string; children: ReactNode }) => (
-  <h2 id={id} className="px-2.5 pb-1.5 text-[15px] font-semibold">
-    {children}
+/** Folds the list under it, `<id>-list`. */
+const Heading = ({ id, open, summary, children }: { id: "queues" | "repos"; open: boolean; summary?: ReactNode; children: ReactNode }) => (
+  <h2 id={`${id}-title`} className="pb-1">
+    <FoldButton
+      open={open}
+      controls={`${id}-list`}
+      onClick={() => setOpen(id, !open)}
+      summary={summary}
+      className="h-8 px-2.5 text-[15px] font-semibold"
+    >
+      {children}
+    </FoldButton>
   </h2>
 );
 
