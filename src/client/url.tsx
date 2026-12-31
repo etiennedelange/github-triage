@@ -1,5 +1,5 @@
 // URL state without a router: the app is the inbox, whose filters are the query string, and the
-// Health page. So a view can be bookmarked, shared between tabs and left with Back.
+// Health and What changed pages. So a view can be bookmarked, shared between tabs and left with Back.
 
 import { useSyncExternalStore, type AnchorHTMLAttributes } from "react";
 
@@ -10,11 +10,14 @@ const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener));
 
 export const HEALTH = "/health";
-const onHealth = () => location.pathname === HEALTH;
-/** What Esc closes, the last opened at the end. Health lies over the inbox view you left for it. */
+export const CHANGES = "/changes";
+export type Page = typeof HEALTH | typeof CHANGES;
+/** The page over the inbox, if any. */
+const page = (): Page | undefined => ([HEALTH, CHANGES] as const).find((p) => p === location.pathname);
+/** What Esc closes, the last opened at the end. A page lies over the inbox view you left for it. */
 let inbox: { filters: Filters; layers: Layer[] } = { filters: {}, layers: [] };
 function track() {
-  if (onHealth()) return;
+  if (page()) return;
   const filters = parseFilters(location.search);
   inbox = { filters, layers: openLayers(inbox.layers, inbox.filters, filters) };
 }
@@ -53,16 +56,16 @@ export const useNothingOpen = () =>
     () => false,
   );
 
-/** Closes the view opened last: Health, then a filter at a time, then the inbox itself. */
+/** Closes the view opened last: a page, then a filter at a time, then the inbox itself. */
 export function closeView(): void {
   const { filters, layers } = inbox;
   const last = layers.at(-1);
-  if (onHealth()) void navigate(filterHref(filters));
+  if (page()) void navigate(filterHref(filters));
   else if (last) void navigate(filterHref({ ...filters, [last]: undefined }));
   else setEmpty(true);
 }
 
-export const useOnHealth = () => useSyncExternalStore(subscribe, onHealth, () => false);
+export const usePage = () => useSyncExternalStore(subscribe, page, () => undefined);
 
 /** The filters in a query string; anything invalid is left out. */
 export function parseFilters(search: string): Filters {

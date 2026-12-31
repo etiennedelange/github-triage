@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { SNOOZES } from "@/client/marks";
 import { sync } from "@/client/sync";
-import { filterHref, HEALTH, navigate, setFilters } from "@/client/url";
+import { CHANGES, filterHref, HEALTH, navigate, setFilters } from "@/client/url";
 import { repoLabel, search, type Entry } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Filters, type WorkItem } from "@/lib/workbench";
@@ -57,6 +57,7 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
       : []),
     { id: "inbox", kind: "Queue", title: "Triage inbox", detail: "all queues home", run: () => void navigate("/") },
     { id: "health", kind: "Page", title: "Health", detail: "overall score history", run: () => void navigate(HEALTH) },
+    { id: "changes", kind: "Page", title: "What changed", detail: "summary recap merged security", run: () => void navigate(CHANGES) },
     ...RAIL_QUEUES.map((queue) => ({
       id: `queue ${queue}`,
       kind: "Queue",

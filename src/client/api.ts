@@ -8,6 +8,7 @@ import { hc, type ClientResponse } from "hono/client";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
 import type { Result } from "@/lib/github/result";
+import type { Period } from "@/lib/recap";
 import type { Reading, Score } from "@/lib/score";
 import { newest, type Snapshot } from "@/lib/snapshot";
 import type { SecurityAlert } from "@/lib/triage";
@@ -194,10 +195,28 @@ export async function refreshAll(): Promise<void> {
  * already under way; if something changed after that one started, the second gets it.
  */
 export async function catchUp(): Promise<void> {
-  const keys = ["inbox", "activity", "branches", "security", "score", "claude", "workflows"];
+  const keys = ["inbox", "activity", "branches", "security", "score", "claude", "workflows", "recap"];
   for (let round = 0; round < 2; round++) {
     await Promise.all(keys.map((key) => queryClient.refetchQueries({ queryKey: [key], type: "active" }, { cancelRefetch: false })));
   }
+}
+
+// ---------- What changed ----------
+
+/** Pushed as it gets further. Null until you've asked for this period. */
+export const useRecap = (days: Period) => {
+  const every = useOffline(5_000);
+  return useQuery({
+    queryKey: ["recap", days],
+    queryFn: async () => json(await api.recap.$get({ query: { days: String(days) } })),
+    refetchInterval: (q) => (q.state.data?.ok && q.state.data.data.recap && q.state.data.data.recap.state !== "done" ? every : false),
+  });
+};
+
+export async function startRecap(days: Period) {
+  const started = await json(await api.recap.$post({ query: { days: String(days) } }));
+  await queryClient.invalidateQueries({ queryKey: ["recap"] });
+  return started;
 }
 
 // ---------- One item, for the inspector ----------

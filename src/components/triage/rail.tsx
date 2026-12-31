@@ -1,7 +1,7 @@
-import { Activity, ListTodo, Search } from "lucide-react";
+import { Activity, GitCommitHorizontal, ListTodo, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { AppLink, filterHref, HEALTH } from "@/client/url";
+import { AppLink, CHANGES, filterHref, HEALTH, type Page } from "@/client/url";
 import { Skeleton } from "@/components/ui/skeleton";
 import { searchRepos } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,7 @@ export function Rail({
   health,
   unlisted,
   unchecked,
-  onHealth,
+  page,
   empty,
   unfiltered,
   onPick,
@@ -37,8 +37,8 @@ export function Rail({
   unlisted: Map<string, number>;
   /** Queues that GitHub hasn't fully answered for: nothing in them isn't the same as none. */
   unchecked: ReadonlySet<QueueId>;
-  /** On the Health page, so none of the inbox's filters are on screen. */
-  onHealth: boolean;
+  /** On a page of its own, so none of the inbox's filters are on screen. */
+  page?: Page;
   /** Everything is closed, the inbox too. */
   empty: boolean;
   /** The same with no filters on. */
@@ -62,7 +62,7 @@ export function Rail({
   const isIdle = (q: QueueId) => !unfiltered.queues.get(q) && !unchecked.has(q) && filters.queue !== q;
   const idle = queues.filter(isIdle).length;
   const shownQueues = allQueues ? queues : queues.filter((q) => !isIdle(q));
-  const home = !onHealth && !empty && filterHref(filters) === "/";
+  const home = !page && !empty && filterHref(filters) === "/";
   return (
     <>
       {/* Like every pane that scrolls, `relative`: or what is absolute in it (sr-only too) makes the page itself scroll. */}
@@ -80,8 +80,15 @@ export function Rail({
           >
             Inbox
           </Item>
-          <Item href={HEALTH} active={onHealth} icon={<Activity aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
+          <Item href={HEALTH} active={page === HEALTH} icon={<Activity aria-hidden className="size-4 shrink-0 text-muted-foreground" />}>
             Health
+          </Item>
+          <Item
+            href={CHANGES}
+            active={page === CHANGES}
+            icon={<GitCommitHorizontal aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+          >
+            What changed
           </Item>
         </nav>
         <Workflows />
@@ -134,7 +141,7 @@ export function Rail({
           )}
           <Item
             href={filterHref({ ...filters, repo: undefined })}
-            active={!filters.repo && !home && !onHealth && !empty}
+            active={!filters.repo && !home && !page && !empty}
             count={facets.allRepos}
           >
             All repos

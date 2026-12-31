@@ -16,6 +16,13 @@ export type EdgeEnv = Omit<CloudflareEnv, "HUB"> & {
   MOCK_GITHUB?: string;
   /** Keeps the made-up data still: nothing happens by itself while the screenshots are taken. */
   MOCK_STILL?: string;
+  /** Claude's reviews in "What changed" (README): the agent, its environment, and a way to sign in. Off without them. */
+  CLAUDE_AGENT_ID?: string;
+  CLAUDE_ENVIRONMENT_ID?: string;
+  /** Workload Identity Federation: signs requests to Anthropic without a stored key. */
+  CLAUDE?: Pick<Fetcher, "fetch">;
+  /** Where the binding can't be used, such as local development. */
+  ANTHROPIC_API_KEY?: string;
   /** Local development only, when no GitHub App is configured (`.dev.vars`). */
   GITHUB_TOKEN?: string;
 };

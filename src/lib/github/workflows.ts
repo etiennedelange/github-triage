@@ -23,7 +23,7 @@ const MAX_LOOKUPS = 10;
 const runList = z.object({ workflow_runs: z.array(workflowRun) });
 
 /** Signed out, or out of quota: every other request would fail too. */
-const isFatal = (err: unknown) =>
+export const isFatal = (err: unknown) =>
   !(err instanceof GitHubError) || err.status === 401 || err.status === 429 || /rate limit/i.test(err.message);
 const isGone = (err: unknown) => err instanceof GitHubError && (err.status === 403 || err.status === 404);
 

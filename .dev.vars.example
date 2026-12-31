@@ -20,3 +20,8 @@ GITHUB_TOKEN=
 # TRIAGE_OWNERS=
 # Cap on repos scanned for security alerts, most recently pushed first. Default 50.
 # TRIAGE_MAX_REPOS=
+
+# --- Either mode, optional: Claude's review in "What changed" (README). Diffs then go to the Claude API. ---
+# CLAUDE_AGENT_ID=
+# CLAUDE_ENVIRONMENT_ID=
+# ANTHROPIC_API_KEY=
