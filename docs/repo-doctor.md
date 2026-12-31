@@ -14,19 +14,19 @@ The count that opens Phase 0 is done, and it came out **below the bar for buildi
 
 # Result of the count
 
-All 74 failed pull request runs since 2026-10-01 in ten of the owner's repos. Four of the ten had no failures.
+All 74 failed pull request runs since 2026-10-01 in ten of the owner's repos. Five of the ten had no failures.
 
-| Cause                                                                                       | Runs | What it needs                                            |
-| ------------------------------------------------------------------------------------------- | ---- | -------------------------------------------------------- |
-| `vite`, `vitest` and `vite-plus` versions out of step, or the type errors that come with it | 27   | A script. `vite-plus` lists the matching versions itself |
-| Security audit fails on an advisory the pull request didn't cause                           | 14   | A free check: the default branch has the same problem    |
-| The Claude review action couldn't run, mostly because it refuses bots                       | 11   | Workflow settings                                        |
-| Mistakes on own feature branches, fixed there and merged                                    | 7    | Nothing                                                  |
-| Major framework upgrade that needs a migration                                              | 4    | **An agent**                                             |
-| Test runner failed to start                                                                 | 4    | Unknown. Not caused by the pull request                  |
-| Formatter changed its output after an update                                                | 3    | Run the formatter                                        |
-| Browser test or install timed out                                                           | 3    | A re-run or a sturdier test                              |
-| A test's result changed after a group of 23 updates                                         | 1    | **An agent**, probably                                   |
+| Cause                                                                                       | Runs | What it needs                                              |
+| ------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------- |
+| `vite`, `vitest` and `vite-plus` versions out of step, or the type errors that come with it | 27   | A script. `vite-plus` lists the matching versions itself   |
+| Security audit fails on an advisory the pull request didn't cause                           | 14   | A free check: does the default branch fail the same audit? |
+| The Claude review action couldn't run, mostly because it refuses bots                       | 11   | Workflow settings                                          |
+| Mistakes on own feature branches, fixed there and merged                                    | 7    | Nothing                                                    |
+| Major framework upgrade that needs a migration                                              | 4    | **An agent**                                               |
+| Test runner failed to start                                                                 | 4    | Unknown. Not caused by the pull request                    |
+| Formatter changed its output after an update                                                | 3    | Run the formatter                                          |
+| Browser test or install timed out                                                           | 3    | A re-run or a sturdier test                                |
+| A test's result changed after a group of 23 updates                                         | 1    | **An agent**, probably                                     |
 
 Update pull requests had four different causes that need a change in the repo; the bar was five. Only two of them, 5 of 74 runs, need judgement.
 
