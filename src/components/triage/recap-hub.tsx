@@ -4,9 +4,14 @@ import type { Recap } from "@/lib/recap";
 import { hubView, trace, type HubRepo } from "@/lib/recap-hub";
 import { cn } from "@/lib/utils";
 
-/** `width`: the board between the names. `bend`: how far from the chip the traces turn level, and `corner` how softly. */
-const WIDE = { rows: 6, row: 44, pin: 13, width: 380, chip: 112, bend: 16, corner: 5, pins: 5 };
-const NARROW = { rows: 4, row: 40, pin: 14, width: 184, chip: 76, bend: 9, corner: 2, pins: 3 };
+/**
+ * `width`: the board between the names. `bend`: how far from the chip the traces turn level, and `corner` how softly.
+ * `scale`: how much larger it is all drawn.
+ */
+const NARROW = { rows: 4, row: 44, pin: 22, width: 188, chip: 92, bend: 9, corner: 2, pins: 3, scale: 1, roomy: false };
+const WIDE = { rows: 6, row: 44, pin: 13, width: 380, chip: 112, bend: 16, corner: 5, pins: 5, scale: 1, roomy: true };
+/** Its board is shorter, to leave the names room. */
+const LARGE = { ...WIDE, width: 330, scale: 1.35 };
 type Size = typeof WIDE;
 
 /** A comet: the same head, with ever longer and fainter tails behind it. */
@@ -25,7 +30,8 @@ export function RecapHub({ recap, queue }: { recap: Recap; queue: string[] }) {
   return (
     <div aria-hidden className="mt-8 motion-safe:animate-[appear_0.4s_ease-out]">
       <Board recap={recap} queue={queue} size={NARROW} className="@2xl:hidden" />
-      <Board recap={recap} queue={queue} size={WIDE} className="hidden @2xl:grid" />
+      <Board recap={recap} queue={queue} size={WIDE} className="hidden @2xl:grid @4xl:hidden" />
+      <Board recap={recap} queue={queue} size={LARGE} className="hidden @4xl:grid" />
     </div>
   );
 }
@@ -35,13 +41,12 @@ function Board({ recap, queue, size, className }: { recap: Recap; queue: string[
   const half = Math.ceil(repos.length / 2);
   const left = repos.slice(0, half);
   const right = repos.slice(half);
-  const { width, chip } = size;
+  const { width, chip, scale, roomy } = size;
   const height = Math.max(half * size.row, chip + 40);
-  const roomy = size === WIDE;
   return (
-    <div className={cn("grid items-center", className)} style={{ gridTemplateColumns: `minmax(0,1fr) ${width}px minmax(0,1fr)` }}>
+    <div className={cn("grid items-center", className)} style={{ gridTemplateColumns: `minmax(0,1fr) ${width * scale}px minmax(0,1fr)` }}>
       <Names repos={left} size={size} className="pr-2 text-right" />
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} fill="none" className="overflow-visible">
+      <svg width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`} fill="none" className="overflow-visible">
         <Traces repos={left} height={height} size={size} />
         <g transform={`matrix(-1 0 0 1 ${width} 0)`}>
           <Traces repos={right} height={height} size={size} />
@@ -52,7 +57,7 @@ function Board({ recap, queue, size, className }: { recap: Recap; queue: string[
             x={chip / 2}
             y={chip / 2 + 4}
             textAnchor="middle"
-            className={cn("fill-foreground font-semibold tabular-nums", roomy ? "text-3xl" : "text-[22px]")}
+            className={cn("fill-foreground font-semibold tabular-nums", roomy ? "text-3xl" : "text-[26px]")}
           >
             {done}
           </text>
@@ -73,19 +78,26 @@ function Names({ repos, size, className }: { repos: HubRepo[]; size: Size; class
       {repos.map(({ repo, state, words, short, risky }) => (
         <li
           key={repo}
-          style={{ height: size.row }}
+          style={{ height: size.row * size.scale }}
           className="flex min-w-0 flex-col justify-center motion-safe:*:transition-colors motion-safe:*:duration-400"
         >
-          <span className={cn("truncate text-[13px] leading-4 font-medium", state === "waiting" && "text-muted-foreground")}>
+          <span
+            className={cn(
+              "truncate font-medium",
+              size === LARGE ? "text-[15px] leading-5" : "text-[13px] leading-4",
+              state === "waiting" && "text-muted-foreground",
+            )}
+          >
             {repo.split("/")[1]}
           </span>
           <span
             className={cn(
-              "truncate text-xs leading-4",
+              "truncate",
+              size === LARGE ? "text-[13px] leading-4.5" : "text-xs leading-4",
               risky ? "text-crimson" : state === "active" ? "text-primary" : "text-muted-foreground",
             )}
           >
-            {size === WIDE ? words : short}
+            {size.roomy ? words : short}
           </span>
         </li>
       ))}
