@@ -18,15 +18,22 @@ import {
   type Recap,
   type RepoRecap,
 } from "@/lib/recap";
+import { cardSpans } from "@/lib/recap-hub";
 import { ago } from "@/lib/triage";
+import { cn } from "@/lib/utils";
 
-import { Age, Chip, RepoName, severityWords } from "./chips";
+import { Age, RepoName, severityWords } from "./chips";
 import { RecapHub } from "./recap-hub";
 import { ErrorCard } from "./states";
 
 const NAMES: Record<Period, string> = { 1: "Last 24 hours", 7: "Last 7 days", 30: "Last 30 days" };
 /** Of each list, before "Show all". */
 const SHOWN = 5;
+/** Of the risky finds, before "Show all": two rows. */
+const CARDS = 6;
+const SPAN: Record<number, string> = { 2: "@2xl:col-span-2", 3: "@2xl:col-span-3", 6: "@2xl:col-span-6" };
+
+type Found = Flag & { repo: string };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -185,9 +192,9 @@ function Report({ recap, queue }: { recap: Recap; queue?: string[] }) {
         </p>
       )}
       {queue && state !== "done" && <RecapHub recap={recap} queue={queue} />}
-      <Section title="Could be unsafe" count={flags.length}>
+      <Section title="Could be unsafe" count={0}>
         {flags.length ? (
-          <Fold items={flags} shown={8} render={(f, i) => <FlagRow key={i} flag={f} repo={f.repo} />} />
+          <Flags flags={flags} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {state !== "done"
@@ -265,37 +272,126 @@ function List<T>({ title, items, more = 0, render }: { title: string; items: T[]
   );
 }
 
-function Fold<T>({ items, shown, render }: { items: T[]; shown: number; render: (item: T, i: number) => ReactNode }) {
+type FoldProps<T> = { items: T[]; shown: number; render: (item: T, i: number) => ReactNode; className?: string };
+
+function Fold<T>({ items, shown, render, className = "space-y-2.5" }: FoldProps<T>) {
   const [all, setAll] = useState(false);
   return (
     <>
-      <ul className="space-y-2.5">{(all ? items : items.slice(0, shown)).map(render)}</ul>
-      {items.length > shown && (
-        <Button variant="ghost" size="xs" className="mt-1.5 -ml-2.5 text-muted-foreground" onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show all ${items.length}`}
-        </Button>
+      <ul className={className}>{(all ? items : items.slice(0, shown)).map(render)}</ul>
+      {items.length > shown && <ShowAll all={all} count={items.length} onClick={() => setAll(!all)} />}
+    </>
+  );
+}
+
+const ShowAll = ({ all, count, onClick }: { all: boolean; count: number; onClick: () => void }) => (
+  <Button variant="ghost" size="xs" className="mt-1.5 -ml-2.5 text-muted-foreground" onClick={onClick}>
+    {all ? "Show fewer" : `Show all ${count}`}
+  </Button>
+);
+
+/** What could be unsafe: a card for each risky find, with why, and a line for each thing to check. */
+function Flags({ flags }: { flags: Found[] }) {
+  const risky = flags.filter((f) => f.level === "danger");
+  const check = flags.filter((f) => f.level !== "danger");
+  return (
+    <>
+      <p className="-mt-1 flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+        {risky.length > 0 && (
+          <span className="flex gap-1.5 text-crimson">
+            <Mark risky />
+            {risky.length} risky
+          </span>
+        )}
+        {check.length > 0 && (
+          <span className="flex gap-1.5">
+            <Mark />
+            {check.length} to check
+          </span>
+        )}
+        <span>in {plural(new Set(flags.map((f) => f.repo)).size, "repo")}</span>
+      </p>
+      {risky.length > 0 && <RiskyCards flags={risky} />}
+      {check.length > 0 && (
+        <>
+          <h3 className="mt-6 mb-1 text-[15px] font-semibold">To check</h3>
+          <Fold
+            items={check}
+            shown={8}
+            className="grid gap-x-10 @2xl:grid-cols-2"
+            render={(f, i) => (
+              <li key={i} className="flex min-w-0 gap-1.5 py-1.5 text-sm" title={[f.why, f.path].filter(Boolean).join("\n")}>
+                <Mark />
+                <span className="min-w-0">
+                  <Linked href={f.url}>{f.title}</Linked>
+                  <RepoName repo={f.repo} className="ml-2 inline-flex max-w-full align-bottom text-[13px] text-muted-foreground" />
+                </span>
+              </li>
+            )}
+          />
+        </>
       )}
     </>
   );
 }
 
-function FlagRow({ flag, repo }: { flag: Flag; repo: string }) {
-  const danger = flag.level === "danger";
+function RiskyCards({ flags }: { flags: Found[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? flags : flags.slice(0, CARDS);
+  const spans = cardSpans(shown.length);
   return (
-    <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 text-[15px]">
-      <Chip tone={danger ? "crimson" : "slate"}>{danger ? "Risky" : "Check"}</Chip>
-      <div className="min-w-0">
-        <Linked href={flag.url}>{flag.title}</Linked>
-        <div className="flex min-w-0 flex-wrap gap-x-3 text-[13px] text-muted-foreground">
-          <RepoName repo={repo} />
-          {flag.path && <span className="min-w-0 font-mono break-all">{flag.path}</span>}
-          {flag.by === "claude" && <span>Claude's judgement</span>}
-        </div>
-        {flag.why && <p className="max-w-[70ch] text-[13px] text-muted-foreground">{flag.why}</p>}
-      </div>
-    </li>
+    <>
+      <ul className="mt-4 grid gap-3 @2xl:grid-cols-6">
+        {shown.map((f, i) => (
+          <li key={i} className={cn("grid min-w-0", SPAN[spans[i]])}>
+            <RiskyCard flag={f} />
+          </li>
+        ))}
+      </ul>
+      {flags.length > CARDS && <ShowAll all={all} count={flags.length} onClick={() => setAll(!all)} />}
+    </>
   );
 }
+
+function RiskyCard({ flag }: { flag: Found }) {
+  const Card = flag.url ? "a" : "div";
+  return (
+    <Card
+      {...(flag.url && { href: flag.url, target: "_blank", rel: "noreferrer" })}
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 rounded-lg border bg-card px-4 py-3.5 text-[13px] text-fg-body",
+        flag.url && "transition-colors hover:border-line-strong",
+      )}
+    >
+      <RepoName repo={flag.repo} className="text-muted-foreground" />
+      <span className="flex gap-1.5 text-[15px] leading-snug font-medium text-foreground">
+        <Mark risky />
+        <span className="min-w-0 break-words">
+          <span className="sr-only">Risky: </span>
+          {flag.title}
+        </span>
+      </span>
+      {flag.why && <span>{flag.why}</span>}
+      {(flag.path || flag.by === "claude") && (
+        <span className="mt-auto flex flex-wrap gap-x-3 pt-1 text-xs text-muted-foreground">
+          {flag.path && <span className="min-w-0 font-mono break-all">{flag.path}</span>}
+          {flag.by === "claude" && <span>Claude's judgement</span>}
+        </span>
+      )}
+    </Card>
+  );
+}
+
+/** A triangle for risky, a ring for what to check, so it isn't told by colour alone. */
+const Mark = ({ risky }: { risky?: boolean }) => (
+  <svg aria-hidden viewBox="0 0 12 12" fill="none" className="mt-1 size-3 shrink-0">
+    {risky ? (
+      <path d="M6 1.2 11.3 10.6H.7Z" className="fill-crimson" />
+    ) : (
+      <circle cx={6} cy={6} r={3.6} strokeWidth={1.6} className="stroke-muted-foreground" />
+    )}
+  </svg>
+);
 
 function ChangeRow({ change: c }: { change: Change }) {
   return (

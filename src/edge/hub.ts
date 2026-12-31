@@ -899,6 +899,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       const flags = alerts.map((a): Flag => ({
         level: a.severity === "critical" || a.severity === "high" ? "danger" : "check",
         title: a.title,
+        why: `Found by GitHub's ${a.source === "secret-scanning" ? "secret" : "code"} scanning.`,
         url: a.url,
         by: "rule",
       }));

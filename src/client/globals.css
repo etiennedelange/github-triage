@@ -364,15 +364,32 @@
     opacity: 0;
   }
 }
-/* "What changed" being made (components/triage/recap-hub.tsx): data running along a line of length 100, one gap at a time. */
+/* "What changed" being made (components/triage/recap-hub.tsx): a dash of --length along a line of length 100, from
+   just before its start to past its end. */
 @keyframes data-in {
   from {
-    stroke-dashoffset: 25;
+    stroke-dashoffset: var(--length);
+  }
+  to {
+    stroke-dashoffset: calc(var(--length) - 118px);
   }
 }
-@keyframes chip-glow {
-  50% {
-    opacity: 0.35;
+@keyframes ripple {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    r: 11px;
+    opacity: 0;
+  }
+}
+@keyframes chip-pulse {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.22);
   }
 }
 @keyframes appear {

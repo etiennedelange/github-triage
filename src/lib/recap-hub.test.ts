@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Flag, Recap, RepoRecap } from "./recap";
-import { hubView, trace } from "./recap-hub";
+import { cardSpans, hubView, trace } from "./recap-hub";
 
 const flag: Flag = { level: "danger", title: "x", by: "rule" };
 const repo = (name: string, over: Partial<RepoRecap> = {}): RepoRecap => ({
@@ -57,6 +57,16 @@ describe("hubView", () => {
   });
 });
 
+it("says only what is risky where there is little room", () => {
+  const r = recap({ read: 1, total: 1, repos: [repo("a/0", { flags: [flag] })] });
+  expect(hubView(r, ["a/0"], 8).repos[0]).toMatchObject({ words: "1 risky, 1 change", short: "1 risky" });
+});
+
 it("draws a trace that ends at its pin", () => {
-  expect(trace(10, 50, 130)).toBe("M0 10H84L124 50H130");
+  expect(trace(10, 50, 120, 134, 10)).toBe("M4 10H70Q80 10 87 17L113 43Q120 50 130 50H134");
+  expect(trace(10, 10, 120, 134, 10)).toBe("M4 10H134");
+});
+
+it("fills every row of cards", () => {
+  expect([1, 2, 3, 4, 5, 6, 7].map((n) => cardSpans(n).join(""))).toEqual(["6", "33", "222", "3333", "22233", "222222", "2223333"]);
 });
