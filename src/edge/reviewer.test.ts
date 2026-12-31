@@ -1,7 +1,7 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { claudeReviewer, reviewerWith } from "./reviewer";
+import { claudeReviewer, claudeSetup, reviewerWith, whyNotStarted } from "./reviewer";
 
 const REVIEW = { summary: "Fine.", concerns: [] };
 const call = (id: string, input: unknown) => ({ type: "agent.custom_tool_use", id, name: "submit_review", input });
@@ -27,6 +27,18 @@ describe("claudeReviewer", () => {
     expect(claudeReviewer({ ANTHROPIC_API_KEY: "x" })).toBeUndefined();
     expect(claudeReviewer({ ...ids, ANTHROPIC_API_KEY: "x" })).toBeDefined();
     expect(claudeReviewer({ ...ids, CLAUDE: { fetch } })).toBeDefined();
+  });
+
+  it("knows which steps of the set-up are left", () => {
+    expect(claudeSetup({})).toEqual({ agent: false, environment: false, signIn: false });
+    expect(claudeSetup({ CLAUDE_AGENT_ID: "agent_1", ANTHROPIC_API_KEY: "x" })).toEqual({ agent: true, environment: false, signIn: true });
+  });
+
+  it("points at the set-up when that is what's wrong", () => {
+    const failed = (status: number) => whyNotStarted(Anthropic.APIError.generate(status, undefined, "no", new Headers()));
+    expect(failed(401)).toMatch(/sign-in/);
+    expect(failed(404)).toMatch(/IDs/);
+    expect(failed(500)).toMatch(/Try again/);
   });
 
   it("starts a session with a spending limit", async () => {

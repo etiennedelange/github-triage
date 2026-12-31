@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { Circle, CircleCheck, ExternalLink, ScanSearch } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { startRecap, useRecap } from "@/client/api";
@@ -11,6 +11,7 @@ import {
   sortFlags,
   type AlertChange,
   type Change,
+  type ClaudeSetup,
   type CiFailure,
   type Flag,
   type Period,
@@ -41,7 +42,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
   }, []);
 
   const failure: Failure | undefined = isError ? { kind: "unexpected", message: error.message } : data && !data.ok ? data.error : undefined;
-  const { recap, claude, busy } = data?.ok ? data.data : {};
+  const { recap, setup, busy } = data?.ok ? data.data : {};
   return (
     <div className="mx-auto max-w-4xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9">
       <h1 className="text-3xl leading-9 font-semibold tracking-[-0.015em]">What changed</h1>
@@ -55,6 +56,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
         </div>
         {data?.ok && <Start days={days} again={!!recap} busy={busy ?? null} />}
       </div>
+      {setup && <SetUpClaude setup={setup} />}
       {failure ? (
         <div className="mt-8">
           <ErrorCard error={failure} compact oauth={oauth} onRetry={() => void refetch()} />
@@ -66,15 +68,70 @@ export function Changes({ oauth }: { oauth: boolean }) {
       ) : (
         <p className="mt-6 max-w-[70ch] text-[15px] text-muted-foreground">
           Reads what was merged or pushed to each repo's default branch, failed CI and what got it passing again, and Dependabot alerts.
-          Fixed rules flag what could be unsafe{claude ? ", and Claude reviews each diff" : ""}.
-        </p>
-      )}
-      {data?.ok && !claude && (
-        <p className="mt-9 text-xs text-muted-foreground">
-          Claude's review isn't set up, so nobody has read the diffs: only fixed rules checked them. The README says how to turn it on.
+          Fixed rules flag what could be unsafe{setup === null ? ", and Claude reviews each diff" : ""}.
         </p>
       )}
     </div>
+  );
+}
+
+const GUIDE = "https://github.com/etiennedelange/github-triage#claudes-review-optional";
+
+/** Stays until it's done: without it nobody has read the diffs, and nothing else says this feature exists. */
+function SetUpClaude({ setup }: { setup: ClaudeSetup }) {
+  const steps = [
+    {
+      done: setup.agent && setup.environment,
+      title: "Create the reviewer",
+      detail: "One command makes the agent in your Anthropic account.",
+    },
+    { done: setup.signIn, title: "Let this app sign in", detail: "Without a stored key, or with an API key if you prefer." },
+  ];
+  const left = steps.filter((s) => !s.done).length;
+  return (
+    <section aria-labelledby="set-up-claude" className="mt-6 rounded-xl border bg-card p-5 @3xl:p-6">
+      <div className="flex items-start gap-3">
+        <ScanSearch aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        <div className="min-w-0">
+          <h2 id="set-up-claude" className="text-[15px] font-semibold">
+            Set up Claude to review your changes
+          </h2>
+          <p className="mt-1 max-w-[70ch] text-sm text-fg-body">
+            Claude reads the diffs, tells you in plain words what really changed, and points out what could be unsafe. Until it's set up,
+            only fixed rules check your code, and they miss anything that takes understanding.
+          </p>
+          <ol className="mt-4 space-y-2.5">
+            {steps.map((s) => (
+              <li key={s.title} className="flex gap-2.5 text-sm">
+                {s.done ? (
+                  <CircleCheck aria-hidden data-tone="emerald" className="mt-0.5 size-4 shrink-0 text-tone" />
+                ) : (
+                  <Circle aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                )}
+                <div className="min-w-0">
+                  <span className="font-medium">{s.title}</span>
+                  {s.done && <span className="text-muted-foreground"> (done)</span>}
+                  <p className="text-[13px] text-muted-foreground">{s.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a
+              href={GUIDE}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
+            >
+              {left < steps.length ? "Finish setting up" : "Show me how"} <ExternalLink aria-hidden className="size-3.5" />
+            </a>
+            <p className="text-[13px] text-muted-foreground">
+              Up to about $0.50 per repo each time. Your diffs, private ones too, then go to Anthropic.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 

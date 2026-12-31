@@ -14,7 +14,18 @@ import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityRep
 import { fetchRepoRecap, fileUrl } from "@/lib/github/recap";
 import { fetchJobs, fetchRuns, toReport } from "@/lib/github/workflows";
 import { applyAlerts, type AlertChange } from "@/lib/live";
-import { briefFor, flagsOfReview, PERIODS, sortFlags, type Flag, type Period, type Recap, type RepoRecap, type Review } from "@/lib/recap";
+import {
+  briefFor,
+  flagsOfReview,
+  PERIODS,
+  sortFlags,
+  type ClaudeSetup,
+  type Flag,
+  type Period,
+  type Recap,
+  type RepoRecap,
+  type Review,
+} from "@/lib/recap";
 import { logScore, type Counts, type Reading, type Score, type ScoreLog } from "@/lib/score";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
@@ -27,7 +38,7 @@ import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
 import { generateVapidKeys, sendPush, type PushMessage, type PushSubscriptionJSON, type VapidKeys } from "./push";
 import { fetchAlert, fetchOpenPrs, fetchRecentlyUpdated, fetchSubjects, fetchTeams, subjectUrls } from "./refetch";
-import { claudeReviewer, type Reviewer } from "./reviewer";
+import { claudeReviewer, claudeSetup, whyNotStarted, type Reviewer } from "./reviewer";
 import { TokenKeeper, type StoredTokens } from "./tokens";
 
 /** Coalesce bursts (a check-suite storm, a PR opened with labels and reviewers) into one fetch. */
@@ -805,11 +816,11 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   // ---------- RPC: what changed over a period ----------
 
-  /** The last one made for this period, or null. `claude`: whether Claude reviews are set up. `busy`: the one being made. */
-  getRecap(days: Period): Promise<Result<{ recap: Recap | null; claude: boolean; busy: Period | null }>> {
+  /** The last one made for this period, or null. `setup`: what Claude's reviews still need, or null once set up. `busy`: the one being made. */
+  getRecap(days: Period): Promise<Result<{ recap: Recap | null; setup: ClaudeSetup | null; busy: Period | null }>> {
     return asResult(async () => ({
       recap: (await this.ctx.storage.get<Recap>(recapKey(days))) ?? null,
-      claude: !!(await this.reviewer()),
+      setup: (await this.reviewer()) ? null : claudeSetup(this.env),
       busy: (await this.ctx.storage.get<RecapJob>("recapJob"))?.days ?? null,
     }));
   }
@@ -912,7 +923,7 @@ export class Hub extends DurableObject<EdgeEnv> {
       return { state: "running", session: await reviewer.start(r.repo, text), startedAt: new Date().toISOString() };
     } catch (err) {
       console.error("hub: review failed to start", err);
-      return { state: "none", reason: "Claude couldn't be reached." };
+      return { state: "none", reason: whyNotStarted(err) };
     }
   }
 

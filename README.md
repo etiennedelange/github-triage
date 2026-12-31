@@ -190,6 +190,7 @@ The browser overlays these updates on the snapshot it fetched. A change is shown
    pnpm wrangler secret put SESSION_SECRET        # e.g. openssl rand -hex 32
    ```
 3. `pnpm run deploy` (plain `pnpm deploy` is a pnpm built-in)
+4. Optional, but What changed is much better with it: [set up Claude's review](#claudes-review-optional).
 
 To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second GitHub App whose callback is `http://localhost:5173/auth/callback`. After changing bindings in `wrangler.jsonc`, run `pnpm cf-typegen`.
 
@@ -197,7 +198,7 @@ To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second G
 
 ### Claude's review (optional)
 
-Without this, [What changed](#what-changed) shows GitHub's facts and the fixed rules only, and nothing goes to Anthropic. With it, each **Summarize** starts one [Managed Agents](https://platform.claude.com/docs/en/managed-agents/overview) session per changed repo, for at most 15 repos and at most $0.50 of usage each.
+A step of its own, easy to forget: the page shows a **Set up Claude to review your changes** card until it's done. Without it, [What changed](#what-changed) shows GitHub's facts and the fixed rules only, and nothing goes to Anthropic. With it, each **Summarize** starts one [Managed Agents](https://platform.claude.com/docs/en/managed-agents/overview) session per changed repo, for at most 15 repos and at most $0.50 of usage each.
 
 What to know first:
 
@@ -227,7 +228,7 @@ What to know first:
    ],
    ```
 
-Instead of steps 2 and the binding, you can store a key: `pnpm wrangler secret put ANTHROPIC_API_KEY`. For `pnpm dev`, put it in `.dev.vars` with the two IDs.
+Instead of step 2 and the binding, you can store a key: `pnpm wrangler secret put ANTHROPIC_API_KEY`. For `pnpm dev`, put it in `.dev.vars` with the two IDs.
 
 ### What sign-in changes
 

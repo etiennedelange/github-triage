@@ -5,7 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
-import { submittedReview, type SubmittedReview } from "@/lib/recap";
+import { submittedReview, type ClaudeSetup, type SubmittedReview } from "@/lib/recap";
 
 import type { EdgeEnv } from "./env";
 
@@ -22,6 +22,21 @@ const TOOL = "submit_review";
 const BUDGET_CENTS = "50";
 
 type ReviewerEnv = Pick<EdgeEnv, "CLAUDE" | "ANTHROPIC_API_KEY" | "CLAUDE_AGENT_ID" | "CLAUDE_ENVIRONMENT_ID">;
+
+/** What the page ticks off while Claude isn't set up. */
+export const claudeSetup = (env: ReviewerEnv): ClaudeSetup => ({
+  agent: !!env.CLAUDE_AGENT_ID,
+  environment: !!env.CLAUDE_ENVIRONMENT_ID,
+  signIn: !!(env.CLAUDE || env.ANTHROPIC_API_KEY),
+});
+
+/** Why a session didn't start, in words that say whether there is something to fix. */
+export function whyNotStarted(err: unknown): string {
+  const status = err instanceof Anthropic.APIError ? err.status : undefined;
+  if (status === 401 || status === 403) return "Anthropic refused the sign-in. Check the sign-in step of Claude's set-up in the README.";
+  if (status === 404) return "Anthropic can't find the agent or its environment. Check the IDs from Claude's set-up in the README.";
+  return "Claude couldn't be reached. Try again later.";
+}
 
 /** Undefined until it's set up: then the page shows GitHub's facts and the rules only, and nothing goes to Claude. */
 export function claudeReviewer(env: ReviewerEnv): Reviewer | undefined {
