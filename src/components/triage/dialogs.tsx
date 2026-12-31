@@ -1,16 +1,17 @@
 // The confirmation before an action that others see or that can't be undone, and the toasts after.
 
-import { CircleCheck, CircleX, ExternalLink, X } from "lucide-react";
+import { CircleCheck, CircleX, ExternalLink, RotateCw, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 
 import { act, runUpdates } from "@/client/act";
 import { useAssignees, usePrDetail, useUpdateVerdicts } from "@/client/api";
 import { dismissToast, useToasts } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DISMISS_REASONS, type ActionRequest, type MergeMethod } from "@/lib/actions";
-import { earlyMinors, planUpdates, type UpdateVerdict } from "@/lib/updates";
+import { earlyMinors, planUpdates, type UpdateRule, type UpdateVerdict } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import type { ItemOf } from "@/lib/workbench";
 
@@ -359,6 +360,73 @@ const brief = ({ updates }: UpdateVerdict) =>
     .map((u) => `${u.name} ${u.version}`)
     .join(", ") + (updates.length > PLACES ? ` and ${updates.length - PLACES} more` : "");
 
+const RULE = {
+  pass: { tone: "emerald", Icon: CircleCheck, words: "Passed" },
+  refresh: { tone: "amber", Icon: RotateCw, words: "Has to run again" },
+  held: { tone: "crimson", Icon: CircleX, words: "Stopped here" },
+} as const;
+
+/** The answer for one update. Pointing at it shows the rules it came from; so does a tap or Enter. */
+function Checklist({ answer, reason, state, rules }: { answer: string; reason?: string; state: UpdateRule["state"]; rules: UpdateRule[] }) {
+  const [open, setOpen] = useState(false);
+  const hovering = useRef(false);
+  const leftByMouse = useRef(false);
+  const hover = (on: boolean) => (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    hovering.current = on;
+    leftByMouse.current = true;
+    setOpen(on);
+  };
+  // A list that comes and goes with the mouse leaves the focus where it was.
+  const keepFocus = (e: Event) => hovering.current && e.preventDefault();
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        onPointerEnter={hover(true)}
+        onPointerLeave={hover(false)}
+        // The mouse has already opened it, so its click mustn't close it.
+        onClick={(e) => {
+          if (hovering.current) e.preventDefault();
+          else leftByMouse.current = false;
+        }}
+        className="mt-1 block max-w-full cursor-help rounded-sm py-0.5 text-left text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:py-2"
+      >
+        <span data-tone={RULE[state].tone} className="font-medium text-tone underline decoration-dotted underline-offset-4">
+          {answer}
+        </span>
+        {reason && ` · ${reason}`}
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        collisionPadding={12}
+        aria-label={`${answer}: the rules`}
+        onOpenAutoFocus={keepFocus}
+        onCloseAutoFocus={(e) => leftByMouse.current && e.preventDefault()}
+        className="w-auto max-w-[min(22rem,calc(100vw-1.5rem))] p-3.5 text-[13px]"
+      >
+        <ol>
+          {rules.map((rule, i) => {
+            const { tone, Icon, words } = RULE[rule.state];
+            return (
+              <li key={rule.text} className="relative flex gap-2.5 pb-2 last:pb-0">
+                {i < rules.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[7.5px] w-px bg-border" />}
+                <Icon aria-hidden data-tone={tone} className="mt-0.5 size-4 shrink-0 text-tone" />
+                <span className={cn("min-w-0 break-words", rule.state === "pass" ? "text-muted-foreground" : "text-foreground")}>
+                  <span className="sr-only">{words}: </span>
+                  {rule.text}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const FIRST: UpdateRule = { state: "refresh", text: "Another update in this repo goes first." };
+
 /** Merges every Dependabot update that's safe, after showing what that comes to. */
 function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
   // As they were when you asked: the list behind changes while this is open.
@@ -374,9 +442,9 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
   );
   const held = read.flatMap(({ item, answer }) =>
     !answer.ok
-      ? [{ item, reason: `Couldn't be checked: ${answer.error.message}` }]
+      ? [{ item, reason: `Couldn't be checked: ${answer.error.message}`, rules: [] }]
       : answer.data.state === "held"
-        ? [{ item, reason: answer.data.reason }]
+        ? [{ item, reason: answer.data.reason, rules: answer.data.rules }]
         : [],
   );
   // Merging then happens on GitHub, or by itself where a repo has auto-merge.
@@ -421,7 +489,8 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
             <ul className="space-y-3">
               {fit.map(({ item, verdict }) => {
                 const early = earlyMinors(verdict.updates);
-                const step = steps.get(item.id);
+                const waits = verdict.state === "refresh" || steps.get(item.id) === "refresh";
+                const rules = waits && verdict.state === "safe" ? [...verdict.rules, FIRST] : verdict.rules;
                 return (
                   <li key={item.id}>
                     <label className="flex cursor-pointer items-start gap-2.5">
@@ -441,23 +510,21 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
                         ) : (
                           <Subject item={item} />
                         )}
-                        <span className="block text-[13px] text-muted-foreground">
-                          {brief(verdict)}. {verdict.passed} {verdict.passed === 1 ? "check" : "checks"} passed.
-                        </span>
+                        <span className="block text-[13px] text-muted-foreground">{brief(verdict)}</span>
                         {early.length > 0 && (
                           <span className="block text-[13px] text-amber">
                             Below 1.0, so a minor version may break things: {early.join(", ")}.
                           </span>
                         )}
-                        {step === "refresh" && (
-                          <span className="block text-[13px] text-muted-foreground">
-                            {readOnly ? "Bring it up to date first" : "Not merged yet"}:{" "}
-                            {verdict.reason ?? "Another update in this repo goes first."}
-                            {!readOnly && " Its checks run again."}
-                          </span>
-                        )}
                       </span>
                     </label>
+                    <div className={cn(!readOnly && "pl-6.5")}>
+                      {waits ? (
+                        <Checklist answer="Update first" state="refresh" reason={verdict.reason ?? FIRST.text} rules={rules} />
+                      ) : (
+                        <Checklist answer="Safe" state="pass" reason={`passed all ${rules.length} rules`} rules={rules} />
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -467,18 +534,25 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
             <div className="space-y-2 border-t pt-3">
               <h3 className="text-[13px] text-muted-foreground">Left for you</h3>
               <ul className="space-y-2">
-                {held.map(({ item, reason }) => (
+                {held.map(({ item, reason, rules }) => (
                   <li key={item.id} className="break-words">
                     <a href={item.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
                       <Subject item={item} />
                     </a>
-                    <span className="block text-[13px] text-muted-foreground">{reason}</span>
+                    {rules.length ? (
+                      <Checklist answer="Not safe" state="held" reason={reason} rules={rules} />
+                    ) : (
+                      <span className="block text-[13px] text-muted-foreground">{reason}</span>
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
           )}
         </div>
+      )}
+      {query.data && (
+        <p className="text-[13px] text-muted-foreground">Repos where updates merge themselves use a shorter list of their own.</p>
       )}
       {!readOnly && merges > 0 && <p className="text-muted-foreground">Repos that deploy from their main branch will deploy.</p>}
     </Form>
