@@ -17,3 +17,8 @@ updates:
     groups:
       npm:
         update-types: [minor, patch]
+      # Security fixes, which skip the cooldown. auto-merge-security.yml goes by this group's name.
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
