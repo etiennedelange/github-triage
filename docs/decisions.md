@@ -43,3 +43,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** An override replaces `ws` 8.23.1, and only that exact version, with 8.23.4. Every Monday a workflow reads the latest `miniflare` and `@cloudflare/vite-plugin` from npm. Once neither asks for 8.23.1, it opens one issue, assigned to the owner, to remove the override. It installs nothing and changes no code.
 - **Why:** `ws` 8.23.1 has four high advisories, fixed in 8.23.2 and 8.23.4. Updating Cloudflare's tools is the proper fix, but on this date their latest releases still pinned 8.23.1. WebSockets through `wrangler dev` and the Cloudflare Vite plugin's dev server were tested with 8.23.4.
 - **Affects:** `pnpm-workspace.yaml`, `.github/workflows/watch-ws-pin.yml`. The owner's other repositories with the same override rely on this one reminder.
+
+## D-009: One button merges the updates that are safe, one per repository at a time
+
+- **Date:** 2026-12-31
+- **Status:** accepted
+- **Decided by:** owner asked for the button; the rules were proposed by Claude
+- **Decision:** "Merge safe updates" covers Dependabot's minor and patch updates that passed every check. The Worker decides, and decides again right before each merge. A commit by anyone but Dependabot, GitHub Actions or a merge of the base branch by the owner holds an update back. At most one update is merged per repository; the others have their checks run again on top of it first. Minor versions below 1.0 are included, as in D-006, and pointed out in the dialog.
+- **Why:** Merging bot updates one by one was the owner's largest routine chore. Two updates can each pass alone and break together, so none is merged on checks that ran without an earlier update. Merging can deploy, so the list is shown first and each update can be left out.
+- **Affects:** `src/lib/updates.ts`, `src/lib/github/updates.ts`, `src/components/triage/dialogs.tsx`

@@ -11,11 +11,13 @@ import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from 
 import { fetchDefaultBranches, fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
 import { asResult, MissingTokenError, ScanPendingError, type Result } from "@/lib/github/result";
 import { listInstalledRepos, listOwnedRepos, scanOne, SCANNERS, type SecurityReport } from "@/lib/github/security";
+import { fetchUpdate } from "@/lib/github/updates";
 import { fetchJobs, fetchRuns, toReport } from "@/lib/github/workflows";
 import { applyAlerts, type AlertChange } from "@/lib/live";
 import { logScore, type Counts, type Reading, type Score, type ScoreLog } from "@/lib/score";
 import { isFresh, lastGood, type Snapshot } from "@/lib/snapshot";
 import { sectionsFor, type AlertSource, type Issue, type PullRequest, type ScannerStatus, type SectionContext } from "@/lib/triage";
+import type { UpdateVerdict } from "@/lib/updates";
 import { hasCurrentJobs, mergeRuns, runsWithJobs, type WorkflowJobsReport, type WorkflowReport } from "@/lib/workflows";
 import type { MockWrite } from "@/mock/github";
 
@@ -494,6 +496,14 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   getPrDetail(repo: string, number: number): Promise<Result<PrDetail>> {
     return asResult(() => this.withAuth((auth) => fetchPrDetail(auth, repo, number)));
+  }
+
+  /** Whether a Dependabot pull request can be merged as it is. */
+  getUpdate(repo: string, number: number): Promise<Result<UpdateVerdict>> {
+    return asResult(async () => {
+      const viewer = await this.viewerLogin();
+      return this.withAuth((auth) => fetchUpdate(auth, viewer, repo, number));
+    });
   }
 
   getIssueDetail(repo: string, number: number): Promise<Result<IssueDetail>> {

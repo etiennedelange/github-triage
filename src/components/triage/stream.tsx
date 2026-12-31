@@ -5,10 +5,12 @@ import { AppLink, filterHref, setFilters } from "@/client/url";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { repoLabel } from "@/lib/search";
+import { updateCandidates } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { QUEUES, type Facets, type Filters, type Group, type QueueId, type Section } from "@/lib/workbench";
 
 import { botsOpen, useWorkbench } from "./context";
+import { openDialog } from "./dialogs-store";
 import { FilterMenu, PRIORITY } from "./filter-menus";
 import { NewsBelow } from "./redline";
 import { Row } from "./row";
@@ -142,6 +144,7 @@ function SectionRows({
 }) {
   const count = items.filter((i) => !leaving.has(i.id)).length;
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
+  const updates = updateCandidates(items.filter((i) => !leaving.has(i.id)));
   const heading = "flex h-8 w-full items-center gap-2 pr-4 pl-6 text-[13px] text-muted-foreground";
   return (
     <>
@@ -168,6 +171,13 @@ function SectionRows({
             <span className="font-normal text-muted-foreground">{count}</span>
           </h3>
         ))}
+      {updates.length > 0 && (
+        <div className="pt-1 pr-4 pb-2 pl-6">
+          <Button variant="outline" size="sm" onClick={() => openDialog({ type: "updates", items: updates })}>
+            Merge safe updates
+          </Button>
+        </div>
+      )}
       {open && (
         <ul className="mx-2 space-y-1">
           {items.map((i) => (
