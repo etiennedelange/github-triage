@@ -451,6 +451,15 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
           )}
         </div>
       )}
+      {fit.some((f) => f.verdict.mayRefuse) && (
+        <p className="text-amber">
+          The app doesn't seem to have write access to Contents, so GitHub may refuse. If you use a GitHub App,{" "}
+          <a href="https://github.com/settings/apps" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+            change its permissions
+          </a>{" "}
+          and accept them on its installation.
+        </p>
+      )}
       {merges > 0 && <p className="text-muted-foreground">Repos that deploy from their main branch will deploy.</p>}
     </Form>
   );
