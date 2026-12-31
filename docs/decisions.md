@@ -20,11 +20,11 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 ## D-006: Minor and patch security fixes merge themselves once CI passes
 
 - **Date:** 2026-12-31
-- **Status:** accepted, as a trial in this repository
+- **Status:** accepted, as a trial in this repository; extended to regular updates by D-011
 - **Decided by:** owner
 - **Decision:** Dependabot puts minor and patch security fixes in the `security` group, and a workflow turns on auto-merge for that group only. Major versions, regular updates and fixes that fail CI are merged by hand. The workflow uses GitHub's temporary token, not a stored one.
 - **Why:** Security fixes that passed CI waited for a person, some for weeks. A merge also deploys, so a fix can go live before anyone has looked at it; the owner accepts that for these updates.
-- **Affects:** `.github/workflows/auto-merge-security.yml`, `.github/dependabot.yml`. Needs **Allow auto-merge** in the repository settings and `ci` as a required check on `main`.
+- **Affects:** `.github/workflows/auto-merge-updates.yml`, `.github/dependabot.yml`. Needs **Allow auto-merge** in the repository settings and `ci` as a required check on `main`.
 
 ## D-007: A workflow matches the Vite core on Dependabot's pull requests
 
@@ -47,8 +47,17 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 ## D-009: One button merges the updates that are safe, one per repository at a time
 
 - **Date:** 2026-12-31
-- **Status:** accepted
+- **Status:** accepted; merges only if the app has write access, which the owner chose not to give (D-011)
 - **Decided by:** owner asked for the button; the rules were proposed by Claude
-- **Decision:** "Merge safe updates" covers Dependabot's minor and patch updates that passed every check. The Worker decides, and decides again right before each merge. A commit by anyone but Dependabot, GitHub Actions or a merge of the base branch by the owner holds an update back. At most one update is merged per repository; the others have their checks run again on top of it first. Minor versions below 1.0 are included, as in D-006, and pointed out in the dialog.
+- **Decision:** "Safe updates" covers Dependabot's minor and patch updates that passed every check. The Worker decides, and decides again right before each merge. A commit by anyone but Dependabot, GitHub Actions or a merge of the base branch by the owner holds an update back. At most one update is merged per repository; the others have their checks run again on top of it first. Minor versions below 1.0 are included, as in D-006, and pointed out in the dialog.
 - **Why:** Merging bot updates one by one was the owner's largest routine chore. Two updates can each pass alone and break together, so none is merged on checks that ran without an earlier update. Merging can deploy, so the list is shown first and each update can be left out.
 - **Affects:** `src/lib/updates.ts`, `src/lib/github/updates.ts`, `src/components/triage/dialogs.tsx`
+
+## D-011: The app stays read-only on code, and regular updates merge themselves
+
+- **Date:** 2026-12-31
+- **Status:** accepted, as a trial in this repository
+- **Decided by:** owner
+- **Decision:** The GitHub App keeps read-only access to Contents. Dependabot's grouped minor and patch npm updates get auto-merge, like the security fixes in D-006. A regular update also needs a known size and no new maintainer. Major versions and updates to GitHub Actions are merged by hand. Without write access, "Safe updates" lists what could be merged and links to it.
+- **Why:** To merge from the app, it needs standing write access to every repository it's installed on, so a break-in or a bad package could change code everywhere. The workflow's token covers one repository and ends with the job. Regular updates are at least seven days old before Dependabot offers them. A merge also deploys, so an update can go live before anyone has looked at it.
+- **Affects:** `.github/workflows/auto-merge-updates.yml`, `.github/dependabot.yml`, `src/components/triage/dialogs.tsx`

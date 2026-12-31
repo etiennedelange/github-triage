@@ -6,7 +6,7 @@ import { z } from "zod";
 import { MERGE_METHODS } from "@/lib/actions";
 import { judgeUpdate, type UpdateVerdict } from "@/lib/updates";
 
-import { rest, write, type GitHubAuth } from "./http";
+import { graphql, rest, write, type GitHubAuth } from "./http";
 
 const pull = z.object({
   state: z.string(),
@@ -29,12 +29,20 @@ const checkRuns = z.object({
   total_count: z.number(),
   check_runs: z.array(z.object({ status: z.string(), conclusion: z.string().nullable() })),
 });
-const repository = z.object({
-  permissions: z.object({ push: z.boolean() }).optional(),
-  allow_squash_merge: z.boolean().optional(),
-  allow_merge_commit: z.boolean().optional(),
-  allow_rebase_merge: z.boolean().optional(),
+/** From GraphQL, which tells everyone. REST leaves these out unless the token can write to Contents. */
+const RULES_QUERY = `
+query UpdateRules($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed }
+}`;
+const rules = z.object({
+  repository: z.object({
+    viewerPermission: z.string().nullable(),
+    mergeCommitAllowed: z.boolean(),
+    squashMergeAllowed: z.boolean(),
+    rebaseMergeAllowed: z.boolean(),
+  }),
 });
+const settingsShown = z.object({ allow_squash_merge: z.boolean().optional() }).transform((r) => r.allow_squash_merge !== undefined);
 const comparison = z.object({ total_commits: z.number(), commits: z.array(z.object({ author: login })) });
 
 /** GitHub works out mergeability when first asked. */
@@ -42,6 +50,7 @@ const MERGEABLE_RETRY_MS = 1500;
 
 export async function fetchUpdate(auth: GitHubAuth, viewer: string, repo: string, number: number): Promise<UpdateVerdict> {
   const path = `/repos/${repo}`;
+  const [owner, name] = repo.split("/");
   const read = async () => pull.parse(await rest(auth, `${path}/pulls/${number}`));
   let pr = await read();
   if (pr.mergeable_state === "unknown" && pr.state === "open") {
@@ -49,16 +58,17 @@ export async function fetchUpdate(auth: GitHubAuth, viewer: string, repo: string
     pr = await read();
   }
   const { sha } = pr.head;
-  const [made, checks, settings, since] = await Promise.all([
+  const [made, checks, { repository }, canWrite, since] = await Promise.all([
     rest(auth, `${path}/pulls/${number}/commits?per_page=${COMMITS}`).then((c) => commits.parse(c)),
     rest(auth, `${path}/commits/${sha}/check-runs?per_page=100`).then((c) => checkRuns.parse(c)),
-    rest(auth, path).then((r) => repository.parse(r)),
+    graphql(auth, RULES_QUERY, { owner, name }).then((r) => rules.parse(r)),
+    rest(auth, path).then((r) => settingsShown.parse(r)),
     // What the base branch has that this pull request doesn't.
     rest(auth, `${path}/compare/${sha}...${encodeURIComponent(pr.base.ref)}`).then((c) => comparison.parse(c)),
   ]);
   const passed = checks.check_runs.filter((c) => c.status === "completed" && c.conclusion === "success").length;
   const ignored = checks.check_runs.filter((c) => c.status === "completed" && ["neutral", "skipped"].includes(c.conclusion ?? "")).length;
-  const allowed = { squash: settings.allow_squash_merge, merge: settings.allow_merge_commit, rebase: settings.allow_rebase_merge };
+  const allowed = { squash: repository.squashMergeAllowed, merge: repository.mergeCommitAllowed, rebase: repository.rebaseMergeAllowed };
   return judgeUpdate({
     viewer,
     author: pr.user?.type === "Bot" ? pr.user.login : "",
@@ -77,7 +87,8 @@ export async function fetchUpdate(auth: GitHubAuth, viewer: string, repo: string
     checks: { passed, other: checks.total_count - passed - ignored },
     // Only part of a long comparison is sent; what isn't seen counts as one.
     otherUpdateMerged: since.commits.length < since.total_commits || since.commits.some((c) => c.author?.login === "dependabot[bot]"),
-    canPush: settings.permissions?.push ?? false,
+    canPush: ["ADMIN", "MAINTAIN", "WRITE"].includes(repository.viewerPermission ?? ""),
+    canWrite,
     // One commit per update, where the repo allows it.
     methods: MERGE_METHODS.filter((m) => allowed[m]).toSorted((a, b) => Number(b === "squash") - Number(a === "squash")),
   });

@@ -39,3 +39,11 @@ it("refuses a major version, someone's own pull request and a commit you didn't 
   await expect(act("merge-update", "acme/storefront", 96, "b".repeat(40))).rejects.toThrow("changed since you looked");
   expect(writes).toEqual([]);
 });
+
+it("doesn't take settings GitHub leaves out for a repo you can't merge in", async () => {
+  const fake = createMockGitHub();
+  // What an app without write access to Contents gets.
+  const fetch: typeof globalThis.fetch = async (input, init) =>
+    new URL(input as string).pathname === "/repos/acme/storefront" ? Response.json({}) : fake(input, init);
+  expect(await fetchUpdate({ token: "mock", fetch }, "me", "acme/storefront", 96)).toMatchObject({ state: "safe", readOnly: true });
+});
