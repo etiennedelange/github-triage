@@ -1,9 +1,10 @@
-import { Circle, CircleCheck, ExternalLink, ScanSearch } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { Circle, CircleCheck, ExternalLink, Sparkles } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { startRecap, useRecap } from "@/client/api";
 import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Failure } from "@/lib/github/result";
 import {
@@ -64,8 +65,8 @@ export function Changes({ oauth }: { oauth: boolean }) {
           ))}
         </div>
         {data?.ok && <Start days={days} again={!!recap} busy={making?.days ?? null} />}
+        {setup && <SetUpClaude setup={setup} />}
       </div>
-      {setup && <SetUpClaude setup={setup} />}
       {failure ? (
         <div className="mt-8">
           <ErrorCard error={failure} compact oauth={oauth} onRetry={() => void refetch()} />
@@ -86,8 +87,39 @@ export function Changes({ oauth }: { oauth: boolean }) {
 
 const GUIDE = "https://github.com/etiennedelange/github-triage#claudes-review-optional";
 
-/** Stays until it's done: without it nobody has read the diffs, and nothing else says this feature exists. */
+/** Once per page load, not each time you come back to the page. */
+let pulsed = false;
+
+/**
+ * An icon that stays until Claude's review is set up: without it nobody has read the diffs, and nothing else says this
+ * feature exists. How to set it up shows on hover, and stays open once pressed.
+ */
 function SetUpClaude({ setup }: { setup: ClaudeSetup }) {
+  const [open, setOpen] = useState(false);
+  const [pulse, setPulse] = useState(!pulsed);
+  const pinned = useRef(false);
+  const guide = useRef<HTMLAnchorElement>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const enter = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    clearTimeout(leaving.current);
+    if (!open) pinned.current = false;
+    setOpen(true);
+  };
+  // Long enough to cross the gap to the box, which holds a link.
+  const leave = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || pinned.current) return;
+    clearTimeout(leaving.current);
+    leaving.current = setTimeout(() => setOpen(false), 150);
+  };
+  const press = (e: React.MouseEvent) => {
+    e.preventDefault(); // Hover opened it already, so the first press keeps it open instead of closing it.
+    clearTimeout(leaving.current);
+    if (open && pinned.current) return setOpen(false);
+    pinned.current = true;
+    setOpen(true);
+    guide.current?.focus();
+  };
   const steps = [
     {
       done: setup.agent && setup.environment,
@@ -96,51 +128,75 @@ function SetUpClaude({ setup }: { setup: ClaudeSetup }) {
     },
     { done: setup.signIn, title: "Let this app sign in", detail: "Without a stored key, or with an API key if you prefer." },
   ];
-  const left = steps.filter((s) => !s.done).length;
   return (
-    <section aria-labelledby="set-up-claude" className="mt-6 rounded-xl border bg-card p-5 @3xl:p-6">
-      <div className="flex items-start gap-3">
-        <ScanSearch aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-        <div className="min-w-0">
-          <h2 id="set-up-claude" className="text-[15px] font-semibold">
-            Set up Claude to review your changes
-          </h2>
-          <p className="mt-1 max-w-[70ch] text-sm text-fg-body">
-            Claude reads the diffs, tells you in plain words what really changed, and points out what could be unsafe. Until it's set up,
-            only fixed rules check your code, and they miss anything that takes understanding.
-          </p>
-          <ol className="mt-4 space-y-2.5">
-            {steps.map((s) => (
-              <li key={s.title} className="flex gap-2.5 text-sm">
-                {s.done ? (
-                  <CircleCheck aria-hidden data-tone="emerald" className="mt-0.5 size-4 shrink-0 text-tone" />
-                ) : (
-                  <Circle aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                )}
-                <div className="min-w-0">
-                  <span className="font-medium">{s.title}</span>
-                  {s.done && <span className="text-muted-foreground"> (done)</span>}
-                  <p className="text-[13px] text-muted-foreground">{s.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <a
-              href={GUIDE}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted"
-            >
-              {left < steps.length ? "Finish setting up" : "Show me how"} <ExternalLink aria-hidden className="size-3.5" />
-            </a>
-            <p className="text-[13px] text-muted-foreground">
-              Up to about $0.50 per repo each time. Your diffs, private ones too, then go to Anthropic.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Set up Claude's review"
+          className="relative text-muted-foreground"
+          onPointerEnter={enter}
+          onPointerLeave={leave}
+          onClick={press}
+        >
+          <Sparkles />
+          {pulse && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 animate-[chip-pulse_1.3s_ease-out_3_both] rounded-[inherit] border border-primary motion-reduce:hidden"
+              onAnimationEnd={() => {
+                pulsed = true;
+                setPulse(false);
+              }}
+            />
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        collisionPadding={12}
+        aria-labelledby="set-up-claude"
+        className="p-4 text-[13px]"
+        onPointerEnter={enter}
+        onPointerLeave={leave}
+        // Only a press moves focus here and back; hovering leaves it where it was.
+        onOpenAutoFocus={(e) => !pinned.current && e.preventDefault()}
+        onCloseAutoFocus={(e) => !pinned.current && e.preventDefault()}
+      >
+        <h2 id="set-up-claude" className="text-sm font-semibold">
+          Set up Claude to review your changes
+        </h2>
+        <p className="mt-1 text-fg-body">
+          Claude reads the diffs, says in plain words what changed, and points out what could be unsafe. Until then, only fixed rules check
+          your code.
+        </p>
+        <ol className="mt-3 space-y-2">
+          {steps.map((s) => (
+            <li key={s.title} className="flex gap-2">
+              {s.done ? (
+                <CircleCheck aria-hidden data-tone="emerald" className="mt-0.5 size-4 shrink-0 text-tone" />
+              ) : (
+                <Circle aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              )}
+              <div className="min-w-0">
+                <span className="font-medium">{s.title}</span>
+                {s.done && <span className="text-muted-foreground"> (done)</span>}
+                <p className="text-muted-foreground">{s.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-muted-foreground">
+          Up to about $0.50 per repo each time. Your diffs, private ones too, then go to Anthropic.
+        </p>
+        <Button asChild variant="outline" size="sm" className="mt-3">
+          <a ref={guide} href={GUIDE} target="_blank" rel="noreferrer">
+            {steps.some((s) => s.done) ? "Finish setting up" : "Show me how"} <ExternalLink aria-hidden className="size-3.5" />
+          </a>
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }
 

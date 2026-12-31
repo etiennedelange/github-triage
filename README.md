@@ -200,7 +200,7 @@ To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second G
 
 ### Claude's review (optional)
 
-A step of its own, easy to forget: the page shows a **Set up Claude to review your changes** card until it's done. Without it, [What changed](#what-changed) shows GitHub's facts and the fixed rules only, and nothing goes to Anthropic. With it, each **Summarize** starts one [Managed Agents](https://platform.claude.com/docs/en/managed-agents/overview) session per changed repo, for at most 15 repos and at most $0.50 of usage each.
+A step of its own, easy to forget: the page shows a sparkle icon beside **Summarize** until it's done; hover or press it for the steps. Without it, [What changed](#what-changed) shows GitHub's facts and the fixed rules only, and nothing goes to Anthropic. With it, each **Summarize** starts one [Managed Agents](https://platform.claude.com/docs/en/managed-agents/overview) session per changed repo, for at most 15 repos and at most $0.50 of usage each.
 
 What to know first:
 
