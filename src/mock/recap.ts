@@ -5,6 +5,8 @@ import type { DiffFile, SubmittedReview } from "@/lib/recap";
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const sha = (n: number) => n.toString(16).padStart(2, "0").repeat(20);
+const BEFORE = sha(100);
+const NOW = sha(200);
 
 type MockCommit = { title: string; hours: number; author?: string; pr?: number; labels?: string[]; checks?: string; signed?: boolean };
 type MockRepo = { commits: MockCommit[]; files: DiffFile[]; review: SubmittedReview };
@@ -78,7 +80,7 @@ const REPOS: Record<string, MockRepo> = {
 export function recapReply(url: URL): unknown {
   const [, repo, rest] = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/(.+)$/) ?? [];
   if (!repo) return undefined;
-  if (rest.startsWith("compare/")) return { files: REPOS[repo]?.files ?? [] };
+  if (rest === `compare/${BEFORE}...${NOW}`) return { files: REPOS[repo]?.files ?? [] };
   if (rest === "actions/runs" && url.searchParams.has("created"))
     return { workflow_runs: runsOf(repo).filter((r) => r.created_at >= (url.searchParams.get("created") ?? "").split("..")[0]) };
   if (rest === "dependabot/alerts" && url.searchParams.has("sort")) return alertsOf(repo);
@@ -161,8 +163,8 @@ export function recapHistory(repo: string, since: string) {
       url: `https://github.com/${repo}`,
       defaultBranchRef: {
         target: {
-          oid: sha(200),
-          before: { nodes: [{ oid: sha(100) }] },
+          oid: NOW,
+          before: { nodes: [{ oid: BEFORE }] },
           recent: {
             totalCount: commits.length,
             nodes: commits.map((c, i) => ({

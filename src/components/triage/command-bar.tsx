@@ -5,10 +5,12 @@ import { SNOOZES } from "@/client/marks";
 import { sync } from "@/client/sync";
 import { CHANGES, filterHref, HEALTH, navigate, setFilters } from "@/client/url";
 import { repoLabel, search, type Entry } from "@/lib/search";
+import { updateCandidates } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { QUEUES, RAIL_QUEUES, type Filters, type WorkItem } from "@/lib/workbench";
 
 import { useWorkbench } from "./context";
+import { openDialog } from "./dialogs-store";
 import { snooze } from "./inspector";
 import { itemActions } from "./item-actions";
 
@@ -30,6 +32,8 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
   const [picked, setPicked] = useState(0);
   const workbench = useWorkbench();
   const { active, items, jump, viewer } = workbench;
+
+  const updates = updateCandidates(items.values());
 
   const commands: Command[] = [
     ...(active
@@ -53,6 +57,17 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
                 run: () => snooze(active, s.until()),
               }))
             : []),
+        ]
+      : []),
+    ...(updates.length
+      ? [
+          {
+            id: "updates",
+            kind: "Action",
+            title: "Merge safe updates",
+            detail: "dependabot bots",
+            run: () => openDialog({ type: "updates", items: updates }),
+          },
         ]
       : []),
     { id: "inbox", kind: "Queue", title: "Triage inbox", detail: "all queues home", run: () => void navigate("/") },

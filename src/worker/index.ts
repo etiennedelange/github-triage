@@ -84,6 +84,11 @@ const api = new Hono<AppEnv>()
     const { repo, number } = c.req.valid("query");
     return c.json(await hub(c).getPrDetail(repo, number));
   })
+  // Whether a Dependabot pull request is safe to merge.
+  .get("/update", validator("query", subjectQuery), async (c) => {
+    const { repo, number } = c.req.valid("query");
+    return c.json(await hub(c).getUpdate(repo, number));
+  })
   .get("/issue", validator("query", subjectQuery), async (c) => {
     const { repo, number } = c.req.valid("query");
     return c.json(await hub(c).getIssueDetail(repo, number));
