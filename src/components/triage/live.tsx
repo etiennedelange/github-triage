@@ -143,6 +143,7 @@ const REFETCH: Partial<Record<ServerMessage["type"], string>> = {
   branches: "branches",
   claude: "claude",
   inbox: "inbox",
+  recap: "recap",
   security: "security",
   workflows: "workflows",
 };

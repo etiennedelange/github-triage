@@ -29,6 +29,8 @@ export type ServerMessage =
   | { type: "inbox"; seq: number; at: number }
   /** A security scan finished: refetch the alerts. */
   | { type: "security"; seq: number; at: number }
+  /** "What changed" got further: refetch it. */
+  | { type: "recap"; seq: number; at: number }
   /** How a default branch's checks stand now. */
   | { type: "default-branch"; seq: number; at: number; repo: string; branch: RepoOpen["branch"] }
   /** The overall score moved, as recorded by one of the tabs. */
@@ -55,6 +57,7 @@ export const serverEnvelope = z.looseObject({
     "workflows",
     "inbox",
     "security",
+    "recap",
     "default-branch",
     "score",
     "status",

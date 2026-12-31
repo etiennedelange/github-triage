@@ -23,7 +23,7 @@ const MAX_LOOKUPS = 10;
 const runList = z.object({ workflow_runs: z.array(workflowRun) });
 
 /** Signed out, or out of quota: every other request would fail too. */
-const isFatal = (err: unknown) =>
+export const isFatal = (err: unknown) =>
   !(err instanceof GitHubError) || err.status === 401 || err.status === 429 || /rate limit/i.test(err.message);
 const isGone = (err: unknown) => err instanceof GitHubError && (err.status === 403 || err.status === 404);
 
@@ -79,13 +79,15 @@ export const toReport = (latest: WorkflowRun[], read: Awaited<ReturnType<typeof 
 const jobList = z.object({ jobs: z.array(workflowJob) });
 
 /** The jobs of `runs`, and the step each is on: no webhook says that. A run that is over or held is read once. */
-export async function fetchJobs(auth: GitHubAuth, runs: WorkflowRun[], known: RunJobs[]): Promise<RunJobs[]> {
+export async function fetchJobs(auth: GitHubAuth, runs: WorkflowRun[], known: RunJobs[], attempt?: number): Promise<RunJobs[]> {
   const found = await mapLimit(runs, 5, async (run): Promise<RunJobs[]> => {
     const key = jobsKey(run);
     const before = known.find((k) => k.id === run.id);
     if (before?.key === key && run.state !== "running") return [before];
     try {
-      const { jobs } = jobList.parse(await rest(auth, `/repos/${run.repo}/actions/runs/${run.id}/jobs?per_page=100`));
+      const { jobs } = jobList.parse(
+        await rest(auth, `/repos/${run.repo}/actions/runs/${run.id}${attempt ? `/attempts/${attempt}` : ""}/jobs?per_page=100`),
+      );
       return [{ id: run.id, key, jobs }];
     } catch (err) {
       if (isFatal(err)) throw err;

@@ -11,6 +11,7 @@ import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, isMocked, splitList, type EdgeEnv } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
 import { actionRequest, repoName } from "@/lib/actions";
+import { PERIODS } from "@/lib/recap";
 import { CAUSE_IDS } from "@/lib/score";
 
 export { Hub } from "@/edge/hub";
@@ -42,6 +43,8 @@ const alertQuery = parse(
   }),
 );
 const repoQuery = parse(z.object({ repo: repoName }));
+
+const recapQuery = parse(z.object({ days: z.coerce.number().pipe(z.literal(PERIODS)) }));
 
 /** The score, and what was open per cause and repo. */
 const scoreReading = z.object({
@@ -96,6 +99,9 @@ const api = new Hono<AppEnv>()
   })
   .get("/assignees", validator("query", repoQuery), async (c) => c.json(await hub(c).getAssignees(c.req.valid("query").repo)))
   .post("/action", validator("json", parse(actionRequest)), async (c) => c.json(await hub(c).act(c.req.valid("json"))))
+  // What changed over a period. Reading it costs nothing; making one asks GitHub, and Claude if it's set up.
+  .get("/recap", validator("query", recapQuery), async (c) => c.json(await hub(c).getRecap(c.req.valid("query").days)))
+  .post("/recap", validator("query", recapQuery), async (c) => c.json(await hub(c).startRecap(c.req.valid("query").days)))
   // The browser works the score out from its live list; the Hub only remembers it. Neither asks GitHub.
   .get("/score", async (c) => c.json(await hub(c).getScores()))
   .post("/score", validator("json", parse(scoreReading)), async (c) => c.json(await hub(c).recordScore(c.req.valid("json"))))

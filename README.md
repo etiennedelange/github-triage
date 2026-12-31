@@ -108,6 +108,18 @@ Each open item has a weight (`src/lib/score.ts`). A critical alert or a failing 
 
 It uses no GitHub requests: the browser works it out from the lists it already has, so it moves with live updates. The Hub only stores what it was, when it changes, and what changed: how many more or fewer of each kind of problem, and the repo if it was all in one. It keeps every change for a week, then one a day for 90 days. Changes from before causes were stored say "Cause not recorded". Changes are recorded while a tab is open, once they've lasted five seconds, and show in every open tab. Until the PRs, alerts and branches have all been checked, it shows the last recorded score. Default branch checks are pushed too, so a fix on `main` counts as soon as its checks finish.
 
+### What changed
+
+A page (`/changes`) that sums up the last day, week or month across your repos when you press **Summarize**, so you don't have to go over everything yourself. Per repo, from GitHub's API:
+
+- what was merged or pushed to the default branch, with security fixes picked out
+- CI failures, the job and step that failed, and the next run that passed: the same commit run again, or the commit it passed with. That commit is where it passed, not proof that it was the cause
+- Dependabot alerts opened, fixed or dismissed
+
+**Could be unsafe** lists what fixed rules (`src/lib/recap.ts`) find in the diff: secrets, workflows that trust outsiders, actions that aren't pinned, new packages and install scripts, switched-off certificate checks, deleted or skipped tests, and commits that are unsigned, failing or have no pull request. The rules match text, so they miss things and sometimes flag what is fine. What couldn't be read is listed under each repo.
+
+With [Claude's review](#claudes-review-optional) set up, an agent also reads each repo's diff, says what really changed and adds what it finds unsafe. It can't remove what the rules flagged.
+
 ### Fix with Claude
 
 Issues have an **Ask @claude** button, in the inspector and on the row when you hover or focus it. It opens a comment starting with `@claude` that you can edit, and posts it on the issue. The [Claude GitHub Action](https://github.com/anthropics/claude-code-action) then picks it up and works on a fix. When the popover opens, the Hub checks that repo's `.github/workflows` for the Action. If it's missing, the popover says so and won't post, because nothing would answer. Set the Action up by running `/install-github-app` in Claude Code in that repo.
@@ -142,15 +154,15 @@ Deployed, the app is one Cloudflare Worker. You sign in with GitHub, and changes
 
 The browser app is a static Vite + React SPA. The Worker (`src/worker/index.ts`, Hono) never renders HTML; it handles:
 
-| Path                                                                                                                                        | What it does                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `/auth/login`, `/auth/callback`, `/auth/logout`                                                                                             | GitHub App OAuth. Only logins in `ALLOWED_LOGINS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser.  |
-| `/api/github/webhook`                                                                                                                       | GitHub App webhooks, verified with `X-Hub-Signature-256`. The only path that doesn't need a session.                          |
-| `/api/inbox`, `/api/security`, `/api/branches`, `/api/workflows`, `/api/workflows/jobs`, `/api/rate-limits`, `/api/refresh`, `/api/session` | JSON for the app, each a single call to the Hub. Typed end to end with Hono RPC (`src/client/api.ts`).                        |
-| `/api/pr`, `/api/issue`, `/api/alert`, `/api/assignees`                                                                                     | What the inspector shows about one item, read when you select it.                                                             |
-| `/api/action`                                                                                                                               | The only path that changes anything on GitHub. Same-origin POSTs only, each checked against the list in `src/lib/actions.ts`. |
-| `/api/live`                                                                                                                                 | The dashboard's WebSocket.                                                                                                    |
-| everything else                                                                                                                             | The SPA's static files, behind the session check.                                                                             |
+| Path                                                                                                                                                      | What it does                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `/auth/login`, `/auth/callback`, `/auth/logout`                                                                                                           | GitHub App OAuth. Only logins in `ALLOWED_LOGINS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser.  |
+| `/api/github/webhook`                                                                                                                                     | GitHub App webhooks, verified with `X-Hub-Signature-256`. The only path that doesn't need a session.                          |
+| `/api/inbox`, `/api/security`, `/api/branches`, `/api/workflows`, `/api/workflows/jobs`, `/api/recap`, `/api/rate-limits`, `/api/refresh`, `/api/session` | JSON for the app, each a single call to the Hub. Typed end to end with Hono RPC (`src/client/api.ts`).                        |
+| `/api/pr`, `/api/issue`, `/api/alert`, `/api/assignees`                                                                                                   | What the inspector shows about one item, read when you select it.                                                             |
+| `/api/action`                                                                                                                                             | The only path that changes anything on GitHub. Same-origin POSTs only, each checked against the list in `src/lib/actions.ts`. |
+| `/api/live`                                                                                                                                               | The dashboard's WebSocket.                                                                                                    |
+| everything else                                                                                                                                           | The SPA's static files, behind the session check.                                                                             |
 
 The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds your OAuth tokens and refreshes them. Refresh tokens are single-use, so there's exactly one place that refreshes. It also holds the open tabs' WebSockets, which hibernate so idle tabs cost nothing, and it turns changes into small updates:
 
@@ -179,10 +191,45 @@ The browser overlays these updates on the snapshot it fetched. A change is shown
    pnpm wrangler secret put SESSION_SECRET        # e.g. openssl rand -hex 32
    ```
 3. `pnpm run deploy` (plain `pnpm deploy` is a pnpm built-in)
+4. Optional, but What changed is much better with it: [set up Claude's review](#claudes-review-optional).
 
 To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second GitHub App whose callback is `http://localhost:5173/auth/callback`. After changing bindings in `wrangler.jsonc`, run `pnpm cf-typegen`.
 
 **Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets an hour after your first change. Anyone with the link can open one. Production never sets `MOCK_GITHUB`.
+
+### Claude's review (optional)
+
+A step of its own, easy to forget: the page shows a **Set up Claude to review your changes** card until it's done. Without it, [What changed](#what-changed) shows GitHub's facts and the fixed rules only, and nothing goes to Anthropic. With it, each **Summarize** starts one [Managed Agents](https://platform.claude.com/docs/en/managed-agents/overview) session per changed repo, for at most 15 repos and at most $0.50 of usage each.
+
+What to know first:
+
+- **Diffs of your repos, private ones too, are sent to the Claude API.** Lockfiles, generated files and `.env` files are left out, and known kinds of secret are masked, but not every secret has a known shape. Anthropic keeps the sessions until you delete them.
+- The agent has no shell, network or GitHub access. It can only hand in a review, so a diff that tries to instruct it can at most make that review wrong.
+- The summaries are stored in your Hub, and deleted when you sign out.
+
+1. Install the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) (2.18 or later), sign in with `ant auth login`, and create the agent and its environment. The IDs are written to `claude-lock.json`; commit it.
+   ```sh
+   ant apply agents/recap-reviewer.md environments/recap.yaml
+   ```
+2. In the Claude Console, trust the Worker with [Workload Identity Federation](https://developers.cloudflare.com/workers/configuration/federated-credentials/anthropic/), so no key is stored: a rule for the issuer `https://oidc.cloudflare.com/accounts/<ACCOUNT_ID>/federated` and the subject `worker:<WORKER_ID>`, with the scope `workspace:developer`.
+3. In `wrangler.jsonc`, add the IDs to `vars` and the binding at the top level, then deploy. Leave `previews` alone: previews use a made-up review.
+   ```jsonc
+   "vars": {
+     "CLAUDE_AGENT_ID": "agent_…",
+     "CLAUDE_ENVIRONMENT_ID": "env_…",
+   },
+   "federated_credentials": [
+     {
+       "binding": "CLAUDE",
+       "provider": "anthropic",
+       "organization_id": "…",
+       "federation_rule_id": "fdrl_…",
+       "workspace_id": "wrkspc_…",
+     },
+   ],
+   ```
+
+Instead of step 2 and the binding, you can store a key: `pnpm wrangler secret put ANTHROPIC_API_KEY`. For `pnpm dev`, put it in `.dev.vars` with the two IDs.
 
 ### What sign-in changes
 

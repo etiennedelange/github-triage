@@ -21,6 +21,7 @@ import {
   VIEWER,
   workflowRuns,
 } from "./fixtures";
+import { recapHistory, recapReply } from "./recap";
 
 type Inbox = ReturnType<typeof inbox>;
 type Section = "review" | "mine" | "incoming" | "assigned" | "untriaged";
@@ -170,6 +171,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       };
     }
     // Repos are listed first, then their branches are read by ID (see fetchBranches).
+    if (query.includes("query RecapRepo")) return recapHistory(`${variables.owner}/${variables.name}`, String(variables.since));
     if (query.includes("query BranchRepos")) return repoBranches;
     if (query.includes("refPrefix")) return { nodes: repoBranches.viewer.repositories.nodes.filter((r) => variables.ids?.includes(r.id)) };
     if (query.includes("stargazers")) return activity();
@@ -405,12 +407,17 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
   for (const w of writes) rest(w.path, w.method, w.body);
 
   return async (input, init) => {
-    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    const url = new URL(input instanceof Request ? input.url : input);
+    const { pathname } = url;
     const path = decodeURIComponent(pathname);
     const method = init?.method ?? "GET";
     const sent = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as Body;
-    const { status, body } =
-      pathname === "/graphql" ? ok({ data: graphql(sent.query as string, (sent.variables ?? {}) as Variables) }) : rest(path, method, sent);
+    const recap = method === "GET" ? recapReply(url) : undefined;
+    const { status, body } = recap
+      ? ok(recap)
+      : pathname === "/graphql"
+        ? ok({ data: graphql(sent.query as string, (sent.variables ?? {}) as Variables) })
+        : rest(path, method, sent);
     if (pathname !== "/graphql" && method !== "GET" && status < 400) onWrite?.({ method, path, body: sent });
     // Serialized, as over the wire: callers never hold the mock's own objects.
     return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

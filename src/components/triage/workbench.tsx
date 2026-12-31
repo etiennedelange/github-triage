@@ -6,7 +6,7 @@ import { useMarks } from "@/client/marks";
 import { markSeen, observe, useNews } from "@/client/news";
 import { useNow } from "@/client/now";
 import { createStore } from "@/client/store";
-import { filterHref, navigate, openInbox, parseFilters, useFilters, useNothingOpen, useOnHealth } from "@/client/url";
+import { CHANGES, filterHref, navigate, openInbox, parseFilters, useFilters, useNothingOpen, usePage } from "@/client/url";
 import type { Activity } from "@/lib/github/activity";
 import type { BranchReport } from "@/lib/github/branches";
 import type { Inbox } from "@/lib/github/inbox";
@@ -18,6 +18,7 @@ import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from
 import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId, type WorkItem } from "@/lib/workbench";
 import { cn } from "@/lib/utils";
 
+import { Changes } from "./changes";
 import { CommandBar } from "./command-bar";
 import {
   botsOpen,
@@ -48,7 +49,7 @@ import type { Warning } from "./warnings";
 export function Workbench() {
   const inbox = useInbox();
   const oauth = useSession().data?.oauth ?? false;
-  const onHealth = useOnHealth();
+  const page = usePage();
   if (inbox.data?.ok) return <Loaded inbox={inbox.data.data} oauth={oauth} />;
   const error = inbox.data ? inbox.data.error : inbox.isError ? { kind: "unexpected" as const, message: inbox.error.message } : undefined;
   return (
@@ -65,7 +66,7 @@ export function Workbench() {
             <StreamSkeleton />
           )
         }
-        inspector={onHealth ? undefined : error ? null : <InspectorSkeleton />}
+        inspector={page ? undefined : error ? null : <InspectorSkeleton />}
       />
       <Shortcuts />
     </>
@@ -84,7 +85,7 @@ const useMedia = (query: string) =>
   );
 const useWide = () => useMedia("(min-width: 64rem)");
 
-/** The list and the page it opens. Below 1024px the page slides over the list. Health has the width to itself. */
+/** The list and the page it opens. Below 1024px the page slides over the list. Pages have the width to themselves. */
 function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "stream", ReactNode> & { inspector?: ReactNode }) {
   const wide = useWide();
   const roomForRail = useMedia(ROOM_FOR_RAIL);
@@ -222,7 +223,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const branches: Loaded<BranchReport> = loaded(useBranches());
   const activity: Loaded<Activity> = loaded(useActivity());
   const filters = useFilters();
-  const onHealth = useOnHealth();
+  const page = usePage();
   const empty = useNothingOpen();
   const marks = useMarks();
   const now = useNow();
@@ -274,8 +275,8 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const view = filterHref(filters);
   const found = selectable.findIndex((i) => i.id === picked.id);
   const index = found !== -1 ? found : picked.view === view ? Math.min(picked.index, selectable.length - 1) : 0;
-  // Nothing is selected on Health, so the keys can't act on something you don't see.
-  const active = onHealth || empty || picked.closed ? undefined : selectable.at(index === -1 ? 0 : index);
+  // Nothing is selected on a page, so the keys can't act on something you don't see.
+  const active = page || empty || picked.closed ? undefined : selectable.at(index === -1 ? 0 : index);
 
   const select = (id: string) =>
     openItem({
@@ -499,7 +500,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   return (
     <WorkbenchContext value={workbench}>
       <Shell
-        header={<Header query={onHealth ? undefined : filters.q} health={line.at(-1)?.value} warnings={warnings} />}
+        header={<Header query={page ? undefined : filters.q} health={line.at(-1)?.value} warnings={warnings} />}
         rail={
           <Rail
             filters={filters}
@@ -508,14 +509,16 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             health={health}
             unlisted={unlisted}
             unchecked={unchecked}
-            onHealth={onHealth}
+            page={page}
             empty={empty}
             unfiltered={unfiltered}
             onPick={() => selection.set((s) => ({ ...s, closed: false }))}
           />
         }
         stream={
-          onHealth ? (
+          page === CHANGES ? (
+            <Changes oauth={oauth} />
+          ) : page ? (
             <Health line={line} gains={score && gainsOf(score, items, ownRepos, now)} partial={scanners.includes("forbidden")} now={now} />
           ) : empty ? (
             <NothingOpen health={line.at(-1)?.value} waiting={unfiltered.visible} />
@@ -533,10 +536,10 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             />
           )
         }
-        inspector={onHealth || empty ? undefined : <Inspector settled={settled} />}
+        inspector={page || empty ? undefined : <Inspector settled={settled} />}
       />
       <CommandBar filters={filters} repos={repos} />
-      <Shortcuts step={onHealth ? undefined : step} />
+      <Shortcuts step={page ? undefined : step} />
       <ActionDialog />
       <Toasts />
     </WorkbenchContext>

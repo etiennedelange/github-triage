@@ -12,16 +12,17 @@ A React SPA, a Hono Worker that serves it and its JSON API, and one Hub Durable 
 
 # Where code lives
 
-| Path                     | Holds                                                                                                     |
-| ------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `src/worker/index.ts`    | Every route. Nearly every `/api` route is one Hub call; their type is what the browser's client uses      |
-| `src/edge/hub.ts`        | The Hub: tokens, stored snapshots, queue, alarm, WebSockets                                               |
-| `src/edge/`              | What the Hub uses: webhook reduction (`events.ts`), targeted reads (`refetch.ts`), push, tokens, protocol |
-| `src/lib/github/`        | GitHub calls: lists, details, scans and writes                                                            |
-| `src/lib/`               | Rules and schemas shared by both sides, mostly pure and tested                                            |
-| `src/client/`            | Browser state: API hooks, URL, live news, sync                                                            |
-| `src/components/triage/` | The interface                                                                                             |
-| `src/mock/`              | A fake GitHub that stands in for `fetch` inside the Hub when `MOCK_GITHUB` is `1`                         |
+| Path                       | Holds                                                                                                     |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `src/worker/index.ts`      | Every route. Nearly every `/api` route is one Hub call; their type is what the browser's client uses      |
+| `src/edge/hub.ts`          | The Hub: tokens, stored snapshots, queue, alarm, WebSockets                                               |
+| `src/edge/`                | What the Hub uses: webhook reduction (`events.ts`), targeted reads (`refetch.ts`), push, tokens, protocol |
+| `src/lib/github/`          | GitHub calls: lists, details, scans and writes                                                            |
+| `src/lib/`                 | Rules and schemas shared by both sides, mostly pure and tested                                            |
+| `src/client/`              | Browser state: API hooks, URL, live news, sync                                                            |
+| `src/components/triage/`   | The interface                                                                                             |
+| `src/mock/`                | A fake GitHub that stands in for `fetch` inside the Hub when `MOCK_GITHUB` is `1`                         |
+| `agents/`, `environments/` | The reviewer's definition, synced to Anthropic with `ant apply`                                           |
 
 Three rules live in one place each: which lists an item belongs in (`sectionsFor` in `src/lib/triage.ts`), which queue it is shown in (`src/lib/workbench.ts`), and what an action may be (`src/lib/actions.ts`).
 
@@ -41,17 +42,26 @@ Message types are in `src/edge/protocol.ts`. `seq` goes up by one per broadcast,
 
 # What the Hub stores
 
-| Keys                                                                                  | Hold                                                                       |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `tokens`, `teams`, `localLogin`                                                       | OAuth tokens, your teams (a day), the login in local mode                  |
-| `inbox`, `activity`, `branches`, `workflows`, `workflowJobs`                          | Last good snapshots                                                        |
-| `inboxChangedAt`, `branchesChanged`, `lastEventAt`                                    | What makes a snapshot out of date                                          |
-| `securityReport`, `securityJob`, `alertsDuringScan`                                   | The last scan, a scan in progress, and alerts that changed while it ran    |
-| `starLog`, `followers`, `watchers`                                                    | Stars from webhooks, and who was seen before                               |
-| `scores`, `scores:counts`                                                             | Score history, and what was open at the last reading                       |
-| `claudeRuns`                                                                          | Progress of "Fix with Claude" runs                                         |
-| `vapid`, `pushSubs`                                                                   | The notification key pair and the browsers subscribed                      |
-| `queue`, `nextPollAt`, `pollSince`, `told`, `seq`, `deliveries`, `graphqlPausedUntil` | Bookkeeping for the alarm, the broadcasts, repeated webhooks and the quota |
-| `adopted`, `mockLog`                                                                  | Migration from the older single Hub, and changes made to the fake GitHub   |
+| Keys                                                                                  | Hold                                                                                            |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `tokens`, `teams`, `localLogin`                                                       | OAuth tokens, your teams (a day), the login in local mode                                       |
+| `inbox`, `activity`, `branches`, `workflows`, `workflowJobs`                          | Last good snapshots                                                                             |
+| `inboxChangedAt`, `branchesChanged`, `lastEventAt`                                    | What makes a snapshot out of date                                                               |
+| `securityReport`, `securityJob`, `alertsDuringScan`                                   | The last scan, a scan in progress, and alerts that changed while it ran                         |
+| `recap:<days>`, `recapJob`, `recapPaths:<repo>`                                       | The last "What changed" per period, the one being made, and which files each review may link to |
+| `starLog`, `followers`, `watchers`                                                    | Stars from webhooks, and who was seen before                                                    |
+| `scores`, `scores:counts`                                                             | Score history, and what was open at the last reading                                            |
+| `claudeRuns`                                                                          | Progress of "Fix with Claude" runs                                                              |
+| `vapid`, `pushSubs`                                                                   | The notification key pair and the browsers subscribed                                           |
+| `queue`, `nextPollAt`, `pollSince`, `told`, `seq`, `deliveries`, `graphqlPausedUntil` | Bookkeeping for the alarm, the broadcasts, repeated webhooks and the quota                      |
+| `adopted`, `mockLog`                                                                  | Migration from the older single Hub, and changes made to the fake GitHub                        |
 
 Signing out deletes the tokens, teams, snapshots and push subscriptions, and keeps the history. Snoozed and triaged items are not here: they are in the browser's `localStorage`.
+
+# How "What changed" is made
+
+1. `startRecap` stores an empty recap and a job. The alarm then reads three repos per tick (`src/lib/github/recap.ts`) and runs the fixed rules on their diffs (`src/lib/recap.ts`).
+2. If Claude is set up, a session starts for each changed repo while its diff is in memory (`src/edge/reviewer.ts`). The diff itself is never stored.
+3. Every ten seconds the alarm asks the sessions for their answer, for up to 20 minutes. A repo without a review says why.
+
+What Claude returns is untrusted, since it has read text from strangers. It is checked against a schema, shown as plain text, only adds to the rules' flags, and links only to files that are in the diff.

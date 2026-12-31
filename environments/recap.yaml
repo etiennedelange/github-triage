@@ -1,0 +1,9 @@
+name: github-triage-recap
+# The agent has no tools that run here, and nothing may leave it.
+config:
+  type: cloud
+  networking:
+    type: limited
+    allowed_hosts: []
+    allow_package_managers: false
+    allow_mcp_servers: false
