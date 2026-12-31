@@ -60,7 +60,7 @@ Signing out deletes the tokens, teams, snapshots and push subscriptions, and kee
 
 # How "What changed" is made
 
-1. `startRecap` stores an empty recap and a job. The alarm then reads three repos per tick (`src/lib/github/recap.ts`) and runs the fixed rules on their diffs (`src/lib/recap.ts`).
+1. `startRecap` stores an empty recap and a job. The alarm then reads repo after repo, three at a time (`src/lib/github/recap.ts`), saves and announces each as it finishes, pauses when it has other work, and runs the fixed rules on their diffs (`src/lib/recap.ts`).
 2. If Claude is set up, a session starts for each changed repo while its diff is in memory (`src/edge/reviewer.ts`). The diff itself is never stored.
 3. Every ten seconds the alarm asks the sessions for their answer, for up to 20 minutes. A repo without a review says why.
 

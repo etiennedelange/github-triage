@@ -15,6 +15,7 @@ import {
   type ClaudeSetup,
   type CiFailure,
   type Flag,
+  type Making,
   type Period,
   type Recap,
   type RepoRecap,
@@ -48,7 +49,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
   const ownRepos = inbox.data?.ok ? inbox.data.data.repos : undefined;
   const scanned = security.data?.ok ? security.data.data.repos : undefined;
   /** Asked for and not answered yet: the Hub lists your repos on GitHub first, so until then this is shown in its place. */
-  const [starting, setStarting] = useState<{ recap: Recap; queue: string[] }>();
+  const [starting, setStarting] = useState<{ recap: Recap; making: Making }>();
   const start = async () => {
     setStarting(
       firstRecap(
@@ -78,7 +79,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
   const stored = data?.ok ? data.data : undefined;
   const setup = stored?.setup;
   const recap = starting?.recap.days === days ? starting.recap : stored?.recap;
-  const making = starting ? { days: starting.recap.days, queue: starting.queue } : stored?.making;
+  const making = starting?.making ?? stored?.making;
   return (
     <div className="mx-auto max-w-4xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9">
       <h1 className="text-3xl leading-9 font-semibold tracking-[-0.015em]">What changed</h1>
@@ -101,7 +102,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
         <Skeleton className="mt-8 h-40 w-full" />
       ) : recap ? (
         // Not keyed by the recap: the animation runs on when the Hub's takes over from the one shown on the click.
-        <Report key={days} recap={recap} queue={making?.days === days ? making.queue : undefined} />
+        <Report key={days} recap={recap} making={making?.days === days ? making : undefined} />
       ) : (
         <p className="mt-6 max-w-[70ch] text-[15px] text-muted-foreground">
           Reads what was merged or pushed to each repo's default branch, failed CI and what got it passing again, and Dependabot alerts.
@@ -239,8 +240,8 @@ function Start({ days, again, busy, onStart }: { days: Period; again: boolean; b
   );
 }
 
-/** `queue`: the repos in the order they are read, while it is being made. */
-function Report({ recap, queue }: { recap: Recap; queue?: string[] }) {
+/** `making`: how far it is, while it is being made. */
+function Report({ recap, making }: { recap: Recap; making?: Making }) {
   const { repos, state } = recap;
   const flags = sortFlags(repos.flatMap((r) => r.flags.map((flag) => ({ ...flag, repo: r.repo }))));
   const changes = repos.reduce((n, r) => n + r.changesInAll, 0);
@@ -263,7 +264,7 @@ function Report({ recap, queue }: { recap: Recap; queue?: string[] }) {
           Stopped after {recap.read} of {plural(recap.total, "repo")}, so this isn't everything: {recap.stopped}
         </p>
       )}
-      {queue && state !== "done" && <RecapHub recap={recap} queue={queue} />}
+      {making && state !== "done" && <RecapHub recap={recap} making={making} />}
       <Section title="Could be unsafe" count={0}>
         {flags.length ? (
           <Flags flags={flags} />

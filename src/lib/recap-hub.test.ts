@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Flag, Recap, RepoRecap } from "./recap";
-import { cardSpans, firstRecap, hubView, trace } from "./recap-hub";
+import { cardSpans, firstRecap, hubView, places, trace } from "./recap-hub";
 
 const flag: Flag = { level: "danger", title: "x", by: "rule" };
 const repo = (name: string, over: Partial<RepoRecap> = {}): RepoRecap => ({
@@ -28,55 +28,69 @@ const recap = (over: Partial<Recap>): Recap => ({
   ...over,
 });
 const queue = Array.from({ length: 10 }, (_, i) => `a/${i}`);
-const words = (r: Recap, size = 12) => hubView(r, queue, size).repos.map((x) => x.words);
 
 describe("firstRecap", () => {
   it("has the first repos being read at once", () => {
-    const { recap: r, queue: q } = firstRecap(7, queue);
-    expect(hubView(r, q, 4)).toMatchObject({ done: 0, total: 10, what: "read" });
-    expect(hubView(r, q, 4).repos.map((x) => x.words)).toEqual(["Reading", "Reading", "Reading", "Waiting"]);
+    const { recap: r, making } = firstRecap(7, queue);
+    const view = hubView(r, making);
+    expect(view).toMatchObject({ done: 0, total: 10, what: "read" });
+    expect(view.repos.slice(0, 4).map((x) => x.words)).toEqual(["Reading", "Reading", "Reading", "Waiting"]);
   });
 
   it("keeps to the repos the Hub can read, in the order it reads them", () => {
-    expect(firstRecap(7, ["a/1", "a/2", "a/3"], ["a/3", "a/4", "a/1"]).queue).toEqual(["a/1", "a/3", "a/4"]);
+    expect(firstRecap(7, ["a/1", "a/2", "a/3"], ["a/3", "a/4", "a/1"]).making.queue).toEqual(["a/1", "a/3", "a/4"]);
   });
 
   it("shows an empty board when your repos aren't known", () => {
-    const { recap: r, queue: q } = firstRecap(7, []);
-    expect(hubView(r, q, 4)).toMatchObject({ repos: [], done: 0, total: 0 });
+    const { recap: r, making } = firstRecap(7, []);
+    expect(hubView(r, making)).toMatchObject({ repos: [], done: 0, total: 0 });
   });
 });
 
 describe("hubView", () => {
-  it("shows what was found, what is being read and what waits", () => {
-    const r = recap({ read: 2, total: 10, repos: [repo("a/0", { changesInAll: 3, flags: [flag] })] });
-    expect(words(r).slice(0, 6)).toEqual(["1 risky, 3 changes", "Nothing new", "Reading", "Reading", "Reading", "Waiting"]);
+  it("shows what was found, what is being read and what waits, in whatever order they finish", () => {
+    const r = recap({ read: 2, total: 10, repos: [repo("a/2", { changesInAll: 3, flags: [flag] })] });
+    const { repos } = hubView(r, { queue, reading: ["a/1", "a/3", "a/4"], done: ["a/2", "a/0"] });
+    expect(repos.map((x) => x.repo)).toEqual(queue);
+    expect(repos.slice(0, 6).map((x) => x.words)).toEqual([
+      "Nothing new",
+      "Reading",
+      "1 risky, 3 changes",
+      "Reading",
+      "Reading",
+      "Waiting",
+    ]);
   });
 
-  it("moves on a page at a time, and stays on the last", () => {
-    const names = (read: number) => hubView(recap({ read, total: 10 }), queue, 4).repos.map((x) => x.repo);
-    expect(names(3)[0]).toBe("a/0");
-    expect(names(4)[0]).toBe("a/4");
-    expect(names(10)).toEqual(["a/8", "a/9"]);
-  });
-
-  it("then shows only the repos Claude reviews, those it is at first if they don't fit", () => {
+  it("then has those Claude reviews active, and leaves every repo in place", () => {
     const review = { state: "running", session: "s", startedAt: "" } as const;
     const repos = [repo("a/0", { review: { state: "done", summary: "" } }), repo("a/1"), repo("a/2", { review })];
-    const view = (size: number) => hubView(recap({ state: "reviewing", repos }), queue, size);
-    expect(view(4)).toMatchObject({
-      done: 1,
-      total: 2,
-      what: "reviewed",
-      repos: [{ repo: "a/0" }, { repo: "a/2", words: "Claude is reading" }],
-    });
-    expect(view(1).repos).toMatchObject([{ repo: "a/2" }]);
+    const view = hubView(recap({ state: "reviewing", repos }), { queue, reading: [], done: queue.slice(0, 9) });
+    expect(view).toMatchObject({ done: 1, total: 2, what: "reviewed" });
+    expect(view.repos.map((x) => x.repo)).toEqual(queue);
+    expect(view.repos.filter((x) => x.state === "active")).toMatchObject([{ repo: "a/2", words: "Claude is reading" }]);
+    expect(view.repos[9].words).toBe("Not read");
   });
 });
 
-it("says only what is risky where there is little room", () => {
-  const r = recap({ read: 1, total: 1, repos: [repo("a/0", { flags: [flag] })] });
-  expect(hubView(r, ["a/0"], 8).repos[0]).toMatchObject({ words: "1 risky, 1 change", short: "1 risky" });
+describe("places", () => {
+  it("gives every repo a place of its own, on no more wires than fit", () => {
+    for (const n of [0, 1, 2, 3, 7, 12, 35, 36, 50, 200]) {
+      const { rows, cols, at } = places(n, 6);
+      expect(new Set(at.map((p) => `${p.side} ${p.row} ${p.col}`)).size).toBe(n);
+      expect(at.every((p) => p.row < rows && p.col < cols)).toBe(true);
+      expect(rows).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("grows outwards, not taller", () => {
+    expect([12, 35, 50, 200].map((n) => places(n, 6)).map((p) => [p.rows, p.cols])).toEqual([
+      [6, 1],
+      [6, 3],
+      [6, 5],
+      [6, 17],
+    ]);
+  });
 });
 
 it("draws a trace that ends at its pin", () => {

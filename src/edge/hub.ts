@@ -19,10 +19,11 @@ import {
   briefFor,
   flagsOfReview,
   PERIODS,
-  RECAP_CHUNK,
+  RECAP_AT_ONCE,
   sortFlags,
   type ClaudeSetup,
   type Flag,
+  type Making,
   type Period,
   type Recap,
   type RepoRecap,
@@ -90,8 +91,12 @@ const SECURITY_RESCAN_MS = 60 * 60_000;
 const SECURITY_SCAN_CHUNK = 15;
 const SECURITY_SCAN_TICK_MS = 2_000;
 
-/** Between the repos read for "What changed", a few at a time. */
+/** Between two runs of reading repos for "What changed". */
 const RECAP_TICK_MS = 500;
+/** How long one run goes on: an alarm may take 15 minutes. */
+const RECAP_RUN_MS = 5 * 60_000;
+/** The made-up GitHub answers at once, so without a wait there would be nothing to see. As uneven as the real one. */
+const mockReadMs = (i: number) => 900 + ((i * 7) % 10) * 220;
 /** How often Claude's sessions are asked whether they're done, and when to stop asking. */
 const REVIEW_TICK_MS = 10_000;
 const REVIEW_MAX_MS = 20 * 60_000;
@@ -124,7 +129,16 @@ type SecurityJob = {
 };
 
 /** "What changed" being made. `heads`: the commit each review is about. The files it may link to are kept beside it, per repo. */
-type RecapJob = { days: Period; repos: string[]; heads: Record<string, string>; reviews: number };
+type RecapJob = {
+  id?: string;
+  days: Period;
+  repos: string[];
+  /** Read so far, in the order they finished, and being read now. */
+  done?: string[];
+  reading?: string[];
+  heads: Record<string, string>;
+  reviews: number;
+};
 const recapKey = (days: Period) => `recap:${days}`;
 const recapPathsKey = (repo: string) => `recapPaths:${repo}`;
 
@@ -826,27 +840,26 @@ export class Hub extends DurableObject<EdgeEnv> {
 
   // ---------- RPC: what changed over a period ----------
 
-  /** The last one made for this period, or null. `setup`: what Claude's reviews still need, or null once set up. `making`: the one being made, and its repos in the order they're read. */
-  getRecap(
-    days: Period,
-  ): Promise<Result<{ recap: Recap | null; setup: ClaudeSetup | null; making: { days: Period; queue: string[] } | null }>> {
+  /** The last one made for this period, or null. `setup`: what Claude's reviews still need, or null once set up. `making`: the one being made. */
+  getRecap(days: Period): Promise<Result<{ recap: Recap | null; setup: ClaudeSetup | null; making: Making | null }>> {
     return asResult(async () => {
       const job = await this.ctx.storage.get<RecapJob>("recapJob");
       return {
         recap: (await this.ctx.storage.get<Recap>(recapKey(days))) ?? null,
         setup: (await this.reviewer()) ? null : claudeSetup(this.env),
-        making: job ? { days: job.days, queue: job.repos } : null,
+        making: job ? { days: job.days, queue: job.repos, reading: job.reading ?? [], done: job.done ?? [] } : null,
       };
     });
   }
 
-  /** Made in the background, a few repos per alarm tick, and to its end even if every tab closes. One at a time. */
+  /** Made in the background, a few repos at a time, and to its end even if every tab closes. One at a time. */
   startRecap(days: Period): Promise<Result<void>> {
     return asResult(async () => {
       if (await this.ctx.storage.get("recapJob")) return;
       const max = Number(this.env.TRIAGE_MAX_REPOS) || 50;
       const owners = await this.owners();
       const repos = await this.withAuth((auth) => (this.localMode ? listOwnedRepos(auth, owners, max) : listInstalledRepos(auth, max)));
+      if (isMocked(this.env)) repos.push(...(await import("@/mock/recap")).MORE_REPOS);
       const now = Date.now();
       // GitHub's GitTimestamp and run filter take whole seconds.
       const iso = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -861,7 +874,16 @@ export class Hub extends DurableObject<EdgeEnv> {
       };
       // Checked again: two tabs can ask while GitHub answers.
       if (await this.ctx.storage.get("recapJob")) return;
-      await this.ctx.storage.put({ [recapKey(days)]: recap, recapJob: { days, repos, heads: {}, reviews: 0 } satisfies RecapJob });
+      const job: RecapJob = {
+        id: crypto.randomUUID(),
+        days,
+        repos,
+        done: [],
+        reading: repos.slice(0, RECAP_AT_ONCE),
+        heads: {},
+        reviews: 0,
+      };
+      await this.ctx.storage.put({ [recapKey(days)]: recap, recapJob: job });
       await this.schedule();
     });
   }
@@ -880,53 +902,117 @@ export class Hub extends DurableObject<EdgeEnv> {
 
     const reviewing = recap.repos.some((r) => r.review?.state === "running");
     if (recap.state !== "collecting") recap.state = reviewing ? "reviewing" : "done";
-    // Signed out meanwhile, or a repo is gone: don't bring back what that deleted.
-    if (!(await this.ctx.storage.get("recapJob"))) return void (await this.ctx.storage.delete(Object.keys(job.heads).map(recapPathsKey)));
-    await this.ctx.storage.put({ [recapKey(job.days)]: recap, recapJob: job });
+    if (!(await this.saveRecap(job, recap))) return;
     if (recap.state === "done") {
       await this.ctx.storage.delete(["recapJob", ...Object.keys(job.heads).map(recapPathsKey)]);
     }
     this.broadcast({ type: "recap", at: Date.now() });
   }
 
+  /** False if it was dropped meanwhile (signed out, or a repo is gone): what that deleted isn't brought back. */
+  private async saveRecap(job: RecapJob, recap: Recap): Promise<boolean> {
+    const current = await this.ctx.storage.get<RecapJob>("recapJob");
+    if (!current || current.id !== job.id) {
+      await this.ctx.storage.delete(Object.keys(job.heads).map(recapPathsKey));
+      return false;
+    }
+    await this.ctx.storage.put({ [recapKey(job.days)]: recap, recapJob: job });
+    return true;
+  }
+
+  /**
+   * Reads repo after repo, a few at the same time: the next one starts as soon as one is done, and each is saved and shown
+   * by itself. It stops starting new ones once the alarm has other work, and goes on from there after that.
+   */
   private async collectRecap(job: RecapJob, recap: Recap, reviewer: Reviewer | undefined): Promise<void> {
     const scan = await this.ctx.storage.get<SecurityReport>("securityReport");
-    const repos = job.repos.slice(recap.read, recap.read + RECAP_CHUNK);
-    const found = await mapLimit(repos, RECAP_CHUNK, async (repo) => {
-      const read = await this.withAuth((auth) => fetchRepoRecap(auth, repo, recap.since, recap.until));
-      // Dependabot's are read with their history; these two only show while open, so the stored scan has them.
-      const alerts = (scan?.alerts ?? []).filter((a) => a.repo === repo && a.source !== "dependabot" && a.createdAt >= recap.since);
-      const flags = alerts.map((a): Flag => ({
-        level: a.severity === "critical" || a.severity === "high" ? "danger" : "check",
-        title: a.title,
-        why: `Found by GitHub's ${a.source === "secret-scanning" ? "secret" : "code"} scanning.`,
-        url: a.url,
-        by: "rule",
-      }));
-      read.recap.flags = sortFlags([...flags, ...read.recap.flags]);
-      return read;
-    }).catch((err) => {
-      // Signed out or out of quota: every other repo would fail too.
-      console.error("hub: recap failed", err);
-      recap.stopped = toFailure(err).message;
-      return [];
-    });
-    for (const { recap: r, files, head } of found) {
-      const happened = r.commits || r.flags.length || r.failures.length || r.alerts.length || r.unread.length;
-      if (!happened) continue;
-      if (!scan) r.unread.push("leaked secrets and code scanning alerts (no security scan has run yet)");
-      recap.repos.push(r);
-      if (!reviewer || !head || !files.length) continue;
-      r.review = await this.startReview(job, r, files, reviewer);
-      if (r.review.state !== "running") continue;
-      job.heads[r.repo] = head;
-      await this.ctx.storage.put(
-        recapPathsKey(r.repo),
-        files.map((f) => f.filename),
-      );
-    }
-    recap.read += found.length;
+    const self = this.env.HUB.get(this.ctx.id);
+    const until = Date.now() + RECAP_RUN_MS;
+    // One made before this was kept read them in order.
+    job.done ??= job.repos.slice(0, recap.read);
+    const done = job.done;
+    const left = job.repos.filter((repo) => !done.includes(repo));
+    const reading = (job.reading = left.splice(0, RECAP_AT_ONCE));
+    let dropped = !(await this.saveRecap(job, recap));
+    if (dropped) return;
+    this.broadcast({ type: "recap", at: Date.now() });
+
+    const readOne = async (repo: string) => {
+      if (isMocked(this.env)) await new Promise((resolve) => setTimeout(resolve, mockReadMs(job.repos.indexOf(repo))));
+      const read = (await self.readForRecap(repo, recap.since, recap.until)) as Awaited<ReturnType<Hub["readForRecap"]>>;
+      if (dropped) return;
+      if (read.ok) {
+        await this.addToRecap(job, recap, read.data, scan, reviewer);
+        done.push(repo);
+        recap.read = done.length;
+      } else {
+        // Signed out or out of quota: every other repo would fail too.
+        console.error("hub: recap failed", read.error.message);
+        recap.stopped = read.error.message;
+      }
+    };
+    const follow = async (first: string) => {
+      for (let repo: string | undefined = first; repo;) {
+        await readOne(repo);
+        const more: boolean = !dropped && !recap.stopped && left.length > 0 && Date.now() < until && !(await this.otherWorkDue());
+        const next: string | undefined = more ? left.shift() : undefined;
+        reading.splice(reading.indexOf(repo), 1, ...(next ? [next] : []));
+        if (dropped || !(await this.saveRecap(job, recap))) return void (dropped = true);
+        this.broadcast({ type: "recap", at: Date.now() });
+        repo = next;
+      }
+    };
+    await Promise.all([...reading].map(follow));
     if (recap.stopped || recap.read >= recap.total) recap.state = "reviewing";
+  }
+
+  /** Whether the alarm has something to do that shouldn't wait for a whole recap. */
+  private async otherWorkDue(): Promise<boolean> {
+    const now = Date.now();
+    const queue = (await this.ctx.storage.get<Record<string, number>>("queue")) ?? {};
+    if (Object.values(queue).some((at) => at <= now)) return true;
+    if (await this.ctx.storage.get("securityJob")) return true;
+    return this.ctx.getWebSockets().length > 0 && ((await this.ctx.storage.get<number>("nextPollAt")) ?? Infinity) <= now;
+  }
+
+  /** The Hub calls this on itself, so that each repo's requests count against a limit of their own, not all against one alarm's. */
+  readForRecap(repo: string, since: string, until: string): Promise<Result<Awaited<ReturnType<typeof fetchRepoRecap>>>> {
+    return asResult(() => this.withAuth((auth) => fetchRepoRecap(auth, repo, since, until)));
+  }
+
+  private async addToRecap(
+    job: RecapJob,
+    recap: Recap,
+    { recap: r, files, head }: Awaited<ReturnType<typeof fetchRepoRecap>>,
+    scan: SecurityReport | undefined,
+    reviewer: Reviewer | undefined,
+  ): Promise<void> {
+    // Dependabot's are read with their history; these two only show while open, so the stored scan has them.
+    const alerts = (scan?.alerts ?? []).filter((a) => a.repo === r.repo && a.source !== "dependabot" && a.createdAt >= recap.since);
+    const flags = alerts.map((a): Flag => ({
+      level: a.severity === "critical" || a.severity === "high" ? "danger" : "check",
+      title: a.title,
+      why: `Found by GitHub's ${a.source === "secret-scanning" ? "secret" : "code"} scanning.`,
+      url: a.url,
+      by: "rule",
+    }));
+    r.flags = sortFlags([...flags, ...r.flags]);
+    const happened = r.commits || r.flags.length || r.failures.length || r.alerts.length || r.unread.length;
+    if (!happened) return;
+    if (!scan) r.unread.push("leaked secrets and code scanning alerts (no security scan has run yet)");
+    if (reviewer && head && files.length) {
+      r.review = await this.startReview(job, r, files, reviewer);
+      if (r.review.state === "running") {
+        job.heads[r.repo] = head;
+        await this.ctx.storage.put(
+          recapPathsKey(r.repo),
+          files.map((f) => f.filename),
+        );
+      }
+    }
+    // Listed in the order of the queue, whichever was read first.
+    recap.repos.push(r);
+    recap.repos.sort((a, b) => job.repos.indexOf(a.repo) - job.repos.indexOf(b.repo));
   }
 
   private async startReview(job: RecapJob, r: RepoRecap, files: Parameters<typeof briefFor>[1], reviewer: Reviewer): Promise<Review> {
@@ -1054,15 +1140,10 @@ export class Hub extends DurableObject<EdgeEnv> {
     // So does a recap, which Claude is paid for by then.
     const recapJob = await this.ctx.storage.get<RecapJob>("recapJob");
     const collecting = recapJob && (await this.ctx.storage.get<Recap>(recapKey(recapJob.days)))?.state === "collecting";
-    const nextRecapAt = recapJob ? Date.now() + (collecting ? this.recapTick : this.reviewTick) : Infinity;
+    const nextRecapAt = recapJob ? Date.now() + (collecting ? RECAP_TICK_MS : this.reviewTick) : Infinity;
     const next = Math.min(nextPollAt, nextScanAt, nextRecapAt, ...Object.values(queue));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     else await this.ctx.storage.deleteAlarm();
-  }
-
-  /** The made-up GitHub answers at once, so without a pause there would be nothing to see. */
-  private get recapTick(): number {
-    return isMocked(this.env) ? 2_500 : RECAP_TICK_MS;
   }
 
   private get reviewTick(): number {
