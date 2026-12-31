@@ -1,0 +1,41 @@
+name: Watch the ws pin
+
+# Temporary. Cloudflare's tools ask for exactly ws 8.23.1, which has known vulnerabilities, so an
+# override replaces it (see D-008). This opens an issue when their latest releases stop asking for
+# it, because nobody will remember to check. Delete this workflow together with the overrides.
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # to open the reminder
+    steps:
+      - name: Open an issue once the old ws is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: Remove the temporary ws override
+        run: |
+          for package in miniflare @cloudflare/vite-plugin; do
+            ws=$(curl --fail --silent --show-error --retry 3 "https://registry.npmjs.org/${package/\//%2f}/latest" |
+              jq --exit-status --raw-output 'select(.version) | .dependencies.ws // "none"')
+            echo "$package asks for ws: $ws"
+            if [ "$ws" = "8.23.1" ]; then exit 0; fi
+          done
+          # Closed ones count too, so this never reminds twice.
+          existing=$(gh issue list --state all --limit 1000 --json title |
+            jq --arg title "$TITLE" 'map(select(.title == $title)) | length')
+          if [ "$existing" -gt 0 ]; then exit 0; fi
+          gh issue create --title "$TITLE" --assignee "$OWNER" --body "The latest \`miniflare\` and \`@cloudflare/vite-plugin\` no longer ask for \`ws\` 8.23.1.
+
+          In each repository with a \`ws@8.23.1\` override: update the Cloudflare tools, remove the override, and check that the lockfile has \`ws\` 8.23.4 or newer. Then delete \`.github/workflows/watch-ws-pin.yml\` here.
+
+          Leaving an override in place a little longer does no harm: it only applies to requests for exactly 8.23.1."
