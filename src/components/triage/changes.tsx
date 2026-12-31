@@ -1,5 +1,5 @@
 import { Circle, CircleCheck, ExternalLink, ScanSearch } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { startRecap, useRecap } from "@/client/api";
 import { toast } from "@/client/toasts";
@@ -23,6 +23,7 @@ import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
 import { Age, RepoName, severityWords } from "./chips";
+import { FoldButton } from "./fold";
 import { RecapHub } from "./recap-hub";
 import { ErrorCard } from "./states";
 
@@ -55,7 +56,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
     <div className="mx-auto max-w-4xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9">
       <h1 className="text-3xl leading-9 font-semibold tracking-[-0.015em]">What changed</h1>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Period" className="flex gap-1">
+        <div role="group" aria-label="Period" className="flex flex-wrap gap-1">
           {PERIODS.map((p) => (
             <Button key={p} variant={p === days ? "secondary" : "ghost"} size="sm" aria-pressed={p === days} onClick={() => setDays(p)}>
               {NAMES[p]}
@@ -214,12 +215,18 @@ function Report({ recap, queue }: { recap: Recap; queue?: string[] }) {
 }
 
 function Repo({ recap: r }: { recap: RepoRecap }) {
+  const [open, setOpen] = useState(true);
+  const partsId = useId();
   const fixed = r.changes.filter((c) => c.security);
+  const risky = r.flags.filter((f) => f.level === "danger").length;
+  const unfixed = r.failures.filter((f) => !f.fix).length;
   return (
     <section aria-label={r.repo} className="mt-10 border-t pt-6">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 className="min-w-0 text-xl font-semibold tracking-[-0.01em]">
-          <RepoName repo={r.repo} />
+        <h2 className="-ml-2 min-w-0 text-xl font-semibold tracking-[-0.01em]">
+          <FoldButton open={open} controls={partsId} onClick={() => setOpen(!open)} className="px-2 py-0.5">
+            <RepoName repo={r.repo} />
+          </FoldButton>
         </h2>
         {r.commits > 0 && (
           <span className="text-[13px] text-muted-foreground">
@@ -230,20 +237,27 @@ function Repo({ recap: r }: { recap: RepoRecap }) {
           </span>
         )}
         {r.url && r.commits > 0 && <Out href={r.url}>Full diff</Out>}
+        {/* Folded, it still says what's wrong. */}
+        {!open && risky > 0 && <span className="text-[13px] text-crimson">{risky} risky</span>}
+        {!open && unfixed > 0 && <span className="text-[13px] text-crimson">{unfixed} failing</span>}
       </div>
-      {r.review?.state === "done" && <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-fg-body">{r.review.summary}</p>}
-      {r.review?.state === "running" && <p className="mt-2 text-sm text-muted-foreground">Claude is reviewing the diff.</p>}
-      {r.review?.state === "none" && <p className="mt-2 text-sm text-amber">Not reviewed by Claude. {r.review.reason}</p>}
-      <List
-        title="Changes"
-        items={r.changes}
-        more={r.changesInAll - r.changes.length}
-        render={(c) => <ChangeRow key={c.url} change={c} />}
-      />
-      <List title="Security fixes" items={fixed} render={(c) => <ChangeRow key={c.url} change={c} />} />
-      <List title="Failed CI" items={r.failures} render={(f) => <FailureRow key={f.url} failure={f} />} />
-      <List title="Dependabot alerts" items={r.alerts} render={(a) => <AlertRow key={a.url} alert={a} />} />
-      {r.unread.length > 0 && <p className="mt-4 text-[13px] text-muted-foreground">Not checked: {r.unread.join("; ")}.</p>}
+      {open && (
+        <div id={partsId}>
+          {r.review?.state === "done" && <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-fg-body">{r.review.summary}</p>}
+          {r.review?.state === "running" && <p className="mt-2 text-sm text-muted-foreground">Claude is reviewing the diff.</p>}
+          {r.review?.state === "none" && <p className="mt-2 text-sm text-amber">Not reviewed by Claude. {r.review.reason}</p>}
+          <List
+            title="Changes"
+            items={r.changes}
+            more={r.changesInAll - r.changes.length}
+            render={(c) => <ChangeRow key={c.url} change={c} />}
+          />
+          <List title="Security fixes" items={fixed} render={(c) => <ChangeRow key={c.url} change={c} />} />
+          <List title="Failed CI" items={r.failures} render={(f) => <FailureRow key={f.url} failure={f} />} />
+          <List title="Dependabot alerts" items={r.alerts} render={(a) => <AlertRow key={a.url} alert={a} />} />
+          {r.unread.length > 0 && <p className="mt-4 text-[13px] text-muted-foreground">Not checked: {r.unread.join("; ")}.</p>}
+        </div>
+      )}
     </section>
   );
 }
@@ -285,7 +299,7 @@ function Fold<T>({ items, shown, render, className = "space-y-2.5" }: FoldProps<
 }
 
 const ShowAll = ({ all, count, onClick }: { all: boolean; count: number; onClick: () => void }) => (
-  <Button variant="ghost" size="xs" className="mt-1.5 -ml-2.5 text-muted-foreground" onClick={onClick}>
+  <Button variant="ghost" size="xs" className="mt-1.5 -ml-2.5 text-muted-foreground" aria-expanded={all} onClick={onClick}>
     {all ? "Show fewer" : `Show all ${count}`}
   </Button>
 );

@@ -2,7 +2,7 @@
 
 import { CircleCheck, CircleX, ExternalLink, RotateCw, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 
 import { act, runUpdates } from "@/client/act";
 import { useAssignees, usePrDetail, useUpdateVerdicts } from "@/client/api";
@@ -26,7 +26,7 @@ export function ActionDialog() {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 data-open:animate-in data-open:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-[18vh] left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border bg-popover p-5 text-sm shadow-2xl outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95"
+          className="fixed top-[min(18vh,8rem)] left-1/2 z-50 max-h-[calc(100dvh-min(18vh,8rem)-1rem)] overflow-y-auto overscroll-contain w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border bg-popover p-5 text-sm shadow-2xl outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95"
         >
           {request && <Body request={request} />}
         </Dialog.Content>
@@ -77,6 +77,12 @@ function Form({
   focusConfirm?: boolean;
   children?: ReactNode;
 }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [focusFirst] = useState(focusConfirm);
+  // Not autoFocus: on a short screen that would scroll what it's about out of sight.
+  useLayoutEffect(() => {
+    if (focusFirst) button.current?.focus({ preventScroll: true });
+  }, [focusFirst]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (disabled || !onConfirm) return;
@@ -106,8 +112,7 @@ function Form({
               size="sm"
               variant={danger ? "outline" : "default"}
               disabled={disabled}
-              // oxlint-disable-next-line jsx-a11y/no-autofocus
-              autoFocus={focusConfirm}
+              ref={button}
               className={cn(danger && "border-destructive/50 text-destructive hover:text-destructive")}
             >
               {confirm}

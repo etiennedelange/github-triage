@@ -31,6 +31,7 @@ import {
 } from "./context";
 import { ActionDialog, Toasts } from "./dialogs";
 import { NothingOpen } from "./empty";
+import { folded, setOpen } from "./fold";
 import { Health } from "./health";
 import { Header, useLowBudgets } from "./header";
 import { Inspector, InspectorSkeleton } from "./inspector";
@@ -85,18 +86,28 @@ const useMedia = (query: string) =>
   );
 const useWide = () => useMedia("(min-width: 64rem)");
 
-/** The list and the page it opens. Below 1024px the page slides over the list. Pages have the width to themselves. */
-function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "stream", ReactNode> & { inspector?: ReactNode }) {
+/**
+ * The list and the page it opens. Below 1024px the page slides over the list. Pages have the width to themselves,
+ * and so has an item while it's `full`.
+ */
+function Shell({
+  header,
+  rail,
+  stream,
+  inspector,
+  full: wanted = false,
+}: Record<"header" | "rail" | "stream", ReactNode> & { inspector?: ReactNode; full?: boolean }) {
   const wide = useWide();
   const roomForRail = useMedia(ROOM_FOR_RAIL);
   const roomToSpare = useMedia(ROOM_TO_SPARE);
   const docked = (useRailChoice() ?? roomToSpare) && roomForRail;
   const over = overlay.useValue();
   const reading = wide && inspector !== undefined;
+  const full = reading && wanted;
   return (
     <div className="flex h-dvh flex-col">
       <a
-        href="#stream"
+        href={full ? "#item" : "#stream"}
         className="sr-only rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50"
       >
         Skip to the content
@@ -113,13 +124,18 @@ function Shell({ header, rail, stream, inspector }: Record<"header" | "rail" | "
           tabIndex={-1}
           className={cn(
             "@container relative min-w-0 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none",
-            reading ? "w-[clamp(23rem,31vw,31rem)] shrink-0" : "flex-1",
+            full ? "hidden" : reading ? "w-[clamp(23rem,31vw,31rem)] shrink-0" : "flex-1",
           )}
         >
           {stream}
         </main>
         {reading && (
-          <aside aria-label="Selected item" className="flex min-w-0 flex-1 flex-col border-l bg-card">
+          <aside
+            id="item"
+            tabIndex={-1}
+            aria-label="Selected item"
+            className={cn("flex min-w-0 flex-1 flex-col bg-card outline-none", !full && "border-l")}
+          >
             {inspector}
           </aside>
         )}
@@ -168,6 +184,9 @@ function Slide({ open, side, title, children }: { open: boolean; side: "left" | 
  */
 const selection = createStore<{ id?: string; index: number; view?: string; closed?: boolean; at?: number }>({ index: 0 });
 const openItem = (now: { id: string; index: number; view: string }) => selection.set({ ...now, at: Date.now() });
+
+/** The view in which the open item has the list's room too: go elsewhere and the list is there again. */
+const widened = createStore<string | null>(null);
 
 /** `value` once it has stayed the same for `ms`. */
 function useSettled<T>(value: T, ms: number): T {
@@ -271,12 +290,22 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const groups = groupItems(withCleared(facets.visible, cleared));
   // Folding away the only thing there is would leave an empty box.
   const bots = botsPreference || facets.visible.every((i) => i.bot && i.queue === "incoming");
-  const selectable = groups.flatMap((g) => g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items.filter((i) => !leaving.has(i.id)))));
+  // A search or a queue of its own shows all it found.
+  const foldedNow = folded.useValue();
+  const shut = new Set(filters.queue || filters.q ? [] : groups.map((g) => g.queue).filter((q) => foldedNow.includes(`group ${q}`)));
+  const selectable = groups.flatMap((g) =>
+    shut.has(g.queue) ? [] : g.sections.flatMap((s) => (s.fold && !bots ? [] : s.items.filter((i) => !leaving.has(i.id)))),
+  );
   const view = filterHref(filters);
   const found = selectable.findIndex((i) => i.id === picked.id);
   const index = found !== -1 ? found : picked.view === view ? Math.min(picked.index, selectable.length - 1) : 0;
   // Nothing is selected on a page, so the keys can't act on something you don't see.
   const active = page || empty || picked.closed ? undefined : selectable.at(index === -1 ? 0 : index);
+
+  // Not kept for when you're back: a list that isn't there would look like a mistake.
+  const place = page ?? (empty ? "" : view);
+  useEffect(() => widened.set(null), [place]);
+  const full = widened.useValue() === place && active !== undefined;
 
   const select = (id: string) =>
     openItem({
@@ -302,17 +331,25 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       select(id);
       if (!wide) overlay.set("inspector");
     },
+    wide: full,
+    widen: (on) => {
+      widened.set(on ? place : null);
+      // The list lost its place while it was away.
+      if (!on && active) requestAnimationFrame(() => document.getElementById(rowId(active.id))?.scrollIntoView({ block: "nearest" }));
+    },
     close: () => {
       if (!active) return;
+      widened.set(null);
       selection.set({ id: active.id, index: Math.max(0, index), view, closed: true });
       // Off the row, which would still look picked. The arrow keys work from here.
-      document.getElementById("stream")?.focus({ preventScroll: true });
+      requestAnimationFrame(() => document.getElementById("stream")?.focus({ preventScroll: true }));
     },
     jump: (id) => {
       const item = byId.get(id);
       if (!item) return;
       const to = matches(item, filters) ? filters : { queue: item.queue };
       if (item.bot && item.queue === "incoming") botsOpen.set(true);
+      setOpen(`group ${item.queue}`, true);
       openItem({ id, index: 0, view: filterHref(to) });
       void navigate(filterHref(to)).then(() => {
         // On small screens you may have come from the open inspector: it now shows this item.
@@ -512,7 +549,10 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
             page={page}
             empty={empty}
             unfiltered={unfiltered}
-            onPick={() => selection.set((s) => ({ ...s, closed: false }))}
+            onPick={() => {
+              selection.set((s) => ({ ...s, closed: false }));
+              widened.set(null);
+            }}
           />
         }
         stream={
@@ -528,6 +568,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
               facets={facets}
               groups={groups}
               bots={bots}
+              shut={shut}
               complete={complete}
               notices={notices}
               notes={notes}
@@ -537,6 +578,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
           )
         }
         inspector={page || empty ? undefined : <Inspector settled={settled} />}
+        full={full}
       />
       <CommandBar filters={filters} repos={repos} />
       <Shortcuts step={page ? undefined : step} />
