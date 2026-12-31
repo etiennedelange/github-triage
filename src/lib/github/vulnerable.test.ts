@@ -24,6 +24,7 @@ function check(over: {
   files?: string[];
   locks?: Record<string, string>;
   vulnerable?: Record<string, string[]>;
+  malware?: string[];
   probes?: unknown[];
 }) {
   const asked: string[] = [];
@@ -35,6 +36,10 @@ function check(over: {
       return Response.json((over.files ?? ["package.json", "pnpm-lock.yaml"]).map((filename) => ({ filename })));
     if (url.pathname === "/advisories") {
       const affects = url.searchParams.get("affects")!.split(",");
+      if (url.searchParams.get("type") === "malware")
+        return Response.json(
+          affects.filter((p) => over.malware?.includes(p)).map((p) => advisory("GHSA-bad", p.slice(0, p.lastIndexOf("@")))),
+        );
       asked.push(...affects);
       return Response.json([
         ...(over.probes ?? PROBES),
@@ -83,6 +88,11 @@ it("compares the lockfiles where GitHub won't, and asks only about what's new", 
   expect((await check({ locks })).found).toEqual([]);
 });
 
+it("asks for malware too, which GitHub lists apart", async () => {
+  const locks = { old: pnpm("ws@8.23.1"), new: pnpm("ws@8.23.4") };
+  expect((await check({ locks, malware: ["ws@8.23.4"] })).found).toEqual(["ws"]);
+});
+
 it("looks up the actions a workflow update names", async () => {
   const files = [".github/workflows/ci.yml"];
   expect(await check({ files })).toEqual({ found: [], asked: ["tj-actions/changed-files@45.0.0", "actions/cache@6.1.0"] });
@@ -95,6 +105,11 @@ it("doesn't call it clean when it couldn't look", async () => {
   expect((await check({ locks, probes: [] })).found).toBeNull();
   expect((await check({ locks: { new: locks.new } })).found).toBeNull();
   expect((await check({ locks: { ...locks, new: "something else" } })).found).toBeNull();
+  // Older pnpm wrote its names another way.
+  for (const old of ["/lodash@4.17.20", "/@babel/core@7.0.0", "/lodash/4.17.20"])
+    expect((await check({ locks: { ...locks, new: pnpm("ws@8.23.4", old) } })).found).toBeNull();
+  // Not from the registry, so there's nothing to look up.
+  expect((await check({ locks: { ...locks, new: pnpm("ws@8.23.4", "mine@file:packages/mine") } })).found).toEqual([]);
   expect((await check({ files: ["Cargo.lock"] })).found).toBeNull();
   expect((await check({ compare: [], files: [".devcontainer/devcontainer-lock.json"] })).found).toBeNull();
 });

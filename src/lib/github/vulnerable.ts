@@ -47,8 +47,12 @@ export function lockedPackages(path: string, text: string): Set<string> {
   let inside = false;
   for (const line of text.split("\n")) {
     if (/^\S/.test(line)) inside = line.startsWith("packages:");
-    const key = inside && line.match(/^ {2}(['"]?)(@?[^@\s'"]+@\d[^\s'":(]*)[^\s]*\1:/)?.[2];
-    if (key) found.add(key);
+    const key = inside && line.match(/^ {2}(['"]?)(\S.*)\1:/)?.[2];
+    if (!key) continue;
+    const registry = key.match(/^((?:@[^@/\s]+\/)?[^@/\s]+@\d[^\s:(]*)/)?.[1];
+    if (registry) found.add(registry);
+    // A folder, link or repository isn't in the advisories. Any other form would be missed without a word.
+    else if (!/^(@[^@/\s]+\/)?[^@/\s]+@[a-z+]+:/.test(key)) throw new Error("The lockfile has a form this doesn't know.");
   }
   return found;
 }
@@ -70,12 +74,18 @@ async function known(auth: GitHubAuth, ecosystem: Ecosystem, packages: string[])
       const names = new Set(chunk.map(nameOf));
       if (names.has(nameOf(probe))) throw new Error("It contains the package that tests the lookup.");
       const affects = [probe, ...chunk].map(encodeURIComponent).join(",");
-      const list = advisories.parse(await rest(auth, `/advisories?ecosystem=${ecosystem}&per_page=${PAGE}&affects=${affects}`));
-      const hits = list.flatMap((a) =>
-        (a.vulnerabilities ?? []).map((v) => ({ name: v.package?.name ?? "", id: a.ghsa_id, gone: a.withdrawn_at })),
-      );
-      if (list.length === PAGE || !hits.some((h) => h.name === nameOf(probe))) throw new Error("The advisories couldn't all be read.");
-      return hits.filter((h) => names.has(h.name) && !h.gone);
+      const ask = async (type: "reviewed" | "malware") => {
+        const path = `/advisories?type=${type}&ecosystem=${ecosystem}&per_page=${PAGE}&affects=${affects}`;
+        const list = advisories.parse(await rest(auth, path));
+        if (list.length === PAGE) throw new Error("There are more advisories than were read.");
+        return list.flatMap((a) =>
+          (a.vulnerabilities ?? []).map((v) => ({ name: v.package?.name ?? "", id: a.ghsa_id, gone: a.withdrawn_at })),
+        );
+      };
+      // GitHub leaves malware out unless it's asked for. The probe isn't malware, so only the first answer has it.
+      const [reviewed, malware] = await Promise.all([ask("reviewed"), ask("malware")]);
+      if (!reviewed.some((h) => h.name === nameOf(probe))) throw new Error("The advisories didn't include the one that's always there.");
+      return [...reviewed, ...malware].filter((h) => names.has(h.name) && !h.gone);
     }),
   );
   return answers.flat();
