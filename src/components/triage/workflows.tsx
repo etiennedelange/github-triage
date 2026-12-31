@@ -34,7 +34,7 @@ import {
   type WorkflowStep,
 } from "@/lib/workflows";
 
-import { FoldButton, folded, setOpen } from "./fold";
+import { FoldButton, folded, setOpen, Unfold } from "./fold";
 import { loaded } from "./loaded";
 
 /** Only what needs you, or went wrong, is coloured. No spinner: only the health tree moves all the time. */
@@ -92,7 +92,9 @@ export function RunSection({
           {title}
         </FoldButton>
       </h2>
-      {open && <div id={listId}>{children}</div>}
+      <Unfold open={open} id={listId}>
+        {children}
+      </Unfold>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import { QUEUES, RAIL_QUEUES, type Facets, type Filters, type QueueId, type Repo
 
 import { QUEUE_ICON, RepoName } from "./chips";
 import { overlay, useWorkbench } from "./context";
-import { FoldButton, folded, setOpen } from "./fold";
+import { FoldButton, folded, setOpen, Unfold } from "./fold";
 import { NotificationsToggle } from "./notifications";
 import { SmallTree } from "./tree";
 import { RunRows, RunSection, useShownRuns } from "./workflows";
@@ -109,7 +109,7 @@ export function Rail({
           >
             Queues
           </Heading>
-          <div id="queues-list" hidden={shut.includes("queues")}>
+          <Unfold id="queues-list" open={!shut.includes("queues")}>
             {shownQueues.map((q) => {
               const { label, tone } = QUEUES[q];
               const Icon = QUEUE_ICON[q];
@@ -135,7 +135,7 @@ export function Rail({
                 {allQueues ? "Hide empty queues" : `${idle} empty ${idle === 1 ? "queue" : "queues"}`}
               </More>
             )}
-          </div>
+          </Unfold>
         </nav>
         <nav aria-labelledby="repos-title">
           <Heading id="repos" open={!shut.includes("repos")} summary={filters.repo && <RepoName repo={filters.repo} />}>
@@ -143,7 +143,7 @@ export function Rail({
               {repos.length} {repos.length === 1 ? "repo" : "repos"}
             </span>
           </Heading>
-          <div id="repos-list" hidden={shut.includes("repos")}>
+          <Unfold id="repos-list" open={!shut.includes("repos")}>
             {all && repos.length > REPOS_SHOWN && (
               <div className="relative mx-0.5 mb-1.5">
                 <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -191,7 +191,7 @@ export function Rail({
                 {all ? "Show fewer" : `Show all ${repos.length}`}
               </More>
             )}
-          </div>
+          </Unfold>
         </nav>
       </div>
       <div className="flex flex-col items-start gap-0.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground">

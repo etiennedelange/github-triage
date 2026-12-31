@@ -16,6 +16,7 @@ import { withCleared } from "@/lib/news";
 import { gainsOf, scoreOf } from "@/lib/score";
 import { ago, STALE_DAYS, type InboxSection, type Issue, type PullRequest } from "@/lib/triage";
 import { facets as facetsOf, groupItems, matches, rankRepos, repoHealth, workItems, type QueueId, type WorkItem } from "@/lib/workbench";
+import { paneWidths, type Pane } from "@/lib/panes";
 import { cn } from "@/lib/utils";
 
 import { Changes } from "./changes";
@@ -30,8 +31,9 @@ import {
   type Workbench as WorkbenchValue,
 } from "./context";
 import { ActionDialog, Toasts } from "./dialogs";
+import { Divider, panes } from "./divider";
 import { NothingOpen } from "./empty";
-import { folded, setOpen } from "./fold";
+import { folded, setOpen, useFold } from "./fold";
 import { Health } from "./health";
 import { Header, useLowBudgets } from "./header";
 import { Inspector, InspectorSkeleton } from "./inspector";
@@ -84,11 +86,17 @@ const useMedia = (query: string) =>
     () => matchMedia(query).matches,
     () => true,
   );
+const useScreenWidth = () =>
+  useSyncExternalStore(
+    (l) => (window.addEventListener("resize", l), () => window.removeEventListener("resize", l)),
+    () => window.innerWidth,
+    () => 1280,
+  );
 const useWide = () => useMedia("(min-width: 64rem)");
 
 /**
  * The list and the page it opens. Below 1024px the page slides over the list. Pages have the width to themselves,
- * and so has an item while it's `full`.
+ * and so has an item while it's `full`. You can drag the lines between them.
  */
 function Shell({
   header,
@@ -104,6 +112,15 @@ function Shell({
   const over = overlay.useValue();
   const reading = wide && inspector !== undefined;
   const full = reading && wanted;
+  const { ref: aside, shown: railShown } = useFold<HTMLElement>(docked, "width");
+  const chosen = panes.useValue();
+  const [drag, setDrag] = useState<{ pane: Pane; width: number }>();
+  const { rail: railSize, list: listSize } = paneWidths(useScreenWidth(), drag ? { ...chosen, [drag.pane]: drag.width } : chosen, docked);
+  const divider = (pane: Pane) => ({
+    pane,
+    dragging: drag?.pane === pane,
+    onDrag: (width: number | undefined) => setDrag(width === undefined ? undefined : { pane, width }),
+  });
   return (
     <div className="flex h-dvh flex-col">
       <a
@@ -114,21 +131,33 @@ function Shell({
       </a>
       {header}
       <div className="flex min-h-0 flex-1">
-        {docked && (
-          <aside aria-label="Queues and repos" className="flex w-64 shrink-0 flex-col border-r bg-card">
-            {rail}
+        {railShown && (
+          <aside
+            ref={aside}
+            aria-label="Queues and repos"
+            inert={!docked}
+            style={{ width: railSize.width }}
+            className="shrink-0 border-r bg-card"
+          >
+            {/* As wide as ever while the pane folds, so nothing in it wraps. */}
+            <div className="flex h-full flex-col" style={{ width: railSize.width - 1 }}>
+              {rail}
+            </div>
           </aside>
         )}
+        {docked && <Divider label="Width of queues and repos" {...divider("rail")} {...railSize} />}
         <main
           id="stream"
           tabIndex={-1}
+          style={reading ? { width: listSize.width } : undefined}
           className={cn(
             "@container relative min-w-0 scroll-pt-28 scroll-pb-4 overflow-y-auto outline-none",
-            full ? "hidden" : reading ? "w-[clamp(23rem,31vw,31rem)] shrink-0" : "flex-1",
+            full ? "hidden" : reading ? "shrink-0" : "flex-1",
           )}
         >
           {stream}
         </main>
+        {reading && !full && <Divider label="Width of the list" {...divider("list")} {...listSize} />}
         {reading && (
           <aside
             id="item"
@@ -320,6 +349,11 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
   const reveal = (id: string) =>
     requestAnimationFrame(() => {
       const row = document.getElementById(rowId(id));
+      // Its group may be unfolding just now: only where that ends can the row be scrolled to.
+      row
+        ?.closest("[data-fold]")
+        ?.getAnimations()
+        .forEach((a) => a.finish());
       row?.scrollIntoView({ block: "nearest" });
       row?.querySelector<HTMLElement>("[data-row-link]")?.focus({ preventScroll: true });
     });

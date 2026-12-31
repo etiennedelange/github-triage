@@ -24,7 +24,7 @@ import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
 import { Age, RepoName, severityWords } from "./chips";
-import { FoldButton } from "./fold";
+import { FoldButton, Unfold } from "./fold";
 import { RecapHub } from "./recap-hub";
 import { ErrorCard } from "./states";
 
@@ -312,23 +312,21 @@ function Repo({ recap: r }: { recap: RepoRecap }) {
         {!open && risky > 0 && <span className="text-[13px] text-crimson">{risky} risky</span>}
         {!open && unfixed > 0 && <span className="text-[13px] text-crimson">{unfixed} failing</span>}
       </div>
-      {open && (
-        <div id={partsId}>
-          {r.review?.state === "done" && <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-fg-body">{r.review.summary}</p>}
-          {r.review?.state === "running" && <p className="mt-2 text-sm text-muted-foreground">Claude is reviewing the diff.</p>}
-          {r.review?.state === "none" && <p className="mt-2 text-sm text-amber">Not reviewed by Claude. {r.review.reason}</p>}
-          <List
-            title="Changes"
-            items={r.changes}
-            more={r.changesInAll - r.changes.length}
-            render={(c) => <ChangeRow key={c.url} change={c} />}
-          />
-          <List title="Security fixes" items={fixed} render={(c) => <ChangeRow key={c.url} change={c} />} />
-          <List title="Failed CI" items={r.failures} render={(f) => <FailureRow key={f.url} failure={f} />} />
-          <List title="Dependabot alerts" items={r.alerts} render={(a) => <AlertRow key={a.url} alert={a} />} />
-          {r.unread.length > 0 && <p className="mt-4 text-[13px] text-muted-foreground">Not checked: {r.unread.join("; ")}.</p>}
-        </div>
-      )}
+      <Unfold open={open} id={partsId}>
+        {r.review?.state === "done" && <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-fg-body">{r.review.summary}</p>}
+        {r.review?.state === "running" && <p className="mt-2 text-sm text-muted-foreground">Claude is reviewing the diff.</p>}
+        {r.review?.state === "none" && <p className="mt-2 text-sm text-amber">Not reviewed by Claude. {r.review.reason}</p>}
+        <List
+          title="Changes"
+          items={r.changes}
+          more={r.changesInAll - r.changes.length}
+          render={(c) => <ChangeRow key={c.url} change={c} />}
+        />
+        <List title="Security fixes" items={fixed} render={(c) => <ChangeRow key={c.url} change={c} />} />
+        <List title="Failed CI" items={r.failures} render={(f) => <FailureRow key={f.url} failure={f} />} />
+        <List title="Dependabot alerts" items={r.alerts} render={(a) => <AlertRow key={a.url} alert={a} />} />
+        {r.unread.length > 0 && <p className="mt-4 text-[13px] text-muted-foreground">Not checked: {r.unread.join("; ")}.</p>}
+      </Unfold>
     </section>
   );
 }
