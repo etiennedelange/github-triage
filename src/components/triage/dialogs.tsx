@@ -68,16 +68,17 @@ function Form({
   title: string;
   /** What it's about, as "repo#1" or a name. */
   subject: ReactNode;
-  confirm: string;
+  /** Without it there is nothing to do but read. */
+  confirm?: string;
   danger?: boolean;
   disabled?: boolean;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   focusConfirm?: boolean;
   children?: ReactNode;
 }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (disabled) return;
+    if (disabled || !onConfirm) return;
     closeDialog();
     onConfirm();
   };
@@ -94,20 +95,24 @@ function Form({
       {children}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={closeDialog}>
-          Cancel
+          {confirm ? "Cancel" : "Close"}
         </Button>
-        {/* Moved here on open, so Enter confirms: you've just asked for it, and Esc backs out. */}
-        <Button
-          type="submit"
-          size="sm"
-          variant={danger ? "outline" : "default"}
-          disabled={disabled}
-          // oxlint-disable-next-line jsx-a11y/no-autofocus
-          autoFocus={focusConfirm}
-          className={cn(danger && "border-destructive/50 text-destructive hover:text-destructive")}
-        >
-          {confirm}
-        </Button>
+        {confirm && (
+          <>
+            {/* Moved here on open, so Enter confirms: you've just asked for it, and Esc backs out. */}
+            <Button
+              type="submit"
+              size="sm"
+              variant={danger ? "outline" : "default"}
+              disabled={disabled}
+              // oxlint-disable-next-line jsx-a11y/no-autofocus
+              autoFocus={focusConfirm}
+              className={cn(danger && "border-destructive/50 text-destructive hover:text-destructive")}
+            >
+              {confirm}
+            </Button>
+          </>
+        )}
       </div>
     </form>
   );
@@ -374,6 +379,8 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
         ? [{ item, reason: answer.data.reason }]
         : [],
   );
+  // Merging then happens on GitHub, or by itself where a repo has auto-merge.
+  const readOnly = fit.some((f) => f.verdict.readOnly);
   const plan = planUpdates(fit.filter((f) => !off.has(f.item.id)));
   const steps = new Map(plan.map((p) => [p.item.id, p.step]));
   const merges = plan.filter((p) => p.step === "merge").length;
@@ -383,9 +390,21 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
   return (
     <Form
       key={query.data ? "ready" : "loading"}
-      title="Merge safe updates?"
-      subject="Dependabot's minor and patch updates whose checks all passed. Each is checked once more before it's merged."
-      confirm={merges ? `Merge ${merges}${refreshes ? `, re-check ${refreshes}` : ""}` : refreshes ? `Re-check ${refreshes}` : "Merge"}
+      title={readOnly ? "Safe updates" : "Merge safe updates?"}
+      subject={
+        readOnly
+          ? "Dependabot's minor and patch updates whose checks all passed. This app can only read your repos, so merge them on GitHub."
+          : "Dependabot's minor and patch updates whose checks all passed. Each is checked once more before it's merged."
+      }
+      confirm={
+        readOnly
+          ? undefined
+          : merges
+            ? `Merge ${merges}${refreshes ? `, re-check ${refreshes}` : ""}`
+            : refreshes
+              ? `Re-check ${refreshes}`
+              : "Merge"
+      }
       disabled={plan.length === 0}
       focusConfirm={plan.length > 0}
       onConfirm={() => void runUpdates(plan.map(({ item, verdict, step }) => ({ item, step, sha: verdict.sha })))}
@@ -406,14 +425,22 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
                 return (
                   <li key={item.id}>
                     <label className="flex cursor-pointer items-start gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={!off.has(item.id)}
-                        onChange={() => toggle(item.id)}
-                        className="mt-1 size-4 shrink-0 accent-primary"
-                      />
+                      {!readOnly && (
+                        <input
+                          type="checkbox"
+                          checked={!off.has(item.id)}
+                          onChange={() => toggle(item.id)}
+                          className="mt-1 size-4 shrink-0 accent-primary"
+                        />
+                      )}
                       <span className="min-w-0 break-words">
-                        <Subject item={item} />
+                        {readOnly ? (
+                          <a href={item.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                            <Subject item={item} />
+                          </a>
+                        ) : (
+                          <Subject item={item} />
+                        )}
                         <span className="block text-[13px] text-muted-foreground">
                           {brief(verdict)}. {verdict.passed} {verdict.passed === 1 ? "check" : "checks"} passed.
                         </span>
@@ -424,7 +451,9 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
                         )}
                         {step === "refresh" && (
                           <span className="block text-[13px] text-muted-foreground">
-                            Not merged yet: {verdict.reason ?? "Another update in this repo goes first."} Its checks run again.
+                            {readOnly ? "Bring it up to date first" : "Not merged yet"}:{" "}
+                            {verdict.reason ?? "Another update in this repo goes first."}
+                            {!readOnly && " Its checks run again."}
                           </span>
                         )}
                       </span>
@@ -451,7 +480,7 @@ function UpdatesForm({ items: given }: { items: ItemOf<"pr">[] }) {
           )}
         </div>
       )}
-      {merges > 0 && <p className="text-muted-foreground">Repos that deploy from their main branch will deploy.</p>}
+      {!readOnly && merges > 0 && <p className="text-muted-foreground">Repos that deploy from their main branch will deploy.</p>}
     </Form>
   );
 }

@@ -17,20 +17,20 @@ One pane for everything on GitHub that's waiting on you: pull requests, issues a
 
 **The inbox** is one list, most urgent first. Every item is in exactly one queue:
 
-| Queue                      | What's in it                                                                                                                              | Needs action |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| **Emergency alerts**       | Leaked secrets and critical alerts                                                                                                        | yes          |
-| **Needs review**           | Open PRs where your review is requested                                                                                                   | yes          |
-| **Your PRs to fix**        | Your PRs with failing checks, conflicts or requested changes                                                                              | yes          |
-| **Ready to merge**         | Approved PRs with no failing or running checks and no conflicts: yours, and others' on your repos                                         | yes          |
-| **Unassigned intake**      | Open issues on your repos with no assignee                                                                                                | yes          |
-| **Stale & branch hygiene** | Branches whose PR was merged or closed, and ones with no PR and no commits for 14+ days                                                   | yes          |
-| **Assigned issues**        | Open issues assigned to you                                                                                                               |              |
-| **Security alerts**        | High, medium and low alerts, and any with no severity                                                                                     |              |
-| **Your open PRs**          | The rest of your open PRs: nothing for you to do yet, drafts last                                                                         |              |
-| **Incoming & bot PRs**     | Other people's PRs, and Dependabot's 25 latest, that aren't ready to merge. Bots fold into one line, with **Merge safe updates** under it |              |
-| **Starred activity**       | New stars, watchers and followers. Only here, never in the inbox                                                                          |              |
-| **Snoozed & triaged**      | What you put aside. Shown in the rail only while it holds something                                                                       |              |
+| Queue                      | What's in it                                                                                                                        | Needs action |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| **Emergency alerts**       | Leaked secrets and critical alerts                                                                                                  | yes          |
+| **Needs review**           | Open PRs where your review is requested                                                                                             | yes          |
+| **Your PRs to fix**        | Your PRs with failing checks, conflicts or requested changes                                                                        | yes          |
+| **Ready to merge**         | Approved PRs with no failing or running checks and no conflicts: yours, and others' on your repos                                   | yes          |
+| **Unassigned intake**      | Open issues on your repos with no assignee                                                                                          | yes          |
+| **Stale & branch hygiene** | Branches whose PR was merged or closed, and ones with no PR and no commits for 14+ days                                             | yes          |
+| **Assigned issues**        | Open issues assigned to you                                                                                                         |              |
+| **Security alerts**        | High, medium and low alerts, and any with no severity                                                                               |              |
+| **Your open PRs**          | The rest of your open PRs: nothing for you to do yet, drafts last                                                                   |              |
+| **Incoming & bot PRs**     | Other people's PRs, and Dependabot's 25 latest, that aren't ready to merge. Bots fold into one line, with **Safe updates** under it |              |
+| **Starred activity**       | New stars, watchers and followers. Only here, never in the inbox                                                                    |              |
+| **Snoozed & triaged**      | What you put aside. Shown in the rail only while it holds something                                                                 |              |
 
 **Only what needs action**, under **Filter**, is on by default and leaves out the queues that can wait; a line under the list says how many items that is. Picking a queue always shows all of it. The repo, priority and search filters and **Hide bots** combine with it, live in the URL, and every count is the number of rows you get by clicking it.
 
@@ -69,7 +69,7 @@ Approving, merging (one or all safe updates), requesting changes, commenting, ar
 | Dismiss an alert                           | Dependabot alerts, Code scanning alerts, Secret scanning alerts | `security_events`   |
 
 - Approve and merge are for the commit you were shown; if someone pushed since, GitHub refuses. A branch with new commits isn't deleted either.
-- **Merge safe updates** squashes Dependabot's minor and patch updates that passed every check, after showing you the list. Major versions, updates of unknown size, commits by anyone but Dependabot or your own workflows, and anything GitHub won't merge yet are left for you, with the reason. The Worker checks each one again right before merging it. It merges one update per repo at a time: the others there are put on top of it by Dependabot (a `@dependabot rebase` comment as you, or **Update branch** if a workflow committed to it), and you can merge them once their checks pass again. That needs write access to Pull requests as well. The rules are in `src/lib/updates.ts`.
+- **Safe updates** squashes Dependabot's minor and patch updates that passed every check, after showing you the list. Major versions, updates of unknown size, commits by anyone but Dependabot or your own workflows, and anything GitHub won't merge yet are left for you, with the reason. The Worker checks each one again right before merging it. It merges one update per repo at a time: the others there are put on top of it by Dependabot (a `@dependabot rebase` comment as you, or **Update branch** if a workflow committed to it), and you can merge them once their checks pass again. That needs write access to Pull requests as well. Without write access to Contents it only shows the list, with links to GitHub. The rules are in `src/lib/updates.ts`.
 - **Archive** keeps the branch's last commit as the tag `archive/<branch>`, then deletes the branch.
 - **Revoke key** opens the provider's key page (or GitHub's alert): GitHub has no API to revoke someone else's key.
 - All of these only need the permission if you use them. Without any, the app still works read-only.

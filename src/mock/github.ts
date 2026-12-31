@@ -141,6 +141,8 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
             { issueOrPullRequest: find(`${String(variables[`o${i}`])}/${String(variables[`r${i}`])}`, Number(variables[`n${i}`])) ?? null },
           ]),
       );
+    if (query.includes("query UpdateRules"))
+      return { repository: { viewerPermission: "ADMIN", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false } };
     if (query.includes("query PrDetail") || query.includes("query IssueDetail")) {
       const key = `${variables.owner}/${variables.name}#${variables.number}`;
       const node = everyNode.find((n) => keyOf(n) === key);
@@ -214,7 +216,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       },
     ],
     ["GET", /^\/repos\/([^/]+\/[^/]+)\/assignees$/, () => ok([VIEWER, "sam-ortiz", "morgan-ng", "riley"].map((login) => ({ login })))],
-    ["GET", /^\/repos\/([^/]+\/[^/]+)$/, () => ok({ permissions: { push: true }, allow_squash_merge: true, allow_merge_commit: true })],
+    ["GET", /^\/repos\/([^/]+\/[^/]+)$/, () => ok({ allow_squash_merge: true })],
     [
       "GET",
       /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/,

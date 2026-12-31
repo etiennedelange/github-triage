@@ -64,8 +64,8 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
           {
             id: "updates",
             kind: "Action",
-            title: "Merge safe updates",
-            detail: "dependabot bots",
+            title: "Safe updates",
+            detail: "merge dependabot bots",
             run: () => openDialog({ type: "updates", items: updates }),
           },
         ]

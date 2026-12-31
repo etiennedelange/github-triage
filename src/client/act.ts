@@ -66,6 +66,8 @@ export async function runUpdates(plan: PlannedUpdate[]): Promise<void> {
   ].filter(Boolean);
   if (said.length) toast({ tone: "ok", text: said.join(" ") });
   if (failed.length === 1) toast({ tone: "error", text: `${name(failed[0].item)}: ${failed[0].problem}`, href: failed[0].item.url });
+  else if (failed.length && failed.every((f) => f.problem === failed[0].problem))
+    toast({ tone: "error", text: `${failed.length} updates weren't done: ${failed[0].problem}` });
   else if (failed.length)
     toast({
       tone: "error",

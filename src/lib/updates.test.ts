@@ -23,6 +23,7 @@ const facts = (over: Partial<UpdateFacts> = {}): UpdateFacts => ({
   checks: { passed: 4, other: 0 },
   otherUpdateMerged: false,
   canPush: true,
+  canWrite: true,
   methods: ["squash"],
   ...over,
 });
@@ -48,6 +49,11 @@ describe("parseUpdates", () => {
 });
 
 describe("judgeUpdate", () => {
+  it("says when the app itself can only look", () => {
+    expect(judgeUpdate(facts({ canWrite: false }))).toMatchObject({ state: "safe", readOnly: true });
+    expect(judgeUpdate(facts())).toMatchObject({ readOnly: false });
+  });
+
   it("passes a minor or patch update whose checks passed", () => {
     expect(judgeUpdate(facts())).toMatchObject({ state: "safe", method: "squash", passed: 4, edited: false });
   });
