@@ -105,20 +105,21 @@ async function fromComparison(auth: GitHubAuth, { repo, base, sha }: Pull): Prom
   return newOnes(of("added"), of("removed"));
 }
 
+const LOCK = /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/;
+const MANIFEST = /(^|\/)(package\.json|pnpm-workspace\.yaml)$/;
+const ACTION = /^\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/;
+
 async function fromFiles(auth: GitHubAuth, { repo, number, mergeBase, sha, updates }: Pull): Promise<string[] | null> {
   const changed = files.parse(await rest(auth, `/repos/${repo}/pulls/${number}/files?per_page=${PAGE}`)).map((f) => f.filename);
   if (changed.length === PAGE) return null;
-  if (changed.length && changed.every((f) => f.startsWith(".github/")))
-    return newOnes(
-      await known(
-        auth,
-        "actions",
-        updates.map((u) => `${u.name}@${u.version}`),
-      ),
-      [],
-    );
-  const locks = changed.filter((f) => /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/.test(f));
-  if (!locks.length) return null;
+  const locks = changed.filter((f) => LOCK.test(f));
+  const actions = changed.some((f) => ACTION.test(f));
+  // Any other file may hold packages this can't read, and a manifest says nothing without its lockfile.
+  if (!changed.every((f) => LOCK.test(f) || ACTION.test(f) || MANIFEST.test(f))) return null;
+  if (!locks.length && (!actions || changed.some((f) => MANIFEST.test(f)))) return null;
+  const named = updates.map((u) => `${u.name}@${u.version}`);
+  const found = actions ? await known(auth, "actions", named) : [];
+  if (!locks.length) return newOnes(found, []);
   const read = async (ref: string) => {
     const each = await Promise.all(
       locks.map(async (f) =>
@@ -130,7 +131,8 @@ async function fromFiles(auth: GitHubAuth, { repo, number, mergeBase, sha, updat
   };
   const [before, after] = await Promise.all([read(mergeBase), read(sha)]);
   const added = await known(auth, "npm", [...after.difference(before)]);
-  return added.length ? newOnes(added, await known(auth, "npm", [...before.difference(after)])) : [];
+  const removed = added.length ? await known(auth, "npm", [...before.difference(after)]) : [];
+  return newOnes([...found, ...added], removed);
 }
 
 /** Their names, or null when it couldn't be checked. */

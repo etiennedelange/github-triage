@@ -99,6 +99,20 @@ it("looks up the actions a workflow update names", async () => {
   expect((await check({ files, vulnerable: { "actions/cache@6.1.0": ["GHSA-6"] } })).found).toEqual(["actions/cache"]);
 });
 
+it("goes by what each file is, not where it is", async () => {
+  const lock = (version: string) => JSON.stringify({ packages: { "node_modules/ws": { version } } });
+  const locks = { old: lock("8.23.1"), new: lock("8.23.4") };
+  const action = [".github/actions/foo/package.json", ".github/actions/foo/package-lock.json"];
+  expect((await check({ files: action, locks, vulnerable: { "ws@8.23.4": ["GHSA-7"] } })).found).toEqual(["ws"]);
+  // Both kinds in one update.
+  const both = [...action, ".github/workflows/ci.yml"];
+  expect((await check({ files: both, locks, vulnerable: { "actions/cache@6.1.0": ["GHSA-6"] } })).found).toEqual(["actions/cache"]);
+  expect((await check({ files: both, locks })).found).toEqual([]);
+  for (const other of ["Cargo.lock", ".github/actions/foo/requirements.txt"])
+    expect((await check({ files: [...both, other], locks })).found).toBeNull();
+  expect((await check({ files: ["package.json", ".github/workflows/ci.yml"] })).found).toBeNull();
+});
+
 it("doesn't call it clean when it couldn't look", async () => {
   const locks = { old: pnpm("ws@8.23.1"), new: pnpm("ws@8.23.4") };
   // The lookup answers, but without the old package that is certainly on GitHub's list.
