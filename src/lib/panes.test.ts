@@ -16,6 +16,8 @@ describe("paneWidths", () => {
   it("always leaves the open item room", () => {
     for (const [screen, docked] of [
       [1024, false],
+      // Docked this narrow when the browser's text is set small: the breakpoint is in rem.
+      [1024, true],
       [1280, true],
     ] as const) {
       const { rail, list } = paneWidths(screen, { rail: 9999, list: 9999 }, docked);
