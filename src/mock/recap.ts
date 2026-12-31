@@ -164,11 +164,12 @@ export function recapHistory(repo: string, since: string) {
       defaultBranchRef: {
         target: {
           oid: NOW,
-          before: { nodes: [{ oid: BEFORE }] },
           recent: {
             totalCount: commits.length,
+            pageInfo: { hasNextPage: false, endCursor: null },
             nodes: commits.map((c, i) => ({
-              oid: sha(i + 1),
+              oid: i ? sha(i + 1) : NOW,
+              parents: { nodes: [{ oid: i + 1 < commits.length ? sha(i + 2) : BEFORE }] },
               messageHeadline: c.title,
               url: `https://github.com/${repo}/commit/${sha(i + 1)}`,
               committedDate: ago(c.hours),

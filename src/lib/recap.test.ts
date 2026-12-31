@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  baseOf,
   briefFor,
   changesFrom,
   ciFailures,
@@ -8,6 +9,7 @@ import {
   flagsOfCommits,
   flagsOfReview,
   submittedReview,
+  withoutLines,
   type Commit,
   type DiffFile,
   type RecapRun,
@@ -67,6 +69,37 @@ const commit = (over: Partial<Commit>): Commit => ({
 });
 const pr = (number: number, title = "A PR", labels: string[] = []) => ({ number, title, url: `/${number}`, labels });
 
+describe("baseOf", () => {
+  it("follows the default branch past a merged branch, however new its commits are", () => {
+    // merge → main1 (old), with the branch's commit second: it is never followed.
+    const parents = new Map([
+      ["merge2", "merge1"],
+      ["merge1", "main1"],
+      ["side", "main0"],
+    ]);
+    expect(baseOf("merge2", parents)).toBe("main1");
+  });
+  it("has none when the period goes back to the first commit", () => {
+    expect(
+      baseOf(
+        "b",
+        new Map([
+          ["b", "a"],
+          ["a", undefined],
+        ]),
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("withoutLines", () => {
+  it("lists what no rule could read, but not lockfiles, deletions or files that only moved", () => {
+    const bare = (filename: string, status = "modified", additions = 1) => ({ filename, status, additions, deletions: 0 });
+    const files = [bare("big.ts"), bare("logo.png", "added", 0), bare("dist/app.js"), bare("pnpm-lock.yaml"), bare("gone.ts", "removed")];
+    expect(withoutLines([...files, bare("moved.ts", "renamed", 0), file("read.ts", "+a")])).toEqual(["big.ts", "logo.png", "dist/app.js"]);
+  });
+});
+
 describe("commits", () => {
   it("lists a pull request once, and knows a security fix by title or label", () => {
     const changes = changesFrom([
@@ -122,7 +155,10 @@ describe("ciFailures", () => {
   });
   it("tells a rerun from a fix", () => {
     expect(story(run("failed", 1, "a"), run("passed", 2, "a"))[0][1]).toBe("rerun");
-    expect(story(run("passed", 1, "a", { attempt: 2 }))[0][1]).toBe("rerun");
+    expect(story(run("passed", 1, "a", { attempt: 2, failedBefore: true }))).toEqual([[1, "rerun", "Run again, same commit"]]);
+  });
+  it("doesn't call a passed run that was run again a failure", () => {
+    expect(story(run("passed", 1, "a", { attempt: 2, failedBefore: false }))).toEqual([]);
   });
   it("doesn't take another branch or workflow passing for a fix", () => {
     expect(story(run("failed", 1, "a"), run("passed", 2, "b", { branch: "other" }), run("passed", 3, "c", { group: "2" }))).toEqual([

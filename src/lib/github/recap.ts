@@ -3,12 +3,14 @@
 import { z } from "zod";
 
 import {
+  baseOf,
   CHANGES_KEPT,
   changesFrom,
   ciFailures,
   flagsIn,
   flagsOfCommits,
   sortFlags,
+  withoutLines,
   type AlertChange,
   type Commit,
   type DiffFile,
@@ -27,6 +29,8 @@ const RUN_PAGES = 3;
 const COMPARE_FILES = 300;
 /** Failures whose failed steps are looked up: a request each. */
 const FAILURES_READ = 5;
+/** Runs that passed on a later attempt, whose earlier one is looked up: a request each. */
+const RERUNS_READ = 10;
 
 const HISTORY = `
 query RecapRepo($owner: String!, $name: String!, $since: GitTimestamp!) {
@@ -36,11 +40,11 @@ query RecapRepo($owner: String!, $name: String!, $since: GitTimestamp!) {
       target {
         ... on Commit {
           oid
-          before: history(first: 1, until: $since) { nodes { oid } }
           recent: history(first: ${COMMITS}, since: $since) {
             totalCount
+            pageInfo { hasNextPage endCursor }
             nodes {
-              oid messageHeadline url committedDate
+              oid parents(first: 1) { nodes { oid } } messageHeadline url committedDate
               author { name user { login } }
               signature { isValid }
               statusCheckRollup { state }
@@ -53,7 +57,29 @@ query RecapRepo($owner: String!, $name: String!, $since: GitTimestamp!) {
   }
 }`;
 
+/** Only what finds the base, for periods with more commits than are listed. */
+const CHAIN = `
+query RecapChain($owner: String!, $name: String!, $head: GitObjectID!, $since: GitTimestamp!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $head) {
+      ... on Commit {
+        history(first: 100, since: $since, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes { oid parents(first: 1) { nodes { oid } } }
+        }
+      }
+    }
+  }
+}`;
+/** 2,000 commits. */
+const CHAIN_PAGES = 20;
+
 const nullish = <T extends z.ZodType>(t: T) => t.nullish();
+const pageInfo = z.object({ hasNextPage: z.boolean(), endCursor: nullish(z.string()) });
+const link = { oid: z.string(), parents: z.object({ nodes: z.array(z.object({ oid: z.string() })) }) };
+const chainResponse = z.object({
+  repository: z.object({ object: z.object({ history: z.object({ pageInfo, nodes: z.array(z.object(link)) }) }) }),
+});
 const historyResponse = z.object({
   repository: z.object({
     url: z.string(),
@@ -61,12 +87,12 @@ const historyResponse = z.object({
       z.object({
         target: z.object({
           oid: z.string(),
-          before: z.object({ nodes: z.array(z.object({ oid: z.string() })) }),
           recent: z.object({
             totalCount: z.number(),
+            pageInfo,
             nodes: z.array(
               z.object({
-                oid: z.string(),
+                ...link,
                 messageHeadline: z.string(),
                 url: z.string(),
                 committedDate: z.string(),
@@ -189,7 +215,16 @@ async function fetchCode(auth: GitHubAuth, repo: string, since: string, unread: 
     };
   });
 
-  const base = target.before.nodes[0]?.oid;
+  const parents = new Map(nodes.map((c) => [c.oid, c.parents.nodes[0]?.oid]));
+  let { hasNextPage, endCursor } = target.recent.pageInfo;
+  for (let page = 1; hasNextPage && page < CHAIN_PAGES; page++) {
+    const more = chainResponse.parse(await graphql(auth, CHAIN, { owner, name, head: target.oid, since, after: endCursor }));
+    for (const c of more.repository.object.history.nodes) parents.set(c.oid, c.parents.nodes[0]?.oid);
+    ({ hasNextPage, endCursor } = more.repository.object.history.pageInfo);
+  }
+  if (hasNextPage) unread.push(`the diff of commits before the latest ${parents.size}`);
+  const base = baseOf(target.oid, parents);
+  if (base === target.oid) unread.push("the diff (the latest commit is dated before this period)");
   let files: DiffFile[] = [];
   let url = `${repository.url}/commits`;
   try {
@@ -206,6 +241,11 @@ async function fetchCode(auth: GitHubAuth, repo: string, since: string, unread: 
   } catch (err) {
     if (isFatal(err)) throw err;
     unread.push(`the diff (${reason(err)})`);
+  }
+  const blind = withoutLines(files);
+  if (blind.length) {
+    const more = blind.length > 3 ? ` and ${blind.length - 3} more` : "";
+    unread.push(`the lines of ${blind.slice(0, 3).join(", ")}${more} (GitHub leaves out large and binary files)`);
   }
   if (base && files.length >= COMPARE_FILES) unread.push(`files after the first ${COMPARE_FILES} in the diff`);
   return { commits, total: totalCount, files, url, head: target.oid };
@@ -231,9 +271,20 @@ async function fetchFailures(auth: GitHubAuth, repo: string, since: string, unti
     if (raw.length < 100) break;
     if (page === RUN_PAGES) unread.push(`workflow runs before the latest ${RUN_PAGES * 100}`);
   }
+  // Run again and passed: only the attempt before says whether it had failed, and not just been run twice.
+  const again = runs.filter((r) => r.state === "passed" && r.attempt > 1);
+  await mapLimit(again.slice(0, RERUNS_READ), 5, async (run) => {
+    const before = await rest(auth, `/repos/${repo}/actions/runs/${run.id}/attempts/${run.attempt - 1}`);
+    run.failedBefore = workflowRun.parse(before).state === "failed";
+  });
+  if (again.length > RERUNS_READ) unread.push(`whether ${again.length - RERUNS_READ} workflow runs that were run again had failed first`);
   const failures = ciFailures(runs);
   const read = failures.slice(0, FAILURES_READ).map((f) => f.run);
-  const jobs = await fetchJobs(auth, read, []);
+  const jobs = await mapLimit(read, 5, async (run) => {
+    // The latest attempt passed, so the failed jobs are in the one before.
+    const [found] = await fetchJobs(auth, [run], [], run.failedBefore ? run.attempt - 1 : undefined);
+    return { id: run.id, jobs: found?.jobs ?? [] };
+  });
   return failures.map(({ run, ...f }) => ({
     ...f,
     failed: (jobs.find((j) => j.id === run.id)?.jobs ?? [])

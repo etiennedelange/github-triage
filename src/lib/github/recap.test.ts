@@ -43,4 +43,42 @@ describe("fetchRepoRecap", () => {
     const auth = { token: "t", fetch: failing(/actions\/runs/, 403, "API rate limit exceeded") };
     await expect(fetchRepoRecap(auth, "acme/storefront", ...week)).rejects.toThrow(/rate limit/);
   });
+
+  /** The fake GitHub, with its answers to some paths changed. */
+  const changed = (match: RegExp, change: (body: { files: object[]; workflow_runs: object[] }, url: string) => unknown): typeof fetch => {
+    const mock = createMockGitHub();
+    return async (input, init) => {
+      const { url } = new Request(input);
+      const res = await mock(input, init);
+      return match.test(url) ? Response.json(change(res.ok ? await res.json() : { files: [], workflow_runs: [] }, url)) : res;
+    };
+  };
+
+  it("says which files came without their lines, with or without Claude", async () => {
+    const big = { filename: "src/big.ts", status: "added", additions: 9000, deletions: 0 };
+    const auth = { token: "t", fetch: changed(/compare/, ({ files }) => ({ files: [...files, big] })) };
+    const { recap } = await fetchRepoRecap(auth, "acme/storefront", ...week);
+    expect(recap.unread).toEqual([expect.stringContaining("src/big.ts")]);
+  });
+
+  it.each([
+    ["failure", 1, ["build: Compile"]],
+    ["success", 0, undefined],
+    ["cancelled", 0, undefined],
+  ])("reads the attempt before a passed rerun: %s", async (conclusion, times, failed) => {
+    let run: object | undefined;
+    const auth = {
+      token: "t",
+      fetch: changed(/actions\/runs/, (body, url) => {
+        if (url.includes("created=")) return { workflow_runs: [(run = { ...body.workflow_runs[0], run_attempt: 2 })] };
+        const step = { name: "Compile", status: "completed", conclusion: "failure" };
+        if (url.includes("/attempts/1/jobs")) return { jobs: [{ id: 1, ...step, name: "build", html_url: "/", steps: [step] }] };
+        if (url.endsWith("/attempts/1")) return { ...run, run_attempt: 1, conclusion };
+        throw new Error(`Not expected: ${url}`);
+      }),
+    };
+    const { recap } = await fetchRepoRecap(auth, "acme/storefront", ...week);
+    expect(recap.failures).toHaveLength(times);
+    expect(recap.failures[0]?.failed).toEqual(failed);
+  });
 });

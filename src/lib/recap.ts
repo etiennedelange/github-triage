@@ -100,10 +100,12 @@ const isTest = (p: string) => /(^|\/)(tests?|__tests__|e2e|spec|fixtures|mocks?)
 const isDoc = (p: string) => /\.(md|mdx|txt|rst)$/i.test(p);
 const isManifest = (p: string) => /(^|\/)package\.json$/.test(p);
 /** Written by tools: too long to review, and the manifest beside it says what was meant. */
-export const isGenerated = (p: string) =>
+const isLockfile = (p: string) =>
   /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/.test(
     p,
-  ) || /(^|\/)(dist|build|vendor|node_modules)\/|\.min\.(js|css)$|\.(map|snap|svg)$|\.gen\.\w+$/.test(p);
+  );
+export const isGenerated = (p: string) =>
+  isLockfile(p) || /(^|\/)(dist|build|vendor|node_modules)\/|\.min\.(js|css)$|\.(map|snap|svg)$|\.gen\.\w+$/.test(p);
 const isCode = (p: string) => !isDoc(p) && !isTest(p) && !isGenerated(p);
 
 /** Known shapes of live credentials. Also what is masked before a diff goes to Claude. */
@@ -243,6 +245,17 @@ export function flagsIn(files: DiffFile[], urlOf: (path: string) => string): Fla
   return flags;
 }
 
+/**
+ * Files that changed but came without their lines, so no rule could look: too large, or binary. Lockfiles are left out,
+ * being nearly always too large and never the whole story.
+ */
+export const withoutLines = (files: DiffFile[]): string[] =>
+  files
+    .filter((f) => f.patch === undefined && f.status !== "removed" && !isLockfile(f.filename))
+    // Only moved.
+    .filter((f) => f.status !== "renamed" || f.additions + f.deletions > 0)
+    .map((f) => f.filename);
+
 const LEVELS: FlagLevel[] = ["danger", "check"];
 export const sortFlags = <T extends Flag>(flags: T[]): T[] => flags.toSorted((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
 
@@ -258,6 +271,17 @@ export type Commit = {
   checks: ChecksState;
   pr?: { number: number; title: string; url: string; labels: string[] };
 };
+
+/**
+ * Where the default branch stood before the first of these commits, following first parents from its head. By date alone
+ * you can land on a merged branch's commit, and then that whole branch is missing from the diff.
+ * `parents`: the first parent of every commit in the period; undefined for the very first commit of a repo.
+ */
+export function baseOf(head: string, parents: ReadonlyMap<string, string | undefined>): string | undefined {
+  let at: string | undefined = head;
+  while (at && parents.has(at)) at = parents.get(at);
+  return at;
+}
 
 const SECURITY_WORDS = /\b(CVE-\d|GHSA-|security|vulnerabilit|XSS|SSRF|CSRF)/i;
 
@@ -310,6 +334,8 @@ export function flagsOfCommits(commits: Commit[], compareUrl: string): Flag[] {
 export type RecapRun = WorkflowRun & {
   /** Runs that answer for each other, given the same branch. */ group: string;
   sha: string;
+  /** It passed, but the attempt before this one failed. GitHub's list only shows the latest. */
+  failedBefore?: boolean;
   commit: string;
 };
 
@@ -347,13 +373,8 @@ export function ciFailures(runs: RecapRun[]): (CiFailure & { run: RecapRun })[] 
       failing = [];
     };
     for (const run of group.toSorted((a, b) => a.startedAt.localeCompare(b.startedAt))) {
-      if (run.state === "failed") failing.push(run);
-      else if (failing.length) close(run);
-      // Rerunning replaces the failed result, so only the attempt number still tells.
-      else if (run.attempt > 1) {
-        failing = [run];
-        close(run);
-      }
+      if (run.state === "failed" || run.failedBefore) failing.push(run);
+      if (run.state === "passed") close(run);
     }
     close();
   }

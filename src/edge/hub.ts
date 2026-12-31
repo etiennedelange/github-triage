@@ -927,8 +927,9 @@ export class Hub extends DurableObject<EdgeEnv> {
     if (job.reviews >= REVIEWS_MAX) return { state: "none", reason: `Claude reviews ${REVIEWS_MAX} repos at a time.` };
     job.reviews++;
     const { text, left } = briefFor(r, files);
-    if (left.length)
-      r.unread.push(`${left.length} changed ${left.length === 1 ? "file" : "files"} Claude wasn't shown (too large, binary or secret)`);
+    // Those without lines are listed already.
+    const held = files.filter((f) => f.patch && left.includes(f.filename)).length;
+    if (held) r.unread.push(`${held} changed ${held === 1 ? "file" : "files"} Claude wasn't shown (no room, or may hold secrets)`);
     try {
       return { state: "running", session: await reviewer.start(r.repo, text), startedAt: new Date().toISOString() };
     } catch (err) {
