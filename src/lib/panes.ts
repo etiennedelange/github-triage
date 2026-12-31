@@ -14,10 +14,11 @@ const clamp = (n: number, min: number, max: number) => Math.round(Math.min(Math.
 
 /** `docked`: the rail stands beside the list. A width that no longer fits gives way, and is back once it does. */
 export function paneWidths(screen: number, chosen: Panes, docked: boolean): Record<Pane, Width> {
-  const rail = clamp(chosen.rail ?? RAIL.usual, RAIL.min, RAIL.max);
+  const railMax = clamp(screen - LIST.min - ITEM_MIN, RAIL.min, RAIL.max);
+  const rail = clamp(chosen.rail ?? RAIL.usual, RAIL.min, railMax);
   const max = Math.max(LIST.min, screen - (docked ? rail : 0) - ITEM_MIN);
   const list = clamp(chosen.list ?? clamp(screen * 0.31, 368, LIST.max), LIST.min, max);
-  return { rail: { width: rail, min: RAIL.min, max: RAIL.max }, list: { width: list, min: LIST.min, max } };
+  return { rail: { width: rail, min: RAIL.min, max: railMax }, list: { width: list, min: LIST.min, max } };
 }
 
 /** Reads what was saved, dropping what isn't a width. */
