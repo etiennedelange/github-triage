@@ -1,13 +1,14 @@
 // The confirmation before an action that others see or that can't be undone, and the toasts after.
 
-import { ChevronDown, CircleCheck, CircleX, ExternalLink, RotateCw, X } from "lucide-react";
+import { CircleCheck, CircleX, ExternalLink, RotateCw, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 
 import { act, runUpdates } from "@/client/act";
 import { useAssignees, usePrDetail, useUpdateVerdicts } from "@/client/api";
 import { dismissToast, useToasts } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DISMISS_REASONS, type ActionRequest, type MergeMethod } from "@/lib/actions";
 import { earlyMinors, planUpdates, type UpdateRule, type UpdateVerdict } from "@/lib/updates";
@@ -365,38 +366,62 @@ const RULE = {
   held: { tone: "crimson", Icon: CircleX, words: "Stopped here" },
 } as const;
 
-/** The answer for one update, which opens into the rules it came from. */
+/** The answer for one update. Pointing at it shows the rules it came from; so does a tap or Enter. */
 function Checklist({ answer, reason, state, rules }: { answer: string; reason?: string; state: UpdateRule["state"]; rules: UpdateRule[] }) {
+  const [open, setOpen] = useState(false);
+  const hovering = useRef(false);
+  const leftByMouse = useRef(false);
+  const hover = (on: boolean) => (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    hovering.current = on;
+    leftByMouse.current = true;
+    setOpen(on);
+  };
+  // A list that comes and goes with the mouse leaves the focus where it was.
+  const keepFocus = (e: Event) => hovering.current && e.preventDefault();
   return (
-    <details className="group mt-1 text-[13px]">
-      <summary className="flex cursor-pointer list-none items-start gap-1.5 rounded-sm py-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:py-2 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0">
-          <span data-tone={RULE[state].tone} className="font-medium text-tone">
-            {answer}
-          </span>
-          {reason && ` · ${reason}`}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        onPointerEnter={hover(true)}
+        onPointerLeave={hover(false)}
+        // The mouse has already opened it, so its click mustn't close it.
+        onClick={(e) => {
+          if (hovering.current) e.preventDefault();
+          else leftByMouse.current = false;
+        }}
+        className="mt-1 block max-w-full cursor-help rounded-sm py-0.5 text-left text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:py-2"
+      >
+        <span data-tone={RULE[state].tone} className="font-medium text-tone underline decoration-dotted underline-offset-4">
+          {answer}
         </span>
-        <ChevronDown
-          aria-hidden
-          className="mt-0.5 size-3.5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
-      <ol className="mt-1.5 mb-1">
-        {rules.map((rule, i) => {
-          const { tone, Icon, words } = RULE[rule.state];
-          return (
-            <li key={rule.text} className="relative flex gap-2.5 pb-2 last:pb-0">
-              {i < rules.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[7.5px] w-px bg-border" />}
-              <Icon aria-hidden data-tone={tone} className="mt-0.5 size-4 shrink-0 text-tone" />
-              <span className={cn("min-w-0 break-words", rule.state === "pass" ? "text-muted-foreground" : "text-foreground")}>
-                <span className="sr-only">{words}: </span>
-                {rule.text}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </details>
+        {reason && ` · ${reason}`}
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        collisionPadding={12}
+        aria-label={`${answer}: the rules`}
+        onOpenAutoFocus={keepFocus}
+        onCloseAutoFocus={(e) => leftByMouse.current && e.preventDefault()}
+        className="w-auto max-w-[min(22rem,calc(100vw-1.5rem))] p-3.5 text-[13px]"
+      >
+        <ol>
+          {rules.map((rule, i) => {
+            const { tone, Icon, words } = RULE[rule.state];
+            return (
+              <li key={rule.text} className="relative flex gap-2.5 pb-2 last:pb-0">
+                {i < rules.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[7.5px] w-px bg-border" />}
+                <Icon aria-hidden data-tone={tone} className="mt-0.5 size-4 shrink-0 text-tone" />
+                <span className={cn("min-w-0 break-words", rule.state === "pass" ? "text-muted-foreground" : "text-foreground")}>
+                  <span className="sr-only">{words}: </span>
+                  {rule.text}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </PopoverContent>
+    </Popover>
   );
 }
 
