@@ -76,6 +76,17 @@ const REPOS: Record<string, MockRepo> = {
   },
 };
 
+/** So the board isn't nearly empty: repos only the recap reads, most of them quiet. */
+export const MORE_REPOS = Array.from({ length: 30 }, (_, i) => `acme/service-${String(i + 1).padStart(2, "0")}`);
+for (const [i, title] of ["Update the readme", "Log slow queries", "Rename the settings page", "Bump the base image"].entries()) {
+  const commits = Array.from({ length: 1 + i * 3 }, (_, n) => ({
+    title: n ? `${title}, part ${n + 1}` : title,
+    hours: 6 + n * 5,
+    pr: 40 - n,
+  }));
+  REPOS[MORE_REPOS[3 + i * 7]] = { commits, files: [], review: { summary: "Small changes only.", concerns: [] } };
+}
+
 /** Answers the reads only the recap makes; undefined for any other. */
 export function recapReply(url: URL): unknown {
   const [, repo, rest] = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/(.+)$/) ?? [];
