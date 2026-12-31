@@ -1,12 +1,24 @@
 // What the hub on "What changed" shows while a recap is being made: which repos, and where each has got to. Pure.
 
-import { RECAP_CHUNK, type Recap } from "./recap";
+import { RECAP_CHUNK, type Period, type Recap } from "./recap";
 
 /** `short`: the words where there is little room. */
 export type HubRepo = { repo: string; state: "waiting" | "active" | "done"; words: string; short: string; risky: boolean };
 export type HubView = { repos: HubRepo[]; done: number; total: number; what: "read" | "reviewed" };
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** The Hub reads this many unless TRIAGE_MAX_REPOS says otherwise. */
+const USUAL_MAX = 50;
+
+/**
+ * What to show from the click until the Hub has a recap of its own: nothing read yet. The Hub reads the repos the
+ * last security scan did (`scanned`), most recently pushed first (`repos`: all of yours in that order).
+ */
+export function firstRecap(days: Period, repos: string[], scanned: string[] = repos): { recap: Recap; queue: string[] } {
+  const queue = [...new Set([...repos.filter((r) => scanned.includes(r)), ...scanned])].slice(0, USUAL_MAX);
+  return { recap: { days, since: "", until: "", state: "collecting", read: 0, total: queue.length, repos: [] }, queue };
+}
 
 /** `queue`: every repo in the order they are read. `size`: how many fit; with more, it moves on a page at a time. */
 export function hubView(recap: Recap, queue: string[], size: number): HubView {

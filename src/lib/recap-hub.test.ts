@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Flag, Recap, RepoRecap } from "./recap";
-import { cardSpans, hubView, trace } from "./recap-hub";
+import { cardSpans, firstRecap, hubView, trace } from "./recap-hub";
 
 const flag: Flag = { level: "danger", title: "x", by: "rule" };
 const repo = (name: string, over: Partial<RepoRecap> = {}): RepoRecap => ({
@@ -29,6 +29,23 @@ const recap = (over: Partial<Recap>): Recap => ({
 });
 const queue = Array.from({ length: 10 }, (_, i) => `a/${i}`);
 const words = (r: Recap, size = 12) => hubView(r, queue, size).repos.map((x) => x.words);
+
+describe("firstRecap", () => {
+  it("has the first repos being read at once", () => {
+    const { recap: r, queue: q } = firstRecap(7, queue);
+    expect(hubView(r, q, 4)).toMatchObject({ done: 0, total: 10, what: "read" });
+    expect(hubView(r, q, 4).repos.map((x) => x.words)).toEqual(["Reading", "Reading", "Reading", "Waiting"]);
+  });
+
+  it("keeps to the repos the Hub can read, in the order it reads them", () => {
+    expect(firstRecap(7, ["a/1", "a/2", "a/3"], ["a/3", "a/4", "a/1"]).queue).toEqual(["a/1", "a/3", "a/4"]);
+  });
+
+  it("shows an empty board when your repos aren't known", () => {
+    const { recap: r, queue: q } = firstRecap(7, []);
+    expect(hubView(r, q, 4)).toMatchObject({ repos: [], done: 0, total: 0 });
+  });
+});
 
 describe("hubView", () => {
   it("shows what was found, what is being read and what waits", () => {

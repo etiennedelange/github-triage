@@ -1,7 +1,7 @@
 import { Circle, CircleCheck, ExternalLink, Sparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { startRecap, useRecap } from "@/client/api";
+import { startRecap, useInbox, useRecap, useSecurity } from "@/client/api";
 import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -19,7 +19,7 @@ import {
   type Recap,
   type RepoRecap,
 } from "@/lib/recap";
-import { cardSpans } from "@/lib/recap-hub";
+import { cardSpans, firstRecap } from "@/lib/recap-hub";
 import { ago } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +43,29 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 export function Changes({ oauth }: { oauth: boolean }) {
   const [days, setDays] = useState<Period>(7);
   const { data, isError, error, refetch } = useRecap(days);
+  const inbox = useInbox();
+  const security = useSecurity();
+  const ownRepos = inbox.data?.ok ? inbox.data.data.repos : undefined;
+  const scanned = security.data?.ok ? security.data.data.repos : undefined;
+  /** Asked for and not answered yet: the Hub lists your repos on GitHub first, so until then this is shown in its place. */
+  const [starting, setStarting] = useState<{ recap: Recap; queue: string[] }>();
+  const start = async () => {
+    setStarting(
+      firstRecap(
+        days,
+        (ownRepos ?? []).map((r) => r.repo),
+        scanned?.map((r) => r.repo),
+      ),
+    );
+    try {
+      const started = await startRecap(days);
+      if (!started.ok) toast({ tone: "error", text: `Couldn't start: ${started.error.message}` });
+    } catch (err) {
+      toast({ tone: "error", text: `Couldn't start: ${err instanceof Error ? err.message : String(err)}` });
+    } finally {
+      setStarting(undefined);
+    }
+  };
 
   // What you clicked to get here may be gone.
   useEffect(() => {
@@ -52,7 +75,10 @@ export function Changes({ oauth }: { oauth: boolean }) {
   }, []);
 
   const failure: Failure | undefined = isError ? { kind: "unexpected", message: error.message } : data && !data.ok ? data.error : undefined;
-  const { recap, setup, making } = data?.ok ? data.data : {};
+  const stored = data?.ok ? data.data : undefined;
+  const setup = stored?.setup;
+  const recap = starting?.recap.days === days ? starting.recap : stored?.recap;
+  const making = starting ? { days: starting.recap.days, queue: starting.queue } : stored?.making;
   return (
     <div className="mx-auto max-w-4xl px-4 pt-5 pb-12 @3xl:px-6 @3xl:pt-9">
       <h1 className="text-3xl leading-9 font-semibold tracking-[-0.015em]">What changed</h1>
@@ -64,7 +90,7 @@ export function Changes({ oauth }: { oauth: boolean }) {
             </Button>
           ))}
         </div>
-        {data?.ok && <Start days={days} again={!!recap} busy={making?.days ?? null} />}
+        {data?.ok && <Start days={days} again={!!recap} busy={making?.days ?? null} onStart={() => void start()} />}
         {setup && <SetUpClaude setup={setup} />}
       </div>
       {failure ? (
@@ -74,7 +100,8 @@ export function Changes({ oauth }: { oauth: boolean }) {
       ) : !data ? (
         <Skeleton className="mt-8 h-40 w-full" />
       ) : recap ? (
-        <Report key={recap.until} recap={recap} queue={making?.days === days ? making.queue : undefined} />
+        // Not keyed by the recap: the animation runs on when the Hub's takes over from the one shown on the click.
+        <Report key={days} recap={recap} queue={making?.days === days ? making.queue : undefined} />
       ) : (
         <p className="mt-6 max-w-[70ch] text-[15px] text-muted-foreground">
           Reads what was merged or pushed to each repo's default branch, failed CI and what got it passing again, and Dependabot alerts.
@@ -200,24 +227,12 @@ function SetUpClaude({ setup }: { setup: ClaudeSetup }) {
   );
 }
 
-function Start({ days, again, busy }: { days: Period; again: boolean; busy: Period | null }) {
-  const [asked, setAsked] = useState(false);
-  const start = async () => {
-    setAsked(true);
-    try {
-      const started = await startRecap(days);
-      if (!started.ok) toast({ tone: "error", text: `Couldn't start: ${started.error.message}` });
-    } catch (err) {
-      toast({ tone: "error", text: `Couldn't start: ${err instanceof Error ? err.message : String(err)}` });
-    } finally {
-      setAsked(false);
-    }
-  };
+function Start({ days, again, busy, onStart }: { days: Period; again: boolean; busy: Period | null; onStart: () => void }) {
   const elsewhere = busy !== null && busy !== days;
   return (
     <>
-      <Button size="sm" variant={again ? "outline" : "default"} disabled={asked || busy !== null} onClick={() => void start()}>
-        {busy === days || asked ? "Summarizing…" : again ? "Summarize again" : "Summarize"}
+      <Button size="sm" variant={again ? "outline" : "default"} disabled={busy !== null} onClick={onStart}>
+        {busy === days ? "Summarizing…" : again ? "Summarize again" : "Summarize"}
       </Button>
       {elsewhere && <span className="text-[13px] text-muted-foreground">{NAMES[busy]} is being summarized first.</span>}
     </>
@@ -239,7 +254,7 @@ function Report({ recap, queue }: { recap: Recap; queue?: string[] }) {
     <>
       <p role="status" className="mt-5 max-w-[70ch] text-[15px] text-muted-foreground">
         {state === "collecting"
-          ? `Reading GitHub: ${recap.read} of ${plural(recap.total, "repo")}.`
+          ? `Reading GitHub${recap.total ? `: ${recap.read} of ${plural(recap.total, "repo")}` : ""}.`
           : `${plural(changes, "change")} in ${plural(active, "repo")}${unfixed ? `, and ${plural(unfixed, "CI failure")} not fixed yet` : ""}. Made ${ago(recap.until)}.`}
         {reviewing > 0 && ` Claude is reviewing ${plural(reviewing, "repo")}.`}
       </p>
