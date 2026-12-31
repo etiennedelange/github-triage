@@ -1,5 +1,5 @@
 import { ChevronRight, ExternalLink, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { AppLink, filterHref, setFilters } from "@/client/url";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { QUEUES, type Facets, type Filters, type Group, type QueueId, type Secti
 
 import { botsOpen, useWorkbench } from "./context";
 import { openDialog } from "./dialogs-store";
-import { FoldButton, setOpen } from "./fold";
+import { FoldButton, setOpen, Unfold } from "./fold";
 import { FilterMenu, PRIORITY } from "./filter-menus";
 import { NewsBelow } from "./redline";
 import { Row } from "./row";
@@ -141,13 +141,11 @@ function GroupCard({
           </FoldButton>
         )}
       </h2>
-      {open && (
-        <div id={`${queue}-rows`}>
-          {sections.map((s) => (
-            <SectionRows key={s.id} section={s} leaving={leaving} open={!s.fold || bots} foldable={!!s.fold && sections.length > 1} />
-          ))}
-        </div>
-      )}
+      <Unfold open={open} id={`${queue}-rows`}>
+        {sections.map((s) => (
+          <SectionRows key={s.id} section={s} leaving={leaving} open={!s.fold || bots} foldable={!!s.fold && sections.length > 1} />
+        ))}
+      </Unfold>
     </section>
   );
 }
@@ -165,6 +163,7 @@ function SectionRows({
 }) {
   const count = items.filter((i) => !leaving.has(i.id)).length;
   const failing = items.filter((i) => i.kind === "pr" && i.pr.checks === "failing").length;
+  const rowsId = useId();
   const updates = updateCandidates(items.filter((i) => !leaving.has(i.id)));
   const heading = "flex h-8 w-full items-center gap-2 pr-4 pl-6 text-[13px] text-muted-foreground";
   return (
@@ -174,13 +173,17 @@ function SectionRows({
           <button
             type="button"
             aria-expanded={open}
+            aria-controls={open ? rowsId : undefined}
             onClick={() => botsOpen.set(!open)}
             className={cn(
               heading,
               "mx-2 my-1 w-[calc(100%-1rem)] cursor-pointer rounded-md pl-4 text-left hover:bg-muted/60 focus-visible:-outline-offset-2",
             )}
           >
-            <ChevronRight aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
+            <ChevronRight
+              aria-hidden
+              className={cn("size-3.5 transition-transform duration-180 motion-reduce:transition-none", open && "rotate-90")}
+            />
             {label}
             <span className="font-normal text-muted-foreground">{count}</span>
             {failing > 0 && <span className="font-normal text-crimson">{failing} with failing checks</span>}
@@ -199,13 +202,13 @@ function SectionRows({
           </Button>
         </div>
       )}
-      {open && (
+      <Unfold open={open} id={rowsId}>
         <ul className="mx-2 space-y-1">
           {items.map((i) => (
             <Row key={i.id} item={i} />
           ))}
         </ul>
-      )}
+      </Unfold>
     </>
   );
 }

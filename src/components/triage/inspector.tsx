@@ -17,7 +17,7 @@ import type { ItemOf, WorkItem } from "@/lib/workbench";
 import { Age, BRANCH_STATE, Chip, CiChip, DiffStat, PrStateChip, SeverityChip, SOURCE, RepoName } from "./chips";
 import { ClaudeAction, ClaudeStatusPill } from "./claude";
 import { useWorkbench } from "./context";
-import { FoldButton } from "./fold";
+import { FoldButton, Unfold } from "./fold";
 import { menuContent, menuItem } from "./filter-menus";
 import { ActionButton, itemActions, revokeUrl, type ItemAction } from "./item-actions";
 import { checksWere, Edit, stateWas, useEdits } from "./redline";
@@ -296,14 +296,10 @@ function FileDiff({ file: f }: { file: DiffFile }) {
           </span>
         </FoldButton>
       </figcaption>
-      {open && (
-        // Focusable, so a keyboard can scroll it sideways.
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        <pre
-          id={linesId}
-          tabIndex={0}
-          className="overflow-x-auto py-1 font-mono text-[13px] leading-[1.65] focus-visible:-outline-offset-2"
-        >
+      <Unfold open={open} id={linesId}>
+        {/* Focusable, so a keyboard can scroll it sideways. */}
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <pre tabIndex={0} className="overflow-x-auto py-1 font-mono text-[13px] leading-[1.65] focus-visible:-outline-offset-2">
           <code className="block w-max min-w-full">
             {f.lines.map((line, i) => (
               <span
@@ -316,7 +312,7 @@ function FileDiff({ file: f }: { file: DiffFile }) {
             ))}
           </code>
         </pre>
-      )}
+      </Unfold>
     </figure>
   );
 }
