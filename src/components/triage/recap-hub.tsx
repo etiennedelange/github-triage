@@ -15,7 +15,7 @@ type Size = typeof WIDE;
  */
 export function RecapHub({ recap, queue }: { recap: Recap; queue: string[] }) {
   return (
-    <div aria-hidden className="mt-6 rounded-xl border bg-card px-3 py-6 motion-safe:animate-[appear_0.4s_ease-out] @2xl:px-6">
+    <div aria-hidden className="mt-8 motion-safe:animate-[appear_0.4s_ease-out]">
       <Board recap={recap} queue={queue} size={NARROW} className="@2xl:hidden" />
       <Board recap={recap} queue={queue} size={WIDE} className="hidden @2xl:grid" />
     </div>
