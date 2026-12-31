@@ -34,3 +34,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** When a Dependabot pull request changes `pnpm-workspace.yaml`, a workflow sets `vite` (and `vitest`, where pinned) to the versions `vite-plus` asks for, updates the lockfile, commits that to the pull request and starts CI. The commit goes through the GitHub API, which signs it, because `main` requires signed commits. It uses GitHub's temporary token and never merges.
 - **Why:** Dependabot treats `vite-plus` and its core as unrelated packages, so its updates couldn't build. This was the most common cause of failing pull requests across the owner's repositories, and stopped one app's deploys. A script to run by hand would be forgotten. Renovate can group the two, but it means giving another app write access.
 - **Affects:** `.github/workflows/match-vite-plus.yml`, `scripts/match-vite-plus.ts`, `.github/workflows/ci.yml`
+
+## D-008: The ws override is temporary, and a weekly check says when to remove it
+
+- **Date:** 2026-12-31
+- **Status:** accepted until Cloudflare's tools stop pinning `ws` 8.23.1
+- **Decided by:** owner asked to be told instead of having to check; proposed by Claude
+- **Decision:** An override replaces `ws` 8.23.1, and only that exact version, with 8.23.4. Every Monday a workflow reads the latest `miniflare` and `@cloudflare/vite-plugin` from npm. Once neither asks for 8.23.1, it opens one issue, assigned to the owner, to remove the override. It installs nothing and changes no code.
+- **Why:** `ws` 8.23.1 has four high advisories, fixed in 8.23.2 and 8.23.4. Updating Cloudflare's tools is the proper fix, but on this date their latest releases still pinned 8.23.1. WebSockets through `wrangler dev` and the Cloudflare Vite plugin's dev server were tested with 8.23.4.
+- **Affects:** `pnpm-workspace.yaml`, `.github/workflows/watch-ws-pin.yml`. The owner's other repositories with the same override rely on this one reminder.
