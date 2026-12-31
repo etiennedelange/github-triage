@@ -8,7 +8,7 @@ description: How the GitHub Triage dashboard is built inside. Use it before chan
 
 - [Architecture](architecture.md) - Where code lives, how the Hub's queue and alarm work, what the Hub stores, and the live message rules.
 - [Decision log](decisions.md) - Numbered decisions about this repository, with who decided, why and what each affects.
-- [Repo Doctor plan](repo-doctor.md) - Proposed, not built: repairing a pull request's failing checks with a Claude session. Phases, safety rules and test cases.
+- [Repo Doctor plan](repo-doctor.md) - Rejected, not built: repairing a pull request's failing checks with a Claude session. Phases, safety rules and test cases.
 
 # Outside this bundle
 

@@ -1,16 +1,14 @@
 ---
 type: Plan
 title: Repo Doctor plan
-description: Build plan for repairing a pull request's failing checks from the dashboard with a Claude Managed Agents session. Phases, safety rules, test cases and open questions. Nothing is built yet.
+description: Build plan for repairing a pull request's failing checks from the dashboard with a Claude Managed Agents session. Rejected on 2026-12-31 and not built; kept for the failure count and the design.
 tags: [plan, repo-doctor, managed-agents, ci]
 generated: { by: "claude-code/2.1.358", at: "2026-12-31T10:40:37Z" }
 ---
 
 # Status
 
-Proposed on 2026-12-31. No code exists.
-
-The count that opens Phase 0 is done, and it came out **below the bar for building the repair agent**. Recommended: build Phase 1, fix the `vite` pins at the source, and leave Phases 2 and 3 until the failures change. The owner has not decided yet.
+**Not being built.** Decided by the owner on 2026-12-31, see [D-005](decisions.md). No code exists. The page is kept for its failure count and design, in case failures become more varied.
 
 # Result of the count
 
