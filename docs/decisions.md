@@ -70,3 +70,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** The GitHub App keeps read-only access to Contents. Dependabot's grouped minor and patch npm updates get auto-merge, like the security fixes in D-006. A regular update also needs a known size and no new maintainer. Major versions and updates to GitHub Actions are merged by hand. Without write access, "Safe updates" lists what could be merged and links to it.
 - **Why:** To merge from the app, it needs standing write access to every repository it's installed on, so a break-in or a bad package could change code everywhere. The workflow's token covers one repository and ends with the job. Regular updates are at least seven days old before Dependabot offers them. A merge also deploys, so an update can go live before anyone has looked at it.
 - **Affects:** `.github/workflows/auto-merge-updates.yml`, `.github/dependabot.yml`, `src/components/triage/dialogs.tsx`
+
+## D-012: An update that adds a known vulnerability waits for a person
+
+- **Date:** 2026-12-31
+- **Status:** accepted
+- **Decided by:** owner asked for the check; details proposed by Claude
+- **Decision:** "Safe updates" and auto-merge both hold an update that brings in a package with a known vulnerability. One the old version already had doesn't count, except for a GitHub Action in a private repository: only its new version is looked up, so it's held either way. An update that can't be checked is held too. GitHub's dependency comparison answers for public repositories. It refuses private ones without a paid plan, so there the app compares pnpm and npm lockfiles itself and asks GitHub's public advisories, malware included, about the new packages. Each lookup also asks about an old package that is certainly listed; if that one doesn't come back, the lookup counts as failed. Auto-merge checks again when Dependabot changes the pull request, and turns itself off if needed.
+- **Why:** An update with green checks brought two vulnerable packages into one of the owner's repositories. Holding known problems the old version shares would block updates that only make things better.
+- **Affects:** `src/lib/github/vulnerable.ts`, `src/lib/updates.ts`, `.github/workflows/auto-merge-updates.yml`

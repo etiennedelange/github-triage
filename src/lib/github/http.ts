@@ -43,10 +43,10 @@ export type GitHubAuth = {
   fetch?: typeof fetch;
 };
 
-function headers(token: string): HeadersInit {
+function headers(token: string, accept = "application/vnd.github+json"): HeadersInit {
   return {
     Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
+    Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
     // Required by GitHub; runtimes like Workers don't add one.
     "User-Agent": "github-triage",
@@ -76,6 +76,13 @@ async function request<T>({ token, api, fetch: send = fetch }: GitHubAuth, metho
 /** A GET, or a POST when `body` is given. */
 export const rest = <T>(auth: GitHubAuth, path: string, body?: unknown): Promise<T> =>
   request<T>(auth, body === undefined ? "GET" : "POST", path, body);
+
+/** A file as it is, up to 100 MB; as JSON GitHub stops at 1 MB. */
+export async function raw({ token, api, fetch: send = fetch }: GitHubAuth, path: string): Promise<string> {
+  const res = await send(`${base(api)}${path}`, { headers: headers(token, "application/vnd.github.raw+json"), cache: "no-store" });
+  if (!res.ok) throw new GitHubError(res.statusText, res.status);
+  return res.text();
+}
 
 /** A write, never retried. */
 export const write = <T = void>(auth: GitHubAuth, method: Exclude<Method, "GET">, path: string, body?: unknown): Promise<T> =>

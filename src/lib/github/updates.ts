@@ -4,9 +4,10 @@
 import { z } from "zod";
 
 import { MERGE_METHODS } from "@/lib/actions";
-import { judgeUpdate, type UpdateVerdict } from "@/lib/updates";
+import { judgeUpdate, parseUpdates, type UpdateVerdict } from "@/lib/updates";
 
 import { graphql, rest, write, type GitHubAuth } from "./http";
+import { newlyVulnerable } from "./vulnerable";
 
 const pull = z.object({
   state: z.string(),
@@ -14,7 +15,7 @@ const pull = z.object({
   mergeable_state: z.string(),
   user: z.object({ login: z.string(), type: z.string() }).nullable(),
   head: z.object({ sha: z.string() }),
-  base: z.object({ ref: z.string() }),
+  base: z.object({ ref: z.string(), sha: z.string() }),
 });
 const login = z.object({ login: z.string().optional() }).nullish();
 const COMMITS = 100;
@@ -43,7 +44,11 @@ const rules = z.object({
   }),
 });
 const settingsShown = z.object({ allow_squash_merge: z.boolean().optional() }).transform((r) => r.allow_squash_merge !== undefined);
-const comparison = z.object({ total_commits: z.number(), commits: z.array(z.object({ author: login })) });
+const comparison = z.object({
+  merge_base_commit: z.object({ sha: z.string() }),
+  total_commits: z.number(),
+  commits: z.array(z.object({ author: login })),
+});
 
 /** GitHub works out mergeability when first asked. */
 const MERGEABLE_RETRY_MS = 1500;
@@ -66,6 +71,14 @@ export async function fetchUpdate(auth: GitHubAuth, viewer: string, repo: string
     // What the base branch has that this pull request doesn't.
     rest(auth, `${path}/compare/${sha}...${encodeURIComponent(pr.base.ref)}`).then((c) => comparison.parse(c)),
   ]);
+  const vulnerable = await newlyVulnerable(auth, {
+    repo,
+    number,
+    base: pr.base.sha,
+    mergeBase: since.merge_base_commit.sha,
+    sha,
+    updates: made.flatMap((c) => parseUpdates(c.commit.message)),
+  });
   const passed = checks.check_runs.filter((c) => c.status === "completed" && c.conclusion === "success").length;
   const ignored = checks.check_runs.filter((c) => c.status === "completed" && ["neutral", "skipped"].includes(c.conclusion ?? "")).length;
   const allowed = { squash: repository.squashMergeAllowed, merge: repository.mergeCommitAllowed, rebase: repository.rebaseMergeAllowed };
@@ -83,6 +96,7 @@ export async function fetchUpdate(auth: GitHubAuth, viewer: string, repo: string
       message: c.commit.message,
     })),
     moreCommits: made.length === COMMITS,
+    vulnerable,
     // Counted against GitHub's total, so checks that weren't read count as not passed.
     checks: { passed, other: checks.total_count - passed - ignored },
     // Only part of a long comparison is sent; what isn't seen counts as one.

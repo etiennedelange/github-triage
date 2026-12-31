@@ -67,6 +67,8 @@ export type UpdateFacts = {
   /** There are more commits than were read. */
   moreCommits: boolean;
   checks: { passed: number; other: number };
+  /** Packages it brings in with a known vulnerability the old ones didn't have. Null: couldn't be checked. */
+  vulnerable: string[] | null;
   /** Dependabot has a commit on the base branch that this one's checks ran without. */
   otherUpdateMerged: boolean;
   /** Your role in the repo lets you merge. */
@@ -138,6 +140,11 @@ function size(updates: Update[]): UpdateRule {
   return pass(`${updates.length} updates, none of them a major version.`);
 }
 
+function vulnerabilities({ vulnerable }: UpdateFacts): UpdateRule {
+  if (!vulnerable) return held("Its packages couldn't be checked for known vulnerabilities.");
+  return vulnerable.length ? held(`It adds a known vulnerability: ${names(vulnerable)}.`) : pass("It adds no known vulnerabilities.");
+}
+
 function conflicts(f: UpdateFacts, edited: boolean): UpdateRule {
   if (f.mergeState !== "dirty") return pass("No conflicts.");
   // Dependabot redoes its own work, but not someone else's.
@@ -162,7 +169,7 @@ export function judgeUpdate(f: UpdateFacts): UpdateVerdict {
   const updates = theirs.flatMap((c) => parseUpdates(c.message));
   const edited = theirs.length < f.commits.length;
   const conflict = conflicts(f, edited);
-  const rules = [origin(f), access(f), signatures(f), authors(f), size(updates)];
+  const rules = [origin(f), access(f), signatures(f), authors(f), size(updates), vulnerabilities(f)];
   if (f.mergeState !== "unknown") rules.push(conflict);
   rules.push(checks(f, conflict.state === "refresh"));
   if (f.mergeState === "unknown") rules.push(held("GitHub is still working out whether it can merge. Try again in a moment."));

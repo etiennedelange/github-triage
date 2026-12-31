@@ -21,6 +21,7 @@ const facts = (over: Partial<UpdateFacts> = {}): UpdateFacts => ({
   commits: [commit()],
   moreCommits: false,
   checks: { passed: 4, other: 0 },
+  vulnerable: [],
   otherUpdateMerged: false,
   canPush: true,
   canWrite: true,
@@ -50,7 +51,7 @@ describe("parseUpdates", () => {
 
 describe("judgeUpdate", () => {
   it("lists every rule, and takes its verdict from them", () => {
-    expect(judgeUpdate(facts()).rules.map((r) => r.state)).toEqual(Array(8).fill("pass"));
+    expect(judgeUpdate(facts()).rules.map((r) => r.state)).toEqual(Array(9).fill("pass"));
     const major = judgeUpdate(facts({ commits: [commit(message(["hono", "5.0.3", "major"]))], otherUpdateMerged: true }));
     expect(major.rules.filter((r) => r.state !== "pass")).toEqual([
       { state: "held", text: "Major version: hono." },
@@ -80,6 +81,11 @@ describe("judgeUpdate", () => {
   it("leaves what it can't size for you", () => {
     expect(judge({ commits: [commit(message(["unheard-of", "1.0.0"]))] })[1]).toContain("unheard-of");
     expect(judge({ commits: [commit("Bump things")] })[0]).toBe("held");
+  });
+
+  it("holds one that adds a known vulnerability, or that couldn't be checked for them", () => {
+    expect(judge({ vulnerable: ["minimatch"] })).toEqual(["held", "It adds a known vulnerability: minimatch."]);
+    expect(judge({ vulnerable: null })).toEqual(["held", "Its packages couldn't be checked for known vulnerabilities."]);
   });
 
   it("needs checks, all of them passed", () => {

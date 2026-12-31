@@ -229,7 +229,7 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
           mergeable_state: "clean",
           user: { login: node.author.login, type: bot ? "Bot" : "User" },
           head: { sha: shaOf(keyOf(node)) },
-          base: { ref: "main" },
+          base: { ref: "main", sha: "0".repeat(40) },
         });
       },
     ],
@@ -253,8 +253,17 @@ export function createMockGitHub(writes: MockWrite[] = [], onWrite?: (write: Moc
       /^\/repos\/([^/]+\/[^/]+)\/compare\/(\w+)\.\.\..+$/,
       ([, repo, sha]) => {
         const merged = [...(unseen.get(repo) ?? [])].filter((key) => !redone.get(sha)?.has(key));
-        return ok({ total_commits: merged.length, commits: merged.map(() => ({ author: { login: "dependabot[bot]" } })) });
+        return ok({
+          merge_base_commit: { sha: "0".repeat(40) },
+          total_commits: merged.length,
+          commits: merged.map(() => ({ author: { login: "dependabot[bot]" } })),
+        });
       },
+    ],
+    [
+      "GET",
+      /^\/repos\/([^/]+\/[^/]+)\/dependency-graph\/compare\/.+$/,
+      () => ok([{ change_type: "added", name: "demo", vulnerabilities: [] }]),
     ],
     ["GET", /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/files$/, ([, repo, n]) => ok(filesOf(`${repo}#${n}`))],
     [
