@@ -241,6 +241,28 @@ export function progressOf(run: WorkflowRun, jobs: WorkflowJob[]): Progress | un
   };
 }
 
+/** `owner/action@version`, `owner/repo/path@version`, or an action in the repo itself. */
+const ACTION = /^(?:[\w.-]+\/([\w./-]+)@\S+|\.\/\.github\/(?:actions\/)?([\w./-]+))$/;
+
+/**
+ * A step as you'd say it. GitHub names an action without a name after its owner and the hash it's pinned to, and as
+ * "Post Run" for what it does once the job is over. Any other name stays: "Run the tests" may be someone's own words.
+ */
+export function stepName(name: string): string {
+  const [, post, code = ""] = name.match(/^(Post )?Run (.+)$/) ?? [];
+  const [, theirs, own] = code.match(ACTION) ?? [];
+  const action = theirs ?? own;
+  if (!action) return name;
+  return post ? `Clean up ${action}` : action;
+}
+
+/** A job in a reusable workflow is "caller / job"; often both are called the same. */
+export const jobName = (name: string) =>
+  name
+    .split(" / ")
+    .filter((part, i, all) => part !== all[i - 1])
+    .join(" / ");
+
 /** How long a job or step took, or has taken by `now`. Undefined if it hasn't started, or did nothing. */
 export function duration({ state, startedAt, finishedAt }: WorkflowStep, now: number): string | undefined {
   if (!startedAt || state === "skipped" || state === "waiting") return undefined;

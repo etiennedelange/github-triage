@@ -408,6 +408,7 @@ export function workflowRuns() {
   return [
     run(storefront, 901, "Deploy production", main, 6, "in_progress"),
     run(api, 902, "CI", { branch: "change-233", title: "Add rate limiting to public endpoints" }, 2, "in_progress"),
+    run(storefront, 909, "Claude Code Review", { branch: "change-138", title: "Remember the basket between visits" }, 2, "in_progress"),
     run(design, 903, "Release and publish to every registry", { branch: "v4.2.0" }, 14, "waiting"),
     run(storefront, 904, "CI", { branch: "change-141", title: "Checkout: support saved payment methods" }, 0, "queued"),
     run(api, 905, "E2E tests", main, 9, "completed", "failure"),
@@ -452,6 +453,20 @@ const JOBS: Record<number, JobPlan[]> = {
       failsAt: "Integration tests",
     },
     { name: "test (node 24)", after: 1, steps: [...START, ["Unit tests", 60], ["Integration tests", LONG], ["Upload coverage", 4]] },
+  ],
+  // Named by GitHub, not by hand: a reusable workflow, and actions pinned to a hash.
+  909: [
+    {
+      name: "review / review",
+      steps: [
+        ["Set up job", 2],
+        ["Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", 1],
+        ["Run anthropics/claude-code-action@bbfaf8e1ff9e4b0c4bf0e4f0e4bd6e6b8e2f1d11", LONG],
+        ["Show why the review failed", 1],
+        ["Post Run anthropics/claude-code-action@bbfaf8e1ff9e4b0c4bf0e4f0e4bd6e6b8e2f1d11", 1],
+        ["Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", 1],
+      ],
+    },
   ],
   903: [
     { name: "build", steps: [...START, ["Build", 40]] },

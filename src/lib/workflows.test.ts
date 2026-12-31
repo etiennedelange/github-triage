@@ -3,11 +3,13 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   duration,
   hasCurrentJobs,
+  jobName,
   jobsKey,
   mergeRuns,
   progressOf,
   runsWithJobs,
   shownRuns,
+  stepName,
   workflowJob,
   workflowRun,
   type WorkflowRun,
@@ -166,6 +168,26 @@ describe("jobs", () => {
     const running = Array.from({ length: 9 }, (_, i) => run({ id: i }));
     const rest = (["failed", "waiting", "queued", "passed"] as const).map((state, i) => run({ id: 20 + i, state }));
     expect(runsWithJobs([...rest, ...running], NOW).map((r) => r.id)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 20]);
+  });
+
+  it.each([
+    ["Run anthropics/claude-code-action@bbfaf8e1ff9e4b0c4bf0e4f0e4bd6e6b8e2f1d11", "claude-code-action"],
+    ["Run github/codeql-action/init@v3", "codeql-action/init"],
+    ["Run ./.github/actions/setup", "setup"],
+    ["Post Run actions/checkout@v4", "Clean up checkout"],
+    ["Run database migrations", "Run database migrations"],
+    ["Run ./scripts/deploy.sh", "Run ./scripts/deploy.sh"],
+    ["Run npx acme/tool@1", "Run npx acme/tool@1"],
+    ["Set up job", "Set up job"],
+    ["Run ", "Run "],
+    ["Post results", "Post results"],
+  ])("calls the step %s %s", (name, said) => {
+    expect(stepName(name)).toBe(said);
+  });
+
+  it("says a job's name once when its caller has the same", () => {
+    expect(jobName("review / review")).toBe("review");
+    expect(jobName("checks / test (node 22)")).toBe("checks / test (node 22)");
   });
 
   it("counts seconds, then minutes, then hours", () => {
