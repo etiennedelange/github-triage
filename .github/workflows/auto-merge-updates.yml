@@ -1,0 +1,65 @@
+name: Auto-merge safe updates
+
+# Turns on auto-merge for Dependabot's minor and patch npm updates, security fixes and regular ones, so
+# they don't wait for a person. GitHub merges only once the checks that main requires have passed; a
+# failing one stays open. The groups in dependabot.yml decide what counts: major versions aren't in
+# them, so they are still merged by hand. So are updates to GitHub Actions: GitHub doesn't let this token
+# change workflows. An update that brings in a package with a known vulnerability waits for a person too.
+# No code from the pull request is checked out or run.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to merge
+      pull-requests: write # to turn on auto-merge
+    steps:
+      # Only what the old versions didn't have. No answer, or an empty one, counts as a problem.
+      - id: vulnerabilities
+        name: Look for new known vulnerabilities
+        run: |
+          found=$(gh api "repos/$REPO/dependency-graph/compare/$BASE...$HEAD" --jq '
+            def ids(type): [.[] | select(.change_type == type) | .name as $name | .vulnerabilities[] | "\($name) (\(.advisory_ghsa_id))"];
+            if length == 0 then "nothing to compare" else ids("added") - ids("removed") | unique | join(", ") end') || found="the comparison failed"
+          echo "clean=$([ -z "$found" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          [ -z "$found" ] || echo "::warning::Not merging by itself: $found"
+        env:
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+
+      # Dependabot can put newer versions in a pull request that already merges itself.
+      - name: Turn off auto-merge
+        if: steps.vulnerabilities.outputs.clean != 'true' && github.event.pull_request.auto_merge
+        run: gh pr merge --disable-auto "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+
+      # Fails unless Dependabot itself made and signed the commit.
+      - id: update
+        if: github.event.action != 'synchronize' && steps.vulnerabilities.outputs.clean == 'true'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # The groups already leave majors out; this is a second check. For a security fix the type can be
+      # empty (indirect packages), so it can't be required. A regular update has no such hurry: it needs a
+      # known type, and one with a new maintainer, a sign of a hijacked package, waits for a person.
+      - name: Turn on auto-merge
+        if: |
+          (steps.update.outputs.dependency-group == 'security' &&
+            steps.update.outputs.update-type != 'version-update:semver-major') ||
+          (steps.update.outputs.dependency-group == 'npm' &&
+            contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.update.outputs.update-type) &&
+            steps.update.outputs.maintainer-changes == 'false')
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}

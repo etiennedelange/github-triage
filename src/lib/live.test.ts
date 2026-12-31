@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { overlayAlerts, overlayItems, type AlertPatch, type ItemPatch } from "./live";
+import { applyAlerts, isNewerBuild, overlayAlerts, overlayItems, overlayRepos, type AlertPatch, type ItemPatch } from "./live";
 import type { PullRequest, SecurityAlert } from "./triage";
 
 const pr = (n: number, updatedAt: string, title = "t") =>
@@ -9,7 +9,7 @@ const pr = (n: number, updatedAt: string, title = "t") =>
 describe("overlayItems", () => {
   const server = [pr(2, "2026-09-02"), pr(1, "2026-09-01")];
 
-  it("adds a new item, updates a changed one and flags only those as live", () => {
+  it("adds a new item, and updates a changed one", () => {
     const patches = new Map<string, ItemPatch>([
       ["u/3", { at: 20, item: pr(3, "2026-09-03"), sections: ["review"] }],
       ["u/1", { at: 20, item: pr(1, "2026-09-04", "renamed"), sections: ["review"] }],
@@ -18,7 +18,7 @@ describe("overlayItems", () => {
     const out = overlayItems("review", server, patches, 10);
     expect(out.items.map((i) => i.number)).toEqual([1, 3, 2]);
     expect(out.delta).toBe(1);
-    expect([...out.live.keys()].sort()).toEqual(["u/1", "u/3"]);
+    expect(out.items[0].title).toBe("renamed");
   });
 
   it("removes items that left the section or disappeared", () => {
@@ -51,6 +51,37 @@ describe("overlayAlerts", () => {
     const out = overlayAlerts([alert("a"), alert("c")], patches, 10);
     expect(out.items.map((a) => a.url)).toEqual(["c", "b"]);
     expect(out.delta).toBe(0);
-    expect([...out.live.keys()]).toEqual(["b"]);
+  });
+});
+
+describe("default branches and stored alerts", () => {
+  it("shows how a default branch's checks stand now, unless the lists were read later", () => {
+    const repos = [{ repo: "o/r", branch: { name: "main", checks: "failing" as const }, unlisted: { prs: 0, issues: 0 } }];
+    const patch = new Map([["o/r", { at: 10, branch: { name: "main", checks: "passing" as const } }]]);
+    expect(overlayRepos(repos, patch, 5)?.[0].branch?.checks).toBe("passing");
+    expect(overlayRepos(repos, patch, 15)?.[0].branch?.checks).toBe("failing");
+  });
+
+  it("applies alerts that came or went during a scan, the latest word winning", () => {
+    const [a, b] = ["a", "b"].map((url) => ({ url }) as SecurityAlert);
+    expect(
+      applyAlerts(
+        [a],
+        [
+          { url: "a", alert: null },
+          { url: "b", alert: b },
+          { url: "b", alert: b },
+        ],
+      ),
+    ).toEqual([b]);
+  });
+});
+
+describe("isNewerBuild", () => {
+  it("asks for a reload only when the other build is newer, not when the Hub is still on the old one", () => {
+    const [old, own, next] = [1_798_000_000_000, 1_798_000_060_000, 1_798_000_120_000].map((t) => t.toString(36));
+    expect(isNewerBuild(next, own)).toBe(true);
+    expect(isNewerBuild(own, own)).toBe(false);
+    expect(isNewerBuild(old, own)).toBe(false);
   });
 });

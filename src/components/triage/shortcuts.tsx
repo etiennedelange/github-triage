@@ -1,17 +1,22 @@
 import { Keyboard, X } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { navigate } from "@/client/url";
+import { closeView } from "@/client/url";
+import { sync } from "@/client/sync";
+import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { Tone } from "@/lib/workbench";
 
-import { useRefreshFx } from "./refresh-fx";
-import { TONE, type Tone } from "./rows";
+import { Kbd } from "./chips";
+import { openCommandBar } from "./command-bar";
+import { overlay, useWorkbench } from "./context";
+import { itemActions } from "./item-actions";
 
 /*
- * Keyboard shortcuts. Single keys, so they can be switched off (WCAG 2.1.4); Cmd/Ctrl+Shift+D
- * for the theme always works. None fire while you're typing or inside a popover or dialog.
+ * Keyboard shortcuts. Single keys, so they can be switched off (WCAG 2.1.4); Cmd/Ctrl+K for
+ * search and Cmd/Ctrl+Shift+D for the theme always work. None fire while you're typing or inside a popover or dialog.
  */
 
 // ---------- On/off (per-viewer convenience, so localStorage) ----------
@@ -36,7 +41,7 @@ function setEnabled(on: boolean) {
   listeners.forEach((l) => l());
 }
 
-function useEnabled(): boolean {
+export function useShortcutsOn(): boolean {
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
     readEnabled,
@@ -46,33 +51,21 @@ function useEnabled(): boolean {
 
 // ---------- Moving around ----------
 
-const rowLinks = () => [...document.querySelectorAll<HTMLAnchorElement>("[data-row-link]")];
-const panels = () => [...document.querySelectorAll<HTMLElement>("#panels section[id]")];
-
-function focusRow(delta: 1 | -1) {
-  const rows = rowLinks();
-  if (!rows.length) return;
-  const at = rows.indexOf(document.activeElement as HTMLAnchorElement);
-  // Nothing focused yet: j starts at the top, k at the bottom.
-  const next = at === -1 ? (delta === 1 ? 0 : rows.length - 1) : Math.min(Math.max(at + delta, 0), rows.length - 1);
-  rows[next].focus();
-  rows[next].scrollIntoView({ block: "nearest" });
-}
-
-/** The nth panel's first row, or the panel itself when it's empty. */
-function focusPanel(n: number) {
-  const panel = panels()[n];
-  if (!panel) return;
-  const target = panel.querySelector<HTMLElement>("[data-row-link]") ?? panel;
-  if (target === panel) panel.tabIndex = -1;
+/** The nth group's first row, or what unfolds it. */
+function focusGroup(n: number) {
+  const group = document.querySelectorAll<HTMLElement>("#stream section[id]")[n];
+  const target =
+    group?.querySelector<HTMLElement>("[data-row-link]") ??
+    [...(group?.querySelectorAll<HTMLElement>("button[aria-expanded]") ?? [])].at(-1);
+  if (!target) return;
+  if (target.matches("[data-row-link]")) target.click();
   target.focus({ preventScroll: true });
-  panel.scrollIntoView({ block: "start" });
+  group.scrollIntoView({ block: "nearest" });
 }
 
-function focusRepoFilter() {
-  const nav = document.querySelector<HTMLElement>('nav[aria-label="Filter by repository"]');
-  nav?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
-}
+/** Arrow keys and Enter belong to whatever has focus, unless that's the list or nothing. */
+const inList = (el: EventTarget | null) =>
+  el === document.body || (el instanceof HTMLElement && (el.id === "stream" || el.matches("[data-row-link]")));
 
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement &&
@@ -80,14 +73,15 @@ const typing = (el: EventTarget | null) =>
     el.tagName === "TEXTAREA" ||
     el.tagName === "SELECT" ||
     el.isContentEditable ||
-    !!el.closest("[role=dialog], dialog"));
+    !!el.closest("[role=dialog], [role=menu], dialog"));
 
 // ---------- Keys ----------
 
-export function Shortcuts() {
-  const enabled = useEnabled();
+/** `step`: moves the selection, once there's a list. */
+export function Shortcuts({ step }: { step?: (delta: 1 | -1) => void }) {
+  const workbench = useWorkbench();
+  const enabled = useShortcutsOn();
   const { resolvedTheme, setTheme } = useTheme();
-  const { run: refresh, pending } = useRefreshFx();
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -95,36 +89,56 @@ export function Shortcuts() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || typing(e.target)) return;
       const key = e.key.toLowerCase();
-      // The one shortcut with a modifier: always on.
+      // The ones with a modifier are always on.
       if (key === "d" && (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
         e.preventDefault();
         return toggleTheme();
       }
+      if (key === "k" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        return openCommandBar();
+      }
       if (!enabled || e.metaKey || e.ctrlKey || e.altKey) return;
 
-      const actions: Record<string, () => void> = {
-        j: () => focusRow(1),
-        k: () => focusRow(-1),
-        o: () => (document.activeElement as HTMLElement | null)?.closest("li")?.querySelector<HTMLElement>("[data-row-link]")?.click(),
-        r: () => !pending && refresh(),
-        "/": focusRepoFilter,
-        d: toggleTheme,
-        "?": () => dialog.current?.showModal(),
-        escape: () => new URLSearchParams(location.search).has("repo") && navigate("/"),
+      const { active } = workbench;
+      const openActive = () => void (active && window.open(active.url, "_blank", "noreferrer"));
+      /** Runs the selected item's action with this key, or says why nothing happened. */
+      const perform = (shortcut: "a" | "m" | "d", otherwise: string) => () => {
+        const action = active && itemActions(active, workbench).find((a) => a.shortcut === shortcut);
+        if (action?.run) action.run();
+        else toast({ tone: "error", text: otherwise });
       };
-      const action = /^[1-8]$/.test(key) ? () => focusPanel(Number(key) - 1) : actions[key];
+      const actions: Record<string, (() => void) | undefined> = {
+        j: () => step?.(1),
+        k: () => step?.(-1),
+        arrowdown: inList(e.target) ? () => step?.(1) : undefined,
+        arrowup: inList(e.target) ? () => step?.(-1) : undefined,
+        o: openActive,
+        enter: inList(e.target) ? openActive : undefined,
+        i: active && (() => overlay.set("inspector")),
+        f: active && matchMedia("(min-width: 64rem)").matches ? () => workbench.widen(!workbench.wide) : undefined,
+        a: perform("a", "Select an issue that isn't yours to assign it to yourself."),
+        m: perform("m", "Select a pull request that's ready to merge."),
+        d: perform("d", "Select a branch to delete."),
+        r: () => void sync(),
+        "/": openCommandBar,
+        "?": () => dialog.current?.showModal(),
+        // One thing at a time, the last opened first, until nothing is.
+        escape: workbench.wide ? () => workbench.widen(false) : active ? workbench.close : closeView,
+      };
+      const action = /^[1-9]$/.test(key) ? () => focusGroup(Number(key) - 1) : actions[key];
       if (!action) return;
       e.preventDefault();
       action();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, resolvedTheme, setTheme, refresh, pending]);
+  }, [enabled, resolvedTheme, setTheme, step, workbench]);
 
   return <ShortcutsDialog ref={dialog} enabled={enabled} />;
 }
 
-/** Opens the help dialog: the status-bar link, for anyone who doesn't know about `?`. */
+/** Opens the help dialog: the button in the header, for anyone who doesn't know about `?`. */
 export function openShortcuts() {
   document.querySelector<HTMLDialogElement>("dialog#shortcuts")?.showModal();
 }
@@ -132,32 +146,28 @@ export function openShortcuts() {
 // ---------- Help ----------
 
 const KEYS: [keys: string[], what: string][] = [
-  [["j"], "Next row"],
-  [["k"], "Previous row"],
-  [["o"], "Open the focused row on GitHub"],
-  [["1", "–", "8"], "Jump to a panel"],
-  [["/"], "Filter by repository"],
-  [["Esc"], "Clear the repository filter"],
-  [["r"], "Refresh from GitHub"],
-  [["d"], "Dark / light theme"],
+  [["j", "↓"], "Next item"],
+  [["k", "↑"], "Previous item"],
+  [["Enter", "o"], "Open it on GitHub"],
+  [["a"], "Assign the issue to yourself"],
+  [["m"], "Merge the pull request (asks first)"],
+  [["d"], "Delete the branch (asks first)"],
+  [["f"], "Give it the full width, or show the list again"],
+  [["i"], "Show its details, on small screens"],
+  [["1", "–", "9"], "Jump to a group"],
+  [["r"], "Sync with GitHub"],
+  [["Esc"], "Close what you opened last, until nothing is open"],
   [["?"], "This help"],
 ];
 
 const LEGEND: [tone: Tone, label: string, meaning: string][] = [
-  ["danger", "Red", "Failing checks, critical alerts"],
-  ["orange", "Orange", "Someone is waiting on you: review requests, changes requested, conflicts, high alerts, 14+ days stale"],
-  ["warning", "Amber", "In progress: checks running, Claude working, medium alerts, branches with no PR"],
-  ["success", "Green", "Clear to go: checks passing, approved, ready to merge"],
-  ["muted", "Grey", "For information: low alerts, drafts, awaiting review"],
+  ["crimson", "Red", "Leaked secrets, critical alerts, failing checks"],
+  ["amber", "Amber", "Yours to fix: conflicts, changes requested, high alerts, 14+ days untouched"],
+  ["blue", "Blue", "Waiting for your review, keyboard focus, and what just changed"],
+  ["emerald", "Green", "Clear to go: ready to merge, checks passing"],
+  ["violet", "Violet", "Branches to clean up"],
+  ["slate", "Grey", "Can wait: drafts, low alerts, bot updates, stars"],
 ];
-
-function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border bg-muted px-1 font-mono text-[11px] text-foreground">
-      {children}
-    </kbd>
-  );
-}
 
 function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; enabled: boolean }) {
   return (
@@ -171,7 +181,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-xl border bg-popover p-0 text-sm text-popover-foreground shadow-[0_12px_40px_-12px_rgb(0_0_0/0.35)] backdrop:bg-black/40"
     >
-      <div className="max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto p-4">
+      <div className="relative max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto overscroll-contain p-4">
         <header className="flex items-center gap-2">
           <Keyboard aria-hidden className="size-4 text-muted-foreground" />
           <h2 id="shortcuts-title" className="font-semibold">
@@ -196,13 +206,14 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
             ))}
           </dl>
           <label className="flex items-center gap-2 pt-1">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-foreground" />
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="size-4 accent-blue" />
             Single-key shortcuts
           </label>
           <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             Either way, <Kbd>⌘/Ctrl</Kbd>
             <Kbd>⇧</Kbd>
-            <Kbd>D</Kbd> switches the theme.
+            <Kbd>D</Kbd> switches the theme and <Kbd>⌘/Ctrl</Kbd>
+            <Kbd>K</Kbd> opens search.
           </p>
         </section>
 
@@ -213,20 +224,12 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
           <ul className="space-y-1.5">
             {LEGEND.map(([tone, label, meaning]) => (
               <li key={tone} className="flex items-start gap-2">
-                <span
-                  className={cn("inline-flex h-5 w-14 shrink-0 items-center justify-center rounded-md text-[11px] font-medium", TONE[tone])}
-                >
+                <span data-tone={tone} className="w-14 shrink-0 font-semibold text-tone">
                   {label}
                 </span>
                 <span className="text-muted-foreground">{meaning}</span>
               </li>
             ))}
-            <li className="flex items-start gap-2">
-              <span className="inline-flex h-5 w-14 shrink-0 items-center justify-center rounded-md border border-info/45 text-[11px] font-medium text-info">
-                Glow
-              </span>
-              <span className="text-muted-foreground">A row that just changed on GitHub. Blue is only ever news.</span>
-            </li>
           </ul>
         </section>
 
@@ -236,7 +239,7 @@ function ShortcutsDialog({ ref, enabled }: { ref: React.Ref<HTMLDialogElement>; 
           </h3>
           <p className="text-muted-foreground">
             Repos with the GitHub App installed update within seconds. Others are checked every 2 minutes while a tab is open. Checks on PRs
-            from forks, and older commit statuses, update on the next Refresh. Security alerts come from a scan that reruns once it's 15
+            from forks, and older commit statuses, update on the next sync. Security alerts come from a scan that reruns once it's 15
             minutes old.
           </p>
         </section>

@@ -3,9 +3,15 @@
 
 import { z } from "zod";
 
-import { GitHubError } from "./http";
+import { GitHubError, RateLimitError } from "./http";
 
-export type Failure = { kind: "no-token" | "github" | "unexpected" | "scanning"; message: string; status?: number };
+export type Failure = {
+  kind: "no-token" | "github" | "unexpected" | "scanning";
+  message: string;
+  status?: number;
+  /** Rate limited until then (ISO). */
+  resetAt?: string;
+};
 export type Result<T> = { ok: true; data: T } | { ok: false; error: Failure };
 
 export class MissingTokenError extends Error {
@@ -18,7 +24,7 @@ export class MissingTokenError extends Error {
 /** The first background security scan hasn't finished yet: not an error, just not ready. */
 export class ScanPendingError extends Error {
   constructor() {
-    super("Scanning your repos for security alerts — this can take a minute on first load.");
+    super("Scanning your repos for security alerts. This can take a minute the first time.");
     this.name = "ScanPendingError";
   }
 }
@@ -26,6 +32,9 @@ export class ScanPendingError extends Error {
 export function toFailure(err: unknown): Failure {
   if (err instanceof MissingTokenError) return { kind: "no-token", message: err.message };
   if (err instanceof ScanPendingError) return { kind: "scanning", message: err.message };
+  if (err instanceof RateLimitError) {
+    return { kind: "github", message: err.message, status: err.status, resetAt: new Date(err.resetAt).toISOString() };
+  }
   if (err instanceof GitHubError) return { kind: "github", message: err.message, status: err.status };
   if (err instanceof z.ZodError) return { kind: "unexpected", message: `Unexpected GitHub response: ${z.prettifyError(err)}` };
   return { kind: "unexpected", message: err instanceof Error ? err.message : String(err) };

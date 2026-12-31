@@ -8,6 +8,7 @@ updates:
       default-days: 7
 
   # pnpm, through Dependabot's npm ecosystem. Minor and patch updates come as one PR.
+  # auto-merge-updates.yml goes by the names of these groups: keep major versions out of both.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -16,4 +17,9 @@ updates:
       default-days: 7
     groups:
       npm:
+        update-types: [minor, patch]
+      # Security fixes, which skip the cooldown.
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
         update-types: [minor, patch]

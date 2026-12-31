@@ -112,9 +112,16 @@ export type ClaudeStatus = {
 };
 
 /**
+ * A tracking comment still being worked on: its first text, or the "View job run" link the Action
+ * keeps on it through every edit. The finished comment links "View job" instead.
+ */
+const IN_PROGRESS = /\bClaude Code is working\b|\bView job run\b/;
+
+/**
  * The newest @claude request among `comments` (oldest first) and the Action's answer to it.
  * The Action posts one tracking comment per request and edits it as it goes, ending with
- * "Claude finished…" or "Claude encountered an error…". Covers requests made anywhere,
+ * "Claude finished…" or "Claude encountered an error…". Workflows that give the Action a prompt
+ * post a plain comment instead, once they're done. Covers requests made anywhere,
  * not just from this app, e.g. "@claude review" typed on GitHub.
  */
 export function claudeStatus(comments: ItemComment[]): ClaudeStatus | undefined {
@@ -125,7 +132,9 @@ export function claudeStatus(comments: ItemComment[]): ClaudeStatus | undefined 
       ? "done"
       : /\bClaude encountered an error\b/.test(reply.body)
         ? "error"
-        : "working";
+        : IN_PROGRESS.test(reply.body)
+          ? "working"
+          : "done";
     return { state, url: reply.url, at: reply.updatedAt };
   }
   return ask && { state: "asked", url: ask.url, at: ask.createdAt };

@@ -1,23 +1,28 @@
-// The PR & issue inbox (one GraphQL round trip) and API budgets. Runtime-agnostic:
+// The PR & issue inbox (one GraphQL request per list) and API budgets. Runtime-agnostic:
 // the Hub Durable Object calls these with the token it holds.
 
 import { z } from "zod";
 
-import { issueNode, pullRequestNode, type InboxSection } from "@/lib/triage";
+import type { Snapshot } from "@/lib/snapshot";
+import { checkState, issueNode, pullRequestNode, type ChecksState, type InboxSection } from "@/lib/triage";
 
-import { ITEM_FRAGMENTS } from "./fragments";
+import { ISSUE_FRAGMENT, PR_FRAGMENT } from "./fragments";
 import { graphql, rest, type GitHubAuth } from "./http";
+import { fetchOwnRepos } from "./repos";
 
-const INBOX_QUERY = `
-query Inbox($review: String!, $mine: String!, $incoming: String!, $assigned: String!, $untriaged: String!) {
+/**
+ * One list per request, sent side by side: GitHub drops a query with a 502 at about 10 seconds,
+ * and all five lists in one took 6 to 11. Each asks only for its own kind: GitHub charges for the fields asked.
+ */
+const listQuery = (section: InboxSection, name: string = section, first = 50) => {
+  const issues = section === "assigned" || section === "untriaged";
+  return `
+query Inbox_${name}($q: String!) {
   viewer { login avatarUrl }
-  review: search(query: $review, type: ISSUE, first: 50) { issueCount nodes { ...PR } }
-  mine: search(query: $mine, type: ISSUE, first: 50) { issueCount nodes { ...PR } }
-  incoming: search(query: $incoming, type: ISSUE, first: 50) { issueCount nodes { ...PR } }
-  assigned: search(query: $assigned, type: ISSUE, first: 50) { issueCount nodes { ...Issue } }
-  untriaged: search(query: $untriaged, type: ISSUE, first: 50) { issueCount nodes { ...Issue } }
+  ${section}: search(query: $q, type: ISSUE, first: ${first}) { issueCount nodes { ...${issues ? "Issue" : "PR"} } }
 }
-${ITEM_FRAGMENTS}`;
+${issues ? ISSUE_FRAGMENT : PR_FRAGMENT}`;
+};
 
 const searchOf = <T extends z.ZodType>(node: T) =>
   z.object({ issueCount: z.number(), nodes: z.array(node) }).transform((s) => ({ total: s.issueCount, items: s.nodes }));
@@ -31,11 +36,56 @@ const inboxResponse = z.object({
   untriaged: searchOf(issueNode),
 });
 
-export type Inbox = z.output<typeof inboxResponse> & {
-  queries: Record<InboxSection, string>;
-  /** When GitHub was asked; live updates older than this are already in the snapshot. */
-  fetchedAt: string;
+export type Inbox = z.output<typeof inboxResponse> &
+  Snapshot & {
+    queries: Record<InboxSection, string>;
+    /** Your repos, including those with nothing open. Missing from an inbox stored before this was added. */
+    repos?: RepoOpen[];
+  };
+
+const defaultBranch = z
+  .object({ name: z.string(), target: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish() })
+  .nullish()
+  .transform((b) => (b ? { name: b.name, checks: checkState(b.target?.statusCheckRollup?.state) } : undefined));
+const DEFAULT_BRANCH = "defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }";
+const count = z.object({ totalCount: z.number() });
+const repoCounts = z.object({
+  nameWithOwner: z.string(),
+  pullRequests: count,
+  issues: count,
+  defaultBranchRef: defaultBranch,
+});
+
+/** A repo of yours: how its default branch's checks stand, and how many of its open PRs and issues are in none of the lists. */
+export type RepoOpen = {
+  repo: string;
+  branch?: { name: string; checks: ChecksState };
+  unlisted: { prs: number; issues: number };
 };
+
+/**
+ * The lists stop at 50 (25 for Dependabot) and leave out issues assigned to others. Counted
+ * against what was fetched, not what's on screen, so live updates to the lists don't shift it.
+ */
+export function unlistedByRepo(repos: z.output<typeof repoCounts>[], prs: Listed[], issues: Listed[]): RepoOpen[] {
+  const listed = (items: Listed[], repo: string) => new Set(items.filter((i) => i.repo === repo).map((i) => i.url)).size;
+  return repos.map((r) => ({
+    repo: r.nameWithOwner,
+    branch: r.defaultBranchRef,
+    unlisted: {
+      prs: Math.max(0, r.pullRequests.totalCount - listed(prs, r.nameWithOwner)),
+      issues: Math.max(0, r.issues.totalCount - listed(issues, r.nameWithOwner)),
+    },
+  }));
+}
+type Listed = { url: string; repo: string };
+
+/**
+ * Dependabot's PRs are asked for on their own, and fewer of them: they can run into the hundreds,
+ * which made this the slow list (5 to 6 seconds) and could push people's PRs out of it.
+ */
+const DEPENDABOT = "author:app/dependabot";
+const DEPENDABOT_PRS = 25;
 
 /** `owners`: whose repos count as yours (you plus TRIAGE_OWNERS), for incoming PRs and untriaged issues. */
 export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<Inbox> {
@@ -49,20 +99,55 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     assigned: `${open} is:issue assignee:@me`,
     untriaged: `${open} is:issue no:assignee ${users}`,
   };
-  const data = inboxResponse.parse(await graphql(auth, INBOX_QUERY, queries));
+  const ask = (query: string, q: string) => graphql<Record<string, unknown>>(auth, query, { q });
+  const [dependabot, lists, repos] = await Promise.all([
+    ask(listQuery("incoming", "dependabot", DEPENDABOT_PRS), `${queries.incoming} ${DEPENDABOT}`),
+    Promise.all(
+      Object.entries(queries).map(([section, q]) =>
+        ask(listQuery(section as InboxSection), section === "incoming" ? `${q} -${DEPENDABOT}` : q),
+      ),
+    ),
+    // Last: a Durable Object opens six connections at once, and this small one can wait for a free one.
+    fetchOwnRepos(auth, {
+      name: "Inbox_repos",
+      fields: `pullRequests(states: OPEN) { totalCount } issues(states: OPEN) { totalCount }
+        ${DEFAULT_BRANCH}`,
+      partial: true, // checks can be off limits on a repo without the App
+      node: repoCounts,
+      owners,
+      max: 100,
+    }),
+  ]);
+  const data = inboxResponse.parse(Object.assign({}, ...lists));
+  const bots = inboxResponse.shape.incoming.parse(dependabot.incoming);
 
   // A PR where your review is requested belongs in "review", not also in "incoming".
   const reviewUrls = new Set(data.review.items.map((pr) => pr.url));
-  const incoming = data.incoming.items.filter((pr) => !reviewUrls.has(pr.url));
-  data.incoming = {
-    total: data.incoming.total - (data.incoming.items.length - incoming.length),
-    items: incoming,
-  };
-  return { ...data, queries, fetchedAt };
+  const fetched = [...data.incoming.items, ...bots.items].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const incoming = fetched.filter((pr) => !reviewUrls.has(pr.url));
+  data.incoming = { total: data.incoming.total + bots.total - (fetched.length - incoming.length), items: incoming };
+  const prs = [...fetched, ...data.review.items, ...data.mine.items];
+  const issues = [...data.assigned.items, ...data.untriaged.items];
+  return { ...data, queries, repos: unlistedByRepo(repos, prs, issues), fetchedAt };
+}
+
+/** How these repos' default branches stand, after a push or their checks finished. Unreadable ones are left out. */
+export async function fetchDefaultBranches(auth: GitHubAuth, repos: string[]): Promise<Map<string, RepoOpen["branch"]>> {
+  const vars = Object.fromEntries(repos.flatMap((repo, i) => repo.split("/").map((part, j) => [`${j ? "r" : "o"}${i}`, part])));
+  const query = `query DefaultBranches(${repos.map((_, i) => `$o${i}: String!, $r${i}: String!`).join(", ")}) {
+    ${repos.map((_, i) => `b${i}: repository(owner: $o${i}, name: $r${i}) { ${DEFAULT_BRANCH} }`).join("\n")}
+  }`;
+  const data = await graphql<Record<string, { defaultBranchRef: unknown } | null>>(auth, query, vars, { partial: true });
+  return new Map(
+    repos.flatMap((repo, i) => {
+      const parsed = defaultBranch.safeParse(data?.[`b${i}`]?.defaultBranchRef);
+      return data?.[`b${i}`] && parsed.success ? [[repo, parsed.data] as const] : [];
+    }),
+  );
 }
 
 export async function fetchViewerLogin(auth: GitHubAuth): Promise<string> {
-  return (await graphql<{ viewer: { login: string } }>(auth, "query { viewer { login } }", {})).viewer.login;
+  return (await graphql<{ viewer: { login: string } }>(auth, "query Viewer { viewer { login } }", {})).viewer.login;
 }
 
 // ---------- Rate limits ----------

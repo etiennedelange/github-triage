@@ -14,18 +14,26 @@
   // The Hub is the app's only store: OAuth tokens, the inbox snapshot, the security report, live sockets.
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
-  "observability": { "enabled": true },
+  // Deploying your own copy? Remove this, or put in a domain on your Cloudflare account: the deploy fails on this one.
+  "routes": [{ "pattern": "github-triage.etiennecodes.dev", "custom_domain": true }],
+  // Kept on while the GitHub App moves to the domain above; routes would otherwise turn it off.
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
   "vars": {
     // Comma-separated GitHub logins allowed to sign in.
     "ALLOWED_LOGINS": "etiennedelange",
     "TRIAGE_OWNERS": "",
   },
-  // `wrangler preview`: same (non-secret) vars as production, since ALLOWED_LOGINS is just a login list.
+  // Branch previews run on made-up data (src/mock): no sign-in, no secrets, nothing from GitHub. They inherit
+  // neither vars nor bindings from above, and each one gets its own Hub storage. Never set MOCK_GITHUB in `vars`.
   "previews": {
     "vars": {
-      "ALLOWED_LOGINS": "etiennedelange",
-      "TRIAGE_OWNERS": "",
+      "MOCK_GITHUB": "1",
+      "ALLOWED_LOGINS": "",
+      "TRIAGE_OWNERS": "acme,acme-international",
     },
+    "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   },
   // Secrets (wrangler secret put): GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, SESSION_SECRET
 }

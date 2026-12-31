@@ -183,9 +183,42 @@ describe("webhook → changes", () => {
     expect(changesFor("check_suite", { action: "requested", repository, check_suite })).toEqual([]);
   });
 
+  it("rechecks the default branch when its checks finish, and a repo's PRs when GitHub doesn't say which one", () => {
+    const suite = (head_branch: string | null) => ({ action: "completed", repository, check_suite: { head_branch, pull_requests: [] } });
+    expect(changesFor("check_suite", suite("main"))).toEqual([{ kind: "default-branch", repo: "acme/api" }]);
+    expect(changesFor("check_suite", suite("feature"))).toEqual([]);
+    expect(changesFor("check_suite", suite(null))).toEqual([{ kind: "repo-checks", repo: "acme/api" }]);
+    const status = (state: string, name: string) => ({ state, repository, branches: [{ name }] });
+    expect(changesFor("status", status("failure", "main"))).toEqual([{ kind: "default-branch", repo: "acme/api" }]);
+    expect(changesFor("status", status("success", "feature"))).toEqual([{ kind: "repo-checks", repo: "acme/api" }]);
+    expect(changesFor("status", status("pending", "main"))).toEqual([]);
+  });
+
+  it("takes a workflow run from its own event, and nothing from one it can't read", () => {
+    const workflow_run = {
+      id: 5,
+      name: "Deploy",
+      event: "push",
+      head_branch: "main",
+      status: "in_progress",
+      conclusion: null,
+      html_url: "https://github.com/acme/api/actions/runs/5",
+      created_at: "2026-12-30T10:00:00Z",
+      updated_at: "2026-12-30T10:00:05Z",
+      repository,
+    };
+    expect(changesFor("workflow_run", { action: "in_progress", repository, workflow_run })).toMatchObject([
+      { kind: "workflow", run: { id: 5, repo: "acme/api", name: "Deploy", state: "running" } },
+    ]);
+    expect(changesFor("workflow_run", { action: "in_progress", repository, workflow_run: { id: "x" } })).toEqual([]);
+  });
+
   it("rechecks open PRs only when the default branch moves, and stale branches on any other push", () => {
-    expect(changesFor("push", { ref: "refs/heads/main", repository })).toEqual([{ kind: "repo-prs", repo: "acme/api" }]);
-    expect(changesFor("push", { ref: "refs/heads/feature", repository })).toEqual([{ kind: "branches" }]);
+    expect(changesFor("push", { ref: "refs/heads/main", repository })).toEqual([
+      { kind: "repo-prs", repo: "acme/api" },
+      { kind: "default-branch", repo: "acme/api" },
+    ]);
+    expect(changesFor("push", { ref: "refs/heads/feature", repository })).toEqual([{ kind: "branches", repo: "acme/api" }]);
   });
 
   it("turns the Claude Action's comment, branch and PR into run progress", () => {
@@ -199,10 +232,10 @@ describe("webhook → changes", () => {
     ).toEqual([{ kind: "subject", key: "acme/api#3" }]);
     const ref = "refs/heads/claude/issue-3-20260928-1200";
     expect(changesFor("push", { ref, repository })).toEqual([
-      { kind: "branches" },
+      { kind: "branches", repo: "acme/api" },
       { kind: "claude", signal: { kind: "branch", repo: "acme/api", number: 3, branch: "claude/issue-3-20260928-1200" } },
     ]);
-    expect(changesFor("push", { ref, deleted: true, repository })).toEqual([{ kind: "branches" }]);
+    expect(changesFor("push", { ref, deleted: true, repository })).toEqual([{ kind: "branches", repo: "acme/api" }]);
     const pull_request = { number: 8, html_url: "https://github.com/acme/api/pull/8", head: { ref: "claude/issue-3-20260928-1200" } };
     expect(changesFor("pull_request", { action: "opened", repository, pull_request })).toEqual([
       { kind: "subject", key: "acme/api#8" },
@@ -234,9 +267,15 @@ describe("webhook → changes", () => {
   });
 
   it("drops a deleted, archived or uninstalled repo's alerts", () => {
-    expect(changesFor("repository", { action: "deleted", repository })).toEqual([{ kind: "repo-gone", repo: "acme/api" }]);
-    expect(changesFor("repository", { action: "archived", repository })).toEqual([{ kind: "repo-gone", repo: "acme/api" }]);
-    expect(changesFor("repository", { action: "renamed", repository })).toEqual([]);
+    expect(changesFor("repository", { action: "deleted", repository })).toEqual([
+      { kind: "repo-gone", repo: "acme/api" },
+      { kind: "repos" },
+    ]);
+    expect(changesFor("repository", { action: "archived", repository })).toEqual([
+      { kind: "repo-gone", repo: "acme/api" },
+      { kind: "repos" },
+    ]);
+    expect(changesFor("repository", { action: "renamed", repository })).toEqual([{ kind: "repos" }]);
     expect(changesFor("installation_repositories", { action: "removed", repositories_removed: [{ full_name: "acme/web" }] })).toEqual([
       { kind: "repo-gone", repo: "acme/web" },
       { kind: "resync" },

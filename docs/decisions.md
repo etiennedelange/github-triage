@@ -1,0 +1,81 @@
+---
+type: Decision Log
+title: Decision log
+description: Numbered decisions about this repository, with who decided, why and what each affects.
+tags: [decisions, history]
+generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
+---
+
+# Decision log
+
+## D-001: Project docs are an Open Knowledge Format (OKF) v0.3 bundle in docs/
+
+- **Date:** 2026-12-30
+- **Status:** accepted
+- **Decided by:** owner
+- **Decision:** `docs/` is an OKF v0.3 bundle: Markdown files with YAML frontmatter, listed in `docs/index.md`.
+- **Why:** The owner wants a standard format that agents can read.
+- **Affects:** `docs/`, `AGENTS.md`
+
+## D-006: Minor and patch security fixes merge themselves once CI passes
+
+- **Date:** 2026-12-31
+- **Status:** accepted, as a trial in this repository; extended to regular updates by D-011
+- **Decided by:** owner
+- **Decision:** Dependabot puts minor and patch security fixes in the `security` group, and a workflow turns on auto-merge for that group only. Major versions, regular updates and fixes that fail CI are merged by hand. The workflow uses GitHub's temporary token, not a stored one.
+- **Why:** Security fixes that passed CI waited for a person, some for weeks. A merge also deploys, so a fix can go live before anyone has looked at it; the owner accepts that for these updates.
+- **Affects:** `.github/workflows/auto-merge-updates.yml`, `.github/dependabot.yml`. Needs **Allow auto-merge** in the repository settings and `ci` as a required check on `main`.
+
+## D-007: A workflow matches the Vite core on Dependabot's pull requests
+
+- **Date:** 2026-12-31
+- **Status:** accepted, as a trial in this repository
+- **Decided by:** owner asked for a safe permanent fix; proposed by Claude
+- **Decision:** When a Dependabot pull request changes `pnpm-workspace.yaml`, a workflow sets `vite` (and `vitest`, where pinned) to the versions `vite-plus` asks for, updates the lockfile, commits that to the pull request and starts CI. The commit goes through the GitHub API, which signs it, because `main` requires signed commits. It uses GitHub's temporary token and never merges.
+- **Why:** Dependabot treats `vite-plus` and its core as unrelated packages, so its updates couldn't build. This was the most common cause of failing pull requests across the owner's repositories, and stopped one app's deploys. A script to run by hand would be forgotten. Renovate can group the two, but it means giving another app write access.
+- **Affects:** `.github/workflows/match-vite-plus.yml`, `scripts/match-vite-plus.ts`, `.github/workflows/ci.yml`
+
+## D-008: The ws override is temporary, and a weekly check says when to remove it
+
+- **Date:** 2026-12-31
+- **Status:** accepted until Cloudflare's tools stop pinning `ws` 8.23.1
+- **Decided by:** owner asked to be told instead of having to check; proposed by Claude
+- **Decision:** An override replaces `ws` 8.23.1, and only that exact version, with 8.23.4. Every Monday a workflow reads the latest `miniflare` and `@cloudflare/vite-plugin` from npm. Once neither asks for 8.23.1, it opens one issue, assigned to the owner, to remove the override. It installs nothing and changes no code.
+- **Why:** `ws` 8.23.1 has four high advisories, fixed in 8.23.2 and 8.23.4. Updating Cloudflare's tools is the proper fix, but on this date their latest releases still pinned 8.23.1. WebSockets through `wrangler dev` and the Cloudflare Vite plugin's dev server were tested with 8.23.4.
+- **Affects:** `pnpm-workspace.yaml`, `.github/workflows/watch-ws-pin.yml`. The owner's other repositories with the same override rely on this one reminder.
+
+## D-009: One button merges the updates that are safe, one per repository at a time
+
+- **Date:** 2026-12-31
+- **Status:** accepted; merges only if the app has write access, which the owner chose not to give (D-011)
+- **Decided by:** owner asked for the button; the rules were proposed by Claude
+- **Decision:** "Safe updates" covers Dependabot's minor and patch updates that passed every check. The Worker decides, and decides again right before each merge. A commit by anyone but Dependabot, GitHub Actions or a merge of the base branch by the owner holds an update back. At most one update is merged per repository; the others have their checks run again on top of it first. Minor versions below 1.0 are included, as in D-006, and pointed out in the dialog.
+- **Why:** Merging bot updates one by one was the owner's largest routine chore. Two updates can each pass alone and break together, so none is merged on checks that ran without an earlier update. Merging can deploy, so the list is shown first and each update can be left out.
+- **Affects:** `src/lib/updates.ts`, `src/lib/github/updates.ts`, `src/components/triage/dialogs.tsx`
+
+## D-010: "What changed" takes facts from GitHub and judgement from a managed agent
+
+- **Date:** 2026-12-31
+- **Status:** accepted
+- **Decided by:** owner asked for GitHub's API where possible and a managed agent otherwise; details proposed by Claude
+- **Decision:** Commits, CI and alerts come from GitHub's API, and fixed rules flag risky changes. A Managed Agents session per repo then reads the diff. The agent has one tool, to hand in its review, and can't remove a flag. It is off until configured, runs only when asked, and signs in with Workload Identity Federation or, failing that, a stored key.
+- **Why:** Facts and rules are free, repeatable and work without Claude. Reading a diff for meaning needs a model, but diffs hold text from strangers, so the agent gets nothing it could misuse. Private code only leaves GitHub once the owner has set this up.
+- **Affects:** `src/lib/recap.ts`, `src/lib/github/recap.ts`, `src/edge/reviewer.ts`, `src/edge/hub.ts`, `agents/`, `environments/`
+
+## D-011: The app stays read-only on code, and regular updates merge themselves
+
+- **Date:** 2026-12-31
+- **Status:** accepted, as a trial in this repository
+- **Decided by:** owner
+- **Decision:** The GitHub App keeps read-only access to Contents. Dependabot's grouped minor and patch npm updates get auto-merge, like the security fixes in D-006. A regular update also needs a known size and no new maintainer. Major versions and updates to GitHub Actions are merged by hand. Without write access, "Safe updates" lists what could be merged and links to it.
+- **Why:** To merge from the app, it needs standing write access to every repository it's installed on, so a break-in or a bad package could change code everywhere. The workflow's token covers one repository and ends with the job. Regular updates are at least seven days old before Dependabot offers them. A merge also deploys, so an update can go live before anyone has looked at it.
+- **Affects:** `.github/workflows/auto-merge-updates.yml`, `.github/dependabot.yml`, `src/components/triage/dialogs.tsx`
+
+## D-012: An update that adds a known vulnerability waits for a person
+
+- **Date:** 2026-12-31
+- **Status:** accepted
+- **Decided by:** owner asked for the check; details proposed by Claude
+- **Decision:** "Safe updates" and auto-merge both hold an update that brings in a package with a known vulnerability. One the old version already had doesn't count, except for a GitHub Action in a private repository: only its new version is looked up, so it's held either way. An update that can't be checked is held too. GitHub's dependency comparison answers for public repositories. It refuses private ones without a paid plan, so there the app compares pnpm and npm lockfiles itself and asks GitHub's public advisories, malware included, about the new packages. Each lookup also asks about an old package that is certainly listed; if that one doesn't come back, the lookup counts as failed. Auto-merge checks again when Dependabot changes the pull request, and turns itself off if needed.
+- **Why:** An update with green checks brought two vulnerable packages into one of the owner's repositories. Holding known problems the old version shares would block updates that only make things better.
+- **Affects:** `src/lib/github/vulnerable.ts`, `src/lib/updates.ts`, `.github/workflows/auto-merge-updates.yml`

@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#08090b" />
     <meta name="description" content="One pane for your pull requests, issues and security alerts." />
     <meta property="og:title" content="GitHub Triage" />
     <meta property="og:description" content="One pane for your pull requests, issues and security alerts." />
@@ -18,18 +19,19 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>GitHub Triage</title>
-    <!-- Apply the saved ground before first paint: Snow Storm (light) or Nord (dark). -->
+    <!-- Apply the saved theme before first paint; dark unless you chose otherwise. -->
     <script>
       try {
         var t = localStorage.getItem("theme");
-        var dark = t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.dataset.ground = dark ? "nord" : "snow-storm";
+        var dark = !t || t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        if (!dark) document.querySelector('meta[name="theme-color"]').content = "#ffffff";
       } catch (e) {}
     </script>
   </head>
-  <body class="min-h-full">
-    <div id="root"></div>
+  <body class="h-full">
+    <div id="root" class="h-full"></div>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>
 </html>

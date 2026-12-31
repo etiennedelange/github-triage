@@ -30,6 +30,8 @@ export type SecurityReport = {
   repos: { repo: string; scanners: Record<AlertSource, { status: ScannerStatus; message?: string }> }[];
   truncated: string[];
   scannedAt: string;
+  /** When an alert last came or went since that scan: `alerts` has every change up to here. */
+  changedAt?: string;
 };
 
 /** One repo, one scanner: 1 REST call. Callers fan this out and bound how many run per invocation. */

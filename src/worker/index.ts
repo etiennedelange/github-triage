@@ -8,8 +8,11 @@ import { z } from "zod";
 
 import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
-import { hubFor, splitList, type EdgeEnv } from "@/edge/env";
+import { hubFor, isMocked, splitList, type EdgeEnv } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
+import { actionRequest, repoName } from "@/lib/actions";
+import { PERIODS } from "@/lib/recap";
+import { CAUSE_IDS } from "@/lib/score";
 
 export { Hub } from "@/edge/hub";
 
@@ -21,7 +24,6 @@ const hub = (c: Context<AppEnv>) => hubFor(c.env, c.get("login"));
 /** Local development runs without a GitHub App: allowed only on this machine, never deployed. */
 const isLocalhost = (url: string) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
 
-const repoName = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
 const claudeRequest = z.object({ repo: repoName, number: z.number().int().positive(), body: z.string().trim().min(1).max(10_000) });
 
 /** Validates with zod; a bad request is a 400 with zod's message. */
@@ -32,25 +34,79 @@ const parse =
     return r.success ? (r.data as z.output<S>) : c.text(z.prettifyError(r.error), 400);
   };
 
+const subjectQuery = parse(z.object({ repo: repoName, number: z.coerce.number().int().positive() }));
+const alertQuery = parse(
+  z.object({
+    repo: repoName,
+    number: z.coerce.number().int().positive(),
+    source: z.enum(["dependabot", "code-scanning", "secret-scanning"]),
+  }),
+);
+const repoQuery = parse(z.object({ repo: repoName }));
+
+const recapQuery = parse(z.object({ days: z.coerce.number().pipe(z.literal(PERIODS)) }));
+
+/** The score, and what was open per cause and repo. */
+const scoreReading = z.object({
+  value: z.number().min(0).max(100),
+  counts: z.partialRecord(z.enum(CAUSE_IDS), z.record(z.string().max(200), z.number().int().positive())),
+});
+
+/** `?stored=1`: answer with what's stored, however old, rather than wait for GitHub. */
+const storedQuery = parse(z.object({ stored: z.literal("1").optional() }));
+
 // The typed API the browser calls (see src/client/api.ts): each route is one Hub call.
 const api = new Hono<AppEnv>()
-  // Only /api/claude writes to GitHub. SameSite=Lax covers signed-in mode; local mode has no
+  // Only /api/action and /api/claude write to GitHub. SameSite=Lax covers signed-in mode; local mode has no
   // session, so without this any page open in your browser could post a form here.
   .use(csrf())
-  .get("/session", (c) => c.json({ login: c.get("login"), oauth: Boolean(c.env.GITHUB_CLIENT_ID) }))
+  .get("/session", (c) => c.json({ login: c.get("login"), oauth: !isMocked(c.env) && Boolean(c.env.GITHUB_CLIENT_ID) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
-  .get("/inbox", async (c) => c.json(await hub(c).getInbox()))
+  .get("/inbox", validator("query", storedQuery), async (c) =>
+    c.json(await hub(c).getInbox({ stored: c.req.valid("query").stored === "1" })),
+  )
   .get("/security", async (c) => c.json(await hub(c).getSecurity()))
   .get("/activity", async (c) => c.json(await hub(c).getActivity()))
   .post("/activity", async (c) => c.json(await hub(c).getActivity(true)))
-  .get("/branches", async (c) => c.json(await hub(c).getBranches()))
-  .post("/branches", async (c) => c.json(await hub(c).getBranches(true)))
-  .get("/rate-limits", async (c) => c.json(await hub(c).getRateLimits()))
-  .post("/refresh", async (c) => c.json(await hub(c).getInbox(true)))
-  .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
-  .get("/claude/setup", validator("query", parse(z.object({ repo: repoName }))), async (c) =>
-    c.json(await hub(c).claudeSetup(c.req.valid("query").repo)),
+  .get("/branches", validator("query", storedQuery), async (c) =>
+    c.json(await hub(c).getBranches({ stored: c.req.valid("query").stored === "1" })),
   )
+  .post("/branches", async (c) => c.json(await hub(c).getBranches({ force: true })))
+  .get("/workflows", validator("query", storedQuery), async (c) =>
+    c.json(await hub(c).getWorkflows({ stored: c.req.valid("query").stored === "1" })),
+  )
+  .post("/workflows", async (c) => c.json(await hub(c).getWorkflows({ force: true })))
+  .get("/workflows/jobs", async (c) => c.json(await hub(c).getWorkflowJobs()))
+  .get("/rate-limits", async (c) => c.json(await hub(c).getRateLimits()))
+  .post("/refresh", async (c) => c.json(await hub(c).getInbox({ force: true })))
+  // One item, for the inspector.
+  .get("/pr", validator("query", subjectQuery), async (c) => {
+    const { repo, number } = c.req.valid("query");
+    return c.json(await hub(c).getPrDetail(repo, number));
+  })
+  // Whether a Dependabot pull request is safe to merge.
+  .get("/update", validator("query", subjectQuery), async (c) => {
+    const { repo, number } = c.req.valid("query");
+    return c.json(await hub(c).getUpdate(repo, number));
+  })
+  .get("/issue", validator("query", subjectQuery), async (c) => {
+    const { repo, number } = c.req.valid("query");
+    return c.json(await hub(c).getIssueDetail(repo, number));
+  })
+  .get("/alert", validator("query", alertQuery), async (c) => {
+    const { repo, source, number } = c.req.valid("query");
+    return c.json(await hub(c).getAlertDetail(repo, source, number));
+  })
+  .get("/assignees", validator("query", repoQuery), async (c) => c.json(await hub(c).getAssignees(c.req.valid("query").repo)))
+  .post("/action", validator("json", parse(actionRequest)), async (c) => c.json(await hub(c).act(c.req.valid("json"))))
+  // What changed over a period. Reading it costs nothing; making one asks GitHub, and Claude if it's set up.
+  .get("/recap", validator("query", recapQuery), async (c) => c.json(await hub(c).getRecap(c.req.valid("query").days)))
+  .post("/recap", validator("query", recapQuery), async (c) => c.json(await hub(c).startRecap(c.req.valid("query").days)))
+  // The browser works the score out from its live list; the Hub only remembers it. Neither asks GitHub.
+  .get("/score", async (c) => c.json(await hub(c).getScores()))
+  .post("/score", validator("json", parse(scoreReading)), async (c) => c.json(await hub(c).recordScore(c.req.valid("json"))))
+  .get("/claude", async (c) => c.json(await hub(c).getClaudeRuns()))
+  .get("/claude/setup", validator("query", repoQuery), async (c) => c.json(await hub(c).claudeSetup(c.req.valid("query").repo)))
   .post("/claude", validator("json", parse(claudeRequest)), async (c) => {
     const { repo, number, body } = c.req.valid("json");
     return c.json(await hub(c).requestClaude(repo, number, body));
@@ -87,6 +143,7 @@ app.post("/api/github/webhook", async (c) => {
 app.get("/sw.js", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 app.all("/auth/*", async (c) => {
+  if (isMocked(c.env)) return c.redirect("/"); // nobody to sign in
   const res = await handleAuth(c.req.raw, c.env, {
     saveTokens: (t) => hubFor(c.env, t.login).saveTokens(t),
     signOut: async () => {
@@ -99,6 +156,11 @@ app.all("/auth/*", async (c) => {
 
 // Everything else, including the app's own files, needs a session.
 app.use("*", async (c, next) => {
+  // Made-up data only, so previews are open to anyone with the link.
+  if (isMocked(c.env)) {
+    c.set("login", "mock");
+    return next();
+  }
   if (!c.env.GITHUB_CLIENT_ID) {
     if (!isLocalhost(c.req.url)) return c.text("GitHub sign-in isn't configured (GITHUB_CLIENT_ID).", 500);
     c.set("login", "local");
@@ -109,6 +171,9 @@ app.use("*", async (c, next) => {
   c.set("login", login);
   return next();
 });
+
+// A subscription is a URL the Hub then posts to: not something to offer visitors who haven't signed in.
+app.use("/api/push", (c, next) => (isMocked(c.env) ? Promise.resolve(c.text("Notifications are off in previews", 403)) : next()));
 
 app.route("/api", api);
 

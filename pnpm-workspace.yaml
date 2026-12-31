@@ -32,10 +32,13 @@ minimumReleaseAgeExclude:
   - "@voidzero-dev/vite-plus-win32-x64-msvc@1.0.0"
   - vite-plus@1.0.0
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.0.0
-  vite-plus: 1.0.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vite-plus: 1.12.0
 overrides:
   vite@*: "catalog:"
+  # Security fix (GHSA-25qv-j4h4-x525 and related): wrangler's miniflare and the Cloudflare Vite plugin
+  # pin this exact ws, so Dependabot can't move it. Remove once they ask for 8.23.4 or newer.
+  ws@8.23.1: 8.23.4
 peerDependencyRules:
   allowAny:
     - vite

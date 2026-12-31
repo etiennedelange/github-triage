@@ -1,0 +1,58 @@
+name: Match Vite+ versions
+
+# Dependabot updates vite-plus without the Vite core that must match it, so its pull request can't
+# build. This adds the matching version to that pull request. Nothing is merged, and no package is
+# installed or run: pnpm only writes the lockfile, with the release-age and publisher checks on.
+on:
+  pull_request:
+    paths: [pnpm-workspace.yaml]
+
+permissions: {}
+
+jobs:
+  match:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to push the fix to Dependabot's branch
+      actions: write # to start CI on it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      # Reads the version from packageManager in package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - run: node scripts/match-vite-plus.ts
+      - run: pnpm install --lockfile-only
+      - name: Commit the fix and start CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --quiet; then exit 0; fi
+          # main only takes signed commits. GitHub signs ones made through this API; a runner has no
+          # key. It fails if the branch moved since the checkout.
+          base64 -w0 pnpm-workspace.yaml > "$RUNNER_TEMP/workspace"
+          base64 -w0 pnpm-lock.yaml > "$RUNNER_TEMP/lock"
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" --arg head "$HEAD_SHA" \
+            --rawfile workspace "$RUNNER_TEMP/workspace" --rawfile lock "$RUNNER_TEMP/lock" '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $head,
+                message: { headline: "Match the Vite core to vite-plus" },
+                fileChanges: { additions: [
+                  { path: "pnpm-workspace.yaml", contents: $workspace },
+                  { path: "pnpm-lock.yaml", contents: $lock }
+                ] }
+              } }
+            }' | gh api graphql --input -
+          # GitHub doesn't start CI for a commit made with this token, but it may be started by hand.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

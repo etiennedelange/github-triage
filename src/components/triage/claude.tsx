@@ -1,4 +1,4 @@
-import { MessageSquarePlus, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { requestClaude, useClaudeRuns, useClaudeSetup } from "@/client/api";
@@ -7,61 +7,85 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { claudeKey, defaultPrompt, runLink, TRIGGER, type ClaudeRun, type ClaudeState, type ClaudeStatus } from "@/lib/claude";
 import type { Failure } from "@/lib/github/result";
 import type { Issue } from "@/lib/triage";
+import type { Tone } from "@/lib/workbench";
 
-import { Pill, type Tone } from "./rows";
+import { Chip } from "./chips";
+
+const useRun = (issue: Issue): ClaudeRun | undefined => {
+  const { data } = useClaudeRuns();
+  return data?.ok ? data.data[claudeKey(issue.repo, issue.number)] : undefined;
+};
+
+/** Where Claude has got to on an issue. Nothing if it wasn't asked. `inRow`: Tab skips it, and good news is grey. */
+export function ClaudeProgress({ issue, inRow }: { issue: Issue; inRow?: boolean }) {
+  const run = useRun(issue);
+  if (run) return <RunPill run={run} inRow={inRow} />;
+  return issue.claude ? <ClaudeStatusPill status={issue.claude} inRow={inRow} /> : null;
+}
 
 /**
- * "Ask @claude" on an issue row: a button that opens an editable @claude comment, or, once
- * you've asked, where the run has got to. It's the one place the dashboard writes to GitHub,
- * so it only posts what you've read and confirmed.
+ * "Ask @claude" in the inspector: a button that opens an editable @claude comment, or, once
+ * you've asked, where the run has got to. It only posts what you've read and confirmed.
  */
 export function ClaudeAction({ issue }: { issue: Issue }) {
-  const { data } = useClaudeRuns();
-  const run = data?.ok ? data.data[claudeKey(issue.repo, issue.number)] : undefined;
-  if (run) return <RunPill run={run} />;
+  const run = useRun(issue);
   return (
     <>
-      {issue.claude && <ClaudeStatusPill status={issue.claude} />}
-      <AskClaude issue={issue} />
+      <ClaudeProgress issue={issue} />
+      {!run && <AskClaude issue={issue} />}
     </>
   );
 }
 
 const STATUS: Record<ClaudeStatus["state"], { label: string; tone: Tone; hint: string }> = {
-  asked: { label: "Asked Claude", tone: "muted", hint: "An @claude comment is waiting for the Claude Action to pick it up" },
-  working: { label: "Claude working", tone: "warning", hint: "The Claude Action is working on the latest @claude request" },
-  done: { label: "Claude replied", tone: "success", hint: "The Claude Action finished the latest @claude request" },
-  error: { label: "Claude failed", tone: "danger", hint: "The Claude Action hit an error on the latest @claude request" },
+  asked: { label: "Asked Claude", tone: "slate", hint: "An @claude comment is waiting for the Claude Action to pick it up" },
+  working: { label: "Claude working", tone: "amber", hint: "The Claude Action is working on the latest @claude request" },
+  done: { label: "Claude replied", tone: "emerald", hint: "Claude is done: open its latest comment" },
+  error: { label: "Claude failed", tone: "crimson", hint: "The Claude Action hit an error on the latest @claude request" },
 };
 
 /** Where the newest @claude comment on a PR or issue has got, whoever posted it and wherever. */
-export function ClaudeStatusPill({ status }: { status: ClaudeStatus }) {
+export function ClaudeStatusPill({ status, inRow }: { status: ClaudeStatus; inRow?: boolean }) {
   const s = STATUS[status.state];
   return (
-    <a href={status.url} target="_blank" rel="noreferrer" title={s.hint} className="hover:opacity-80">
-      <Pill tone={s.tone}>
-        <Sparkles aria-hidden className="mr-1 size-3" />
+    <a
+      href={status.url}
+      target="_blank"
+      rel="noreferrer"
+      title={s.hint}
+      tabIndex={inRow ? -1 : undefined}
+      className="inline-flex items-center underline-offset-4 hover:underline"
+    >
+      <Chip tone={s.tone} quiet={inRow}>
+        <Sparkles aria-hidden className="size-3" />
         {s.label}
-      </Pill>
+      </Chip>
     </a>
   );
 }
 
 const STATE: Record<ClaudeState, { label: string; tone: Tone; hint: string }> = {
-  requested: { label: "Asked Claude", tone: "muted", hint: "Comment posted; waiting for the Claude Action to pick it up" },
-  working: { label: "Claude working", tone: "warning", hint: "The Claude Action is working on it" },
-  branch: { label: "Branch ready", tone: "success", hint: "Claude pushed a branch: open it to review and create the PR" },
-  pr: { label: "PR opened", tone: "success", hint: "The pull request from Claude's branch" },
+  requested: { label: "Asked Claude", tone: "slate", hint: "Comment posted; waiting for the Claude Action to pick it up" },
+  working: { label: "Claude working", tone: "amber", hint: "The Claude Action is working on it" },
+  branch: { label: "Branch ready", tone: "emerald", hint: "Claude pushed a branch: open it to review and create the PR" },
+  pr: { label: "PR opened", tone: "emerald", hint: "The pull request from Claude's branch" },
 };
 
-function RunPill({ run }: { run: ClaudeRun }) {
+function RunPill({ run, inRow }: { run: ClaudeRun; inRow?: boolean }) {
   const s = STATE[run.state];
   return (
-    <a href={runLink(run)} target="_blank" rel="noreferrer" title={s.hint} className="hover:opacity-80">
-      <Pill tone={s.tone}>
-        <Sparkles aria-hidden className="mr-1 size-3" />
+    <a
+      href={runLink(run)}
+      target="_blank"
+      rel="noreferrer"
+      title={s.hint}
+      tabIndex={inRow ? -1 : undefined}
+      className="inline-flex items-center underline-offset-4 hover:underline"
+    >
+      <Chip tone={s.tone} quiet={inRow}>
+        <Sparkles aria-hidden className="size-3" />
         {s.label}
-      </Pill>
+      </Chip>
     </a>
   );
 }
@@ -81,7 +105,7 @@ function AskClaude({ issue }: { issue: Issue }) {
     setError(undefined);
     try {
       const res = await requestClaude(issue.repo, issue.number, draft);
-      // On success the row swaps to the run's pill, which unmounts this popover.
+      // On success the button swaps to the run's pill, which unmounts this popover.
       if (!res.ok) setError(describe(res.error));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -93,16 +117,9 @@ function AskClaude({ issue }: { issue: Issue }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {/* An action, not a status: its own glyph and a label, and on devices with a pointer it
-            stays out of sight until you hover or focus its row (or its popover is open). */}
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-label={`Ask @claude to fix ${issue.repo}#${issue.number}`}
-          className="text-muted-foreground hover:text-foreground data-[state=open]:opacity-100 pointer-fine:opacity-0 pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:opacity-100"
-        >
-          <MessageSquarePlus data-icon="inline-start" />
-          <span className="hidden sm:inline">Ask @claude</span>
+        <Button variant="outline" size="sm" title="Ask @claude to fix this">
+          <Sparkles data-icon="inline-start" />
+          Ask @claude
         </Button>
       </PopoverTrigger>
       <PopoverContent className="space-y-2">
@@ -119,10 +136,10 @@ function AskClaude({ issue }: { issue: Issue }) {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
             }}
             rows={5}
-            className="w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="w-full resize-y rounded-md border border-field bg-background px-2 py-1.5 text-sm pointer-coarse:text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
         </label>
-        {!draft.includes(TRIGGER) && <p className="text-xs text-orange-text">The Action only answers comments containing {TRIGGER}.</p>}
+        {!draft.includes(TRIGGER) && <p className="text-xs text-amber">The Action only answers comments containing {TRIGGER}.</p>}
         {error && (
           <p role="alert" className="text-xs text-destructive">
             {error}
@@ -145,7 +162,7 @@ function SetupLine({ setup, repo }: { setup: ReturnType<typeof useClaudeSetup>; 
   if (!setup.data.ok) return <p className="text-xs text-destructive">Couldn't check the repo's workflows: {describe(setup.data.error)}</p>;
   if (setup.data.data) return null;
   return (
-    <p className="text-xs text-orange-text">
+    <p className="text-xs text-amber">
       No workflow in {repo} uses the Claude Action, so nothing would answer. Set it up by running{" "}
       <code className="font-mono">/install-github-app</code> in Claude Code in that repo.
     </p>

@@ -141,7 +141,7 @@ export type PullRequest = z.output<typeof pullRequestNode>;
 export type Issue = z.output<typeof issueNode>;
 export type ChecksState = "passing" | "failing" | "pending" | "none";
 
-function checkState(state: string | undefined): ChecksState {
+export function checkState(state: string | undefined): ChecksState {
   switch (state) {
     case "SUCCESS":
       return "passing";

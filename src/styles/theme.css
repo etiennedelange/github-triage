@@ -1,0 +1,142 @@
+/* This app's own look; see DESIGN.md. Two themes, set as <html data-theme> before first paint.
+   Surfaces are plain neutrals with a trace of the mood; a hue always means something (--tone, set by data-tone), but for pink, which is the app's own. */
+
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
+
+/* Metric-matched fallback: text barely moves when the web font swaps in. */
+@font-face {
+  font-family: "Plex Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 102%;
+  ascent-override: 100.5%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --font-sans: "IBM Plex Sans Variable", "Plex Fallback", ui-sans-serif, system-ui, sans-serif;
+  /* Numbers, slugs, paths, branches, diffs, quotas and keys. */
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 5px;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f7f6;
+  --bg-elevated: #ffffff;
+  --bg-highlight: #e6e6e5;
+  --line: #dededc;
+  --line-strong: #b0b0ae;
+  /* Round what you type in: 3:1 against the panel it's on. */
+  --line-field: #8a8a88;
+  --fg: #11161d;
+  --fg-body: #3b4553;
+  --fg-subtle: #535e6e;
+  --crimson: #b91c28;
+  --amber: #855000;
+  --blue: #0b5cc4;
+  --emerald: #0d6b3a;
+  --violet: #6438c4;
+  --slate: #535e6e;
+  /* The app's own colour: the filled button and the row you're on. It means neither good nor bad. */
+  --pink: #cc1f6d;
+  --on-pink: #ffffff;
+  --pink-wash: rgb(204 31 109 / 0.11);
+  --tint: 7%;
+  --mood-page: 5%;
+  --mood-panel: 4%;
+  --selection: rgb(11 92 196 / 0.18);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101114;
+  --bg-elevated: #08090b;
+  --bg-highlight: #1f2022;
+  --line: #28292c;
+  --line-strong: #404145;
+  --line-field: #6c6d71;
+  --fg: #e9edf3;
+  --fg-body: #b9c2cf;
+  --fg-subtle: #98a3b3;
+  --crimson: #ff7b75;
+  --amber: #eaa94a;
+  --blue: #6bb0ff;
+  --emerald: #4ec583;
+  --violet: #b99bff;
+  --slate: #98a3b3;
+  --pink: #ff5fa8;
+  --on-pink: #14060d;
+  --pink-wash: rgb(255 95 168 / 0.16);
+  --tint: 10%;
+  --mood-page: 6%;
+  --mood-panel: 5%;
+  --selection: rgb(107 176 255 / 0.3);
+}
+
+/* What `tone`, `tone-tint` and the like stand for inside an element. */
+[data-tone="crimson"] {
+  --tone: var(--crimson);
+}
+[data-tone="amber"] {
+  --tone: var(--amber);
+}
+[data-tone="blue"] {
+  --tone: var(--blue);
+}
+[data-tone="emerald"] {
+  --tone: var(--emerald);
+}
+[data-tone="violet"] {
+  --tone: var(--violet);
+}
+[data-tone="slate"] {
+  --tone: var(--slate);
+}
+
+@theme inline {
+  --color-tone: var(--tone);
+  --color-crimson: var(--crimson);
+  --color-amber: var(--amber);
+  --color-blue: var(--blue);
+  --color-emerald: var(--emerald);
+  --color-violet: var(--violet);
+  --color-pink-wash: var(--pink-wash);
+  --color-line-strong: var(--line-strong);
+  --color-fg-body: var(--fg-body);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+/* A wash of the tone over whatever is behind it. */
+@utility tone-tint {
+  background-color: color-mix(in srgb, var(--tone) var(--tint), transparent);
+}
+@utility tone-edge {
+  border-color: color-mix(in srgb, var(--tone) 38%, transparent);
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* No wait for a double tap, and no grey flash: buttons and rows have states of their own. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(h1, h2, h3, h4) {
+  text-wrap: balance;
+}
+:where(p, li, dd) {
+  text-wrap: pretty;
+}

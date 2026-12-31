@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { ITEM_FRAGMENTS } from "@/lib/github/fragments";
+import { ITEM_FRAGMENTS, PR_FRAGMENT } from "@/lib/github/fragments";
 import { graphql, rest, type GitHubAuth } from "@/lib/github/http";
 import {
   codeScanningAlert,
@@ -48,7 +48,7 @@ export async function fetchSubjects(auth: GitHubAuth, keys: SubjectKey[]): Promi
       decls.push(`$o${j}: String!, $r${j}: String!, $n${j}: Int!`);
       return `s${j}: repository(owner: $o${j}, name: $r${j}) { issueOrPullRequest(number: $n${j}) { ...PR ...Issue } }`;
     });
-    const query = `query (${decls.join(", ")}) {\n${fields.join("\n")}\n}\n${ITEM_FRAGMENTS}`;
+    const query = `query Subjects(${decls.join(", ")}) {\n${fields.join("\n")}\n}\n${ITEM_FRAGMENTS}`;
     const data = await graphql<Record<string, { issueOrPullRequest: unknown } | null>>(auth, query, vars, { partial: true });
     batch.forEach((key, j) => {
       const parsed = itemNode.safeParse(data?.[`s${j}`]?.issueOrPullRequest);
@@ -64,7 +64,7 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
   const data = await graphql<{ repository: { pullRequests: { nodes: unknown[] } } | null }>(
     auth,
     `
-      query ($o: String!, $r: String!) {
+      query OpenPrs($o: String!, $r: String!) {
         repository(owner: $o, name: $r) {
           pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) {
             nodes {
@@ -73,7 +73,7 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
           }
         }
       }
-      ${ITEM_FRAGMENTS}
+      ${PR_FRAGMENT}
     `,
     { o: owner, r: name },
   );
@@ -86,26 +86,40 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
  */
 export async function fetchRecentlyUpdated(auth: GitHubAuth, since: string): Promise<(PullRequest | Issue)[]> {
   const window = `archived:false updated:>=${since}`;
-  const data = await graphql<Record<"requested" | "reviewed" | "mine" | "assigned", { nodes: unknown[] }>>(
+  // GitHub charges by how many are asked for, and a check every two minutes finds a few at most.
+  let data = await searchRecent(auth, window, 10);
+  if (Object.values(data).some((s) => s.issueCount > s.nodes.length)) data = await searchRecent(auth, window, 50);
+  const seen = new Set<string>();
+  return Object.values(data)
+    .flatMap((s) => z.array(itemNode).parse(s.nodes))
+    .filter((i) => !seen.has(i.url) && seen.add(i.url));
+}
+
+const searchRecent = (auth: GitHubAuth, window: string, first: number) =>
+  graphql<Record<"requested" | "reviewed" | "mine" | "assigned", { issueCount: number; nodes: unknown[] }>>(
     auth,
     `
-      query ($requested: String!, $reviewed: String!, $mine: String!, $assigned: String!) {
-        requested: search(query: $requested, type: ISSUE, first: 30) {
+      query RecentlyUpdated($requested: String!, $reviewed: String!, $mine: String!, $assigned: String!, $first: Int!) {
+        requested: search(query: $requested, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...PR
           }
         }
-        reviewed: search(query: $reviewed, type: ISSUE, first: 30) {
+        reviewed: search(query: $reviewed, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...PR
           }
         }
-        mine: search(query: $mine, type: ISSUE, first: 30) {
+        mine: search(query: $mine, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...PR
           }
         }
-        assigned: search(query: $assigned, type: ISSUE, first: 30) {
+        assigned: search(query: $assigned, type: ISSUE, first: $first) {
+          issueCount
           nodes {
             ...Issue
           }
@@ -119,20 +133,16 @@ export async function fetchRecentlyUpdated(auth: GitHubAuth, since: string): Pro
       reviewed: `is:pr reviewed-by:@me ${window}`,
       mine: `is:pr author:@me ${window}`,
       assigned: `is:issue assignee:@me ${window}`,
+      first,
     },
   );
-  const seen = new Set<string>();
-  return Object.values(data)
-    .flatMap((s) => z.array(itemNode).parse(s.nodes))
-    .filter((i) => !seen.has(i.url) && seen.add(i.url));
-}
 
 /** Teams you're on, as "org/slug", so team review requests land in "review". Needs Members: read. */
 export async function fetchTeams(auth: GitHubAuth, login: string): Promise<string[]> {
   const data = await graphql<{ viewer: { organizations: { nodes: { login: string; teams: { nodes: { slug: string }[] } }[] } } }>(
     auth,
     `
-      query ($login: [String!]) {
+      query Teams($login: [String!]) {
         viewer {
           organizations(first: 50) {
             nodes {
