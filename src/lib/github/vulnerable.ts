@@ -1,0 +1,136 @@
+// Which packages an update brings in with a known vulnerability the old versions didn't have.
+// GitHub compares public repositories itself. It refuses private ones without a paid plan, so there the
+// lockfiles are compared here and GitHub's public advisories are asked about what's new.
+
+import { z } from "zod";
+
+import type { Update } from "@/lib/updates";
+
+import { raw, rest, type GitHubAuth } from "./http";
+
+const compared = z.array(
+  z.object({
+    change_type: z.string(),
+    name: z.string(),
+    vulnerabilities: z.array(z.object({ advisory_ghsa_id: z.string() })),
+  }),
+);
+const files = z.array(z.object({ filename: z.string() }));
+const advisories = z.array(
+  z.object({
+    ghsa_id: z.string(),
+    withdrawn_at: z.string().nullish(),
+    vulnerabilities: z.array(z.object({ package: z.object({ name: z.string().nullable() }).nullable() })).nullable(),
+  }),
+);
+const npmLock = z.object({
+  packages: z.record(z.string(), z.object({ name: z.string().optional(), version: z.string().optional(), link: z.boolean().optional() })),
+});
+
+type Found = { name: string; id: string };
+type Ecosystem = "npm" | "actions";
+
+/** An update that swaps one version for another with the same problem doesn't make anything worse. */
+function newOnes(added: Found[], removed: Found[]): string[] {
+  const had = new Set(removed.map((f) => `${f.name} ${f.id}`));
+  return [...new Set(added.filter((f) => !had.has(`${f.name} ${f.id}`)).map((f) => f.name))].toSorted();
+}
+
+/** Every `name@version` in a pnpm or npm lockfile. pnpm may keep two documents in one file. */
+export function lockedPackages(path: string, text: string): Set<string> {
+  const found = new Set<string>();
+  if (path.endsWith("package-lock.json")) {
+    for (const [at, { name, version, link }] of Object.entries(npmLock.parse(JSON.parse(text)).packages))
+      if (at.includes("node_modules/") && version && !link) found.add(`${name ?? at.split("node_modules/").at(-1)}@${version}`);
+    return found;
+  }
+  let inside = false;
+  for (const line of text.split("\n")) {
+    if (/^\S/.test(line)) inside = line.startsWith("packages:");
+    const key = inside && line.match(/^ {2}(['"]?)(@?[^@\s'"]+@\d[^\s'":(]*)[^\s]*\1:/)?.[2];
+    if (key) found.add(key);
+  }
+  return found;
+}
+
+/** Old versions GitHub has long listed. A lookup that doesn't return its own can't be trusted to have worked. */
+const PROBE: Record<Ecosystem, string> = { npm: "growl@1.9.2", actions: "tj-actions/changed-files@45.0.0" };
+const nameOf = (pkg: string) => pkg.slice(0, pkg.lastIndexOf("@"));
+/** Keeps the address well within what GitHub accepts. */
+const PER_LOOKUP = 80;
+const PAGE = 100;
+
+async function known(auth: GitHubAuth, ecosystem: Ecosystem, packages: string[]): Promise<Found[]> {
+  const probe = PROBE[ecosystem];
+  const chunks = Array.from({ length: Math.ceil(packages.length / PER_LOOKUP) }, (_, i) =>
+    packages.slice(i * PER_LOOKUP, (i + 1) * PER_LOOKUP),
+  );
+  const answers = await Promise.all(
+    chunks.map(async (chunk) => {
+      const names = new Set(chunk.map(nameOf));
+      if (names.has(nameOf(probe))) throw new Error("It contains the package that tests the lookup.");
+      const affects = [probe, ...chunk].map(encodeURIComponent).join(",");
+      const list = advisories.parse(await rest(auth, `/advisories?ecosystem=${ecosystem}&per_page=${PAGE}&affects=${affects}`));
+      const hits = list.flatMap((a) =>
+        (a.vulnerabilities ?? []).map((v) => ({ name: v.package?.name ?? "", id: a.ghsa_id, gone: a.withdrawn_at })),
+      );
+      if (list.length === PAGE || !hits.some((h) => h.name === nameOf(probe))) throw new Error("The advisories couldn't all be read.");
+      return hits.filter((h) => names.has(h.name) && !h.gone);
+    }),
+  );
+  return answers.flat();
+}
+
+type Pull = { repo: string; number: number; base: string; mergeBase: string; sha: string; updates: Update[] };
+
+async function fromComparison(auth: GitHubAuth, { repo, base, sha }: Pull): Promise<string[] | null> {
+  const list = await rest(auth, `/repos/${repo}/dependency-graph/compare/${base}...${sha}`).then(
+    (r) => compared.parse(r),
+    () => [],
+  );
+  // Nothing at all isn't an answer: an update changes something.
+  if (!list.length) return null;
+  const of = (type: string) =>
+    list.filter((d) => d.change_type === type).flatMap((d) => d.vulnerabilities.map((v) => ({ name: d.name, id: v.advisory_ghsa_id })));
+  return newOnes(of("added"), of("removed"));
+}
+
+async function fromFiles(auth: GitHubAuth, { repo, number, mergeBase, sha, updates }: Pull): Promise<string[] | null> {
+  const changed = files.parse(await rest(auth, `/repos/${repo}/pulls/${number}/files?per_page=${PAGE}`)).map((f) => f.filename);
+  if (changed.length === PAGE) return null;
+  if (changed.length && changed.every((f) => f.startsWith(".github/")))
+    return newOnes(
+      await known(
+        auth,
+        "actions",
+        updates.map((u) => `${u.name}@${u.version}`),
+      ),
+      [],
+    );
+  const locks = changed.filter((f) => /(^|\/)(pnpm-lock\.yaml|package-lock\.json)$/.test(f));
+  if (!locks.length) return null;
+  const read = async (ref: string) => {
+    const each = await Promise.all(
+      locks.map(async (f) =>
+        lockedPackages(f, await raw(auth, `/repos/${repo}/contents/${f.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`)),
+      ),
+    );
+    if (each.some((packages) => !packages.size)) throw new Error("A lockfile couldn't be read.");
+    return new Set(each.flatMap((packages) => [...packages]));
+  };
+  const [before, after] = await Promise.all([read(mergeBase), read(sha)]);
+  const added = await known(auth, "npm", [...after.difference(before)]);
+  return added.length ? newOnes(added, await known(auth, "npm", [...before.difference(after)])) : [];
+}
+
+/** Their names, or null when it couldn't be checked. */
+export async function newlyVulnerable(auth: GitHubAuth, pull: Pull): Promise<string[] | null> {
+  try {
+    return (await fromComparison(auth, pull)) ?? (await fromFiles(auth, pull));
+  } catch (e) {
+    console.error(
+      `github: couldn't check ${pull.repo}#${pull.number} for vulnerabilities: ${e instanceof Error ? e.message.slice(0, 200) : "unknown"}`,
+    );
+    return null;
+  }
+}
