@@ -23,6 +23,9 @@ export function firstRecap(days: Period, repos: string[], scanned: string[] = re
   };
 }
 
+/** How it ends: nothing is being read any more, and unless it stopped early, everything was. `last`: how far it was before. */
+export const finished = (recap: Recap, last: Making): Making => ({ ...last, reading: [], done: recap.stopped ? last.done : last.queue });
+
 /** Every repo, always in the order of the queue, so none changes place. */
 export function hubView(recap: Recap, { queue, reading, done }: Pick<Making, "queue" | "reading" | "done">): HubView {
   const found = new Map(recap.repos.map((r) => [r.repo, r]));
@@ -39,8 +42,8 @@ export function hubView(recap: Recap, { queue, reading, done }: Pick<Making, "qu
     const words = changes ? plural(changes, "change") : r ? "Read" : "Nothing new";
     return { repo, state: "done", words: risks ? `${risks} risky, ${words.toLowerCase()}` : words, changes, risky: risks > 0 };
   });
-  if (collecting) return { repos, done: recap.read, total: recap.total, what: "read" };
   const reviewed = recap.repos.filter((r) => r.review).length;
+  if (collecting || !reviewed) return { repos, done: recap.read, total: recap.total, what: "read" };
   return { repos, done: reviewed - active.size, total: reviewed, what: "reviewed" };
 }
 
