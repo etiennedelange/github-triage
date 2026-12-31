@@ -118,6 +118,7 @@ async function fromFiles(auth: GitHubAuth, { repo, number, mergeBase, sha, updat
   if (!changed.every((f) => LOCK.test(f) || ACTION.test(f) || MANIFEST.test(f))) return null;
   if (!locks.length && (!actions || changed.some((f) => MANIFEST.test(f)))) return null;
   const named = updates.map((u) => `${u.name}@${u.version}`);
+  // Only the new versions: one the old version shares is held as well, which is rare and errs on the safe side.
   const found = actions ? await known(auth, "actions", named) : [];
   if (!locks.length) return newOnes(found, []);
   const read = async (ref: string) => {
