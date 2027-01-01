@@ -43,7 +43,7 @@ function github(hidden: number[], { state = {}, runs = {} }: { state?: Record<st
   const asked: string[] = [];
   const fetch = (async (url: string, init?: RequestInit) => {
     if (url.endsWith("/graphql")) {
-      if ((init?.body as string).includes("DefaultBranches")) {
+      if ((init!.body as string).includes("DefaultBranches")) {
         return Response.json({
           data: { b0: { defaultBranchRef: { name: "main", target: { oid: "sha1", statusCheckRollup: null } } } },
           errors: [{ message: REFUSED, path: ["b0", "defaultBranchRef", "target", "statusCheckRollup"] }],
