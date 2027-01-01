@@ -46,7 +46,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Deal with it here",
-    text: "What you pick opens beside the list. Its first button is the next step, such as approve, merge or re-run. Approving, merging and commenting ask you first.",
+    text: "What you pick opens beside the list. Its first button is the next step, such as approve, assign or re-run. Approving and commenting ask you first.",
     target: find("#item header"),
   },
   {

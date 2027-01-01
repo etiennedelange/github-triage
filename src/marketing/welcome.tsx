@@ -21,8 +21,6 @@ import inboxDark from "./shots/inbox-dark.webp";
 import inboxLight from "./shots/inbox-light.webp";
 import inboxPhoneDark from "./shots/inbox-phone-dark.webp";
 import inboxPhoneLight from "./shots/inbox-phone-light.webp";
-import updatesDark from "./shots/updates-dark.webp";
-import updatesLight from "./shots/updates-light.webp";
 import { TryIt } from "./try-it";
 
 const WIDTH = "mx-auto w-full max-w-312 px-5 sm:px-8";
@@ -73,14 +71,13 @@ const GROUPS: [tone: Tone, name: string, what: string][] = [
   ["crimson", "Emergencies", "Leaked secrets and critical alerts"],
   ["blue", "Needs your review", "Pull requests where someone asked for you"],
   ["amber", "Your pull requests to fix", "Failing checks, conflicts and requested changes"],
-  ["emerald", "Ready to merge", "Approved, with every check passed"],
   ["slate", "Unassigned issues", "New on your repos, and nobody has them yet"],
-  ["violet", "Leftover branches", "Already merged or closed, or quiet for two weeks"],
+  ["violet", "Leftover branches", "Their pull request is closed, or they've been quiet for two weeks"],
 ];
 
 const KEYS: [keys: string[], what: string][] = [
   [["j", "k"], "Move through the list"],
-  [["m"], "Merge, after you confirm"],
+  [["o"], "Open it on GitHub"],
   [["a"], "Assign an issue to yourself"],
   [["f"], "Read at full width"],
   [["/"], "Find or run anything"],
@@ -99,8 +96,8 @@ const TRUST: [title: string, points: string[]][] = [
     "What it changes",
     [
       "Nothing on GitHub until you press a button",
-      "It asks before it approves, merges, comments or deletes",
-      "You merge the commit you were shown: if someone pushed since, GitHub refuses",
+      "It asks before it approves, comments or dismisses an alert",
+      "You approve the commit you were shown: if someone pushed since, GitHub refuses",
     ],
   ],
   [
@@ -108,6 +105,7 @@ const TRUST: [title: string, points: string[]][] = [
     [
       "Your GitHub token stays on the server and never reaches the browser",
       "Signing out deletes it",
+      "What the app stores for you is kept apart from everyone else's",
       "The source is public, so you can check all of this",
     ],
   ],
@@ -238,8 +236,8 @@ function Welcome() {
           <div className="grid gap-x-16 lg:grid-cols-2">
             <H2>Catch up on a week in one page</H2>
             <p className="mt-4 max-w-[58ch] text-lg leading-relaxed text-fg-body lg:mt-1">
-              Press Summarize to see what was merged in each repo, what broke and what got it passing again. Leaked secrets, unpinned
-              actions, skipped tests and other changes that could be unsafe are picked out for you.
+              Press Summarize to see what changed in each repo, what broke and what got it passing again. Leaked secrets, unpinned actions,
+              skipped tests and other changes that could be unsafe are picked out for you.
             </p>
           </div>
           <Shot
@@ -252,36 +250,22 @@ function Welcome() {
           />
         </section>
 
-        <section className={cn(WIDTH, "mt-28 grid gap-x-12 gap-y-20 sm:mt-36 lg:grid-cols-[1.5fr_1fr]")}>
-          <div>
+        <section className={cn(WIDTH, "mt-28 sm:mt-36")}>
+          <div className="grid gap-x-16 lg:grid-cols-2">
             <H2>One tree tells you how it's going</H2>
-            <Lead>
+            <p className="mt-4 max-w-[58ch] text-lg leading-relaxed text-fg-body lg:mt-1">
               It's full and green when little is open, and bare when a lot needs care. Health shows what moved it over the last 30 days, and
               what would help most now.
-            </Lead>
-            <Shot
-              className="mt-8"
-              dark={healthDark}
-              light={healthLight}
-              size={[2240, 1488]}
-              phone={{ dark: healthPhoneDark, light: healthPhoneLight, size: [780, 1408] }}
-              alt="The Health page: the tree, the score over time, what moved it and what would lift it most"
-            />
+            </p>
           </div>
-          <div>
-            <H2>Merge the boring updates</H2>
-            <Lead>
-              Safe updates finds Dependabot's small updates that passed every check and add no known vulnerability. You see the list, then
-              merge it in one go.
-            </Lead>
-            <Shot
-              className="mt-8"
-              dark={updatesDark}
-              light={updatesLight}
-              size={[896, 1248]}
-              alt="The Safe updates dialog: updates that can be merged, and the ones left for you with the reason"
-            />
-          </div>
+          <Shot
+            className="mt-10"
+            dark={healthDark}
+            light={healthLight}
+            size={[2240, 1488]}
+            phone={{ dark: healthPhoneDark, light: healthPhoneLight, size: [780, 1408] }}
+            alt="The Health page: the tree, the score over time, what moved it and what would lift it most"
+          />
         </section>
 
         <section className={cn(WIDTH, "mt-28 sm:mt-36")}>

@@ -86,14 +86,6 @@ try {
     await page.setViewportSize(PHONE);
     await shoot(page, page.locator("#stream"), `changes-phone-${theme}`);
     await page.setViewportSize(DESKTOP);
-
-    await page.goto(`${app.url}/?queue=incoming`);
-    await page
-      .getByRole("button", { name: /Safe updates/ })
-      .first()
-      .click();
-    await page.waitForTimeout(3000);
-    await shoot(page, page.locator("dialog[open], [role=dialog]").first(), `updates-${theme}`);
     await page.close();
   }
 } finally {
