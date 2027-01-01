@@ -39,7 +39,7 @@ writeFileSync(
       bin: { [root.name]: "local/cli.mjs" },
       files: ["local", "dist"],
       engines: { node: ">=22.19.0" },
-      dependencies: { miniflare: root.devDependencies.miniflare },
+      dependencies: { miniflare: root.devDependencies.miniflare, undici: root.devDependencies.undici },
     },
     null,
     2,

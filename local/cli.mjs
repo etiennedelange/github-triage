@@ -16,6 +16,8 @@ const WORKER = join(DIST, "github_triage");
 /** Always the same, as the browser keeps what you snoozed and your layout per address. */
 const PORT = 4733;
 const HOST = "127.0.0.1";
+/** The way out some networks and sandboxes ask for. They may also put the real token in place of a stand-in there. */
+const BEHIND_PROXY = Boolean(process.env.HTTPS_PROXY || process.env.https_proxy);
 
 const HELP = `GitHub Triage, on your own computer.
 
@@ -24,6 +26,8 @@ Usage: github-triage [options]
   --demo          Look around on made-up data. Needs no GitHub account.
   --orgs <list>   Organizations to cover besides your own account, such as acme,acme-labs
   --port <number> Another port than ${PORT}
+  --host <ip>     Listen elsewhere than on this computer only. In a container: 0.0.0.0,
+                  with the port published to 127.0.0.1
   --no-open       Don't open the browser
   --verbose       Show what the app logs
   --help          Show this
@@ -58,6 +62,7 @@ export function readOptions(argv) {
         demo: { type: "boolean", default: false },
         orgs: { type: "string", default: process.env.TRIAGE_OWNERS ?? "" },
         port: { type: "string", default: String(PORT) },
+        host: { type: "string", default: HOST },
         open: { type: "boolean", default: true },
         verbose: { type: "boolean", default: false },
         help: { type: "boolean", default: false },
@@ -94,7 +99,7 @@ function findToken() {
 }
 
 /** Whose token it is, and that it works, before anything opens. */
-async function whoAmI(token) {
+async function whoAmI(token, fetch) {
   const api = process.env.GITHUB_API_URL || "https://api.github.com";
   let res;
   try {
@@ -109,6 +114,25 @@ async function whoAmI(token) {
   if (!res.ok) throw new Problem(`GitHub answered with an error (${res.status}). Try again in a moment.`);
   const { id, login } = await res.json();
   return { id, login };
+}
+
+/** Node and the runtime don't look at the proxy settings themselves. */
+async function proxied() {
+  const [{ EnvHttpProxyAgent }, { fetch, Response }] = await Promise.all([import("undici"), import("miniflare")]);
+  const dispatcher = new EnvHttpProxyAgent();
+  /** @type {(input: any, init?: any) => Promise<any>} */
+  const go = (input, init) => fetch(input, { ...init, dispatcher });
+  return {
+    fetch: go,
+    /** What the runtime sends out. The answer arrives unpacked, so it mustn't say that it's packed. */
+    outboundService: async (request) => {
+      const res = await go(request);
+      const headers = new Headers(res.headers);
+      headers.delete("Content-Encoding");
+      headers.delete("Content-Length");
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers: [...headers] });
+    },
+  };
 }
 
 const isTaken = (port) =>
@@ -140,13 +164,13 @@ function modules() {
   return files.map((path) => ({ type: "ESModule", path }));
 }
 
-export async function start({ port, persist, bindings, verbose = false }) {
+export async function start({ host = HOST, port, persist, bindings, outboundService, verbose = false }) {
   if (!existsSync(join(WORKER, "index.js"))) throw new Problem("The app hasn't been built. Run: pnpm build");
   const config = JSON.parse(readFileSync(join(WORKER, "wrangler.json"), "utf8"));
   const { convertV4MiniflareOptions, Log, LogLevel, Miniflare } = await import("miniflare");
   const server = new Miniflare({
     ...convertV4MiniflareOptions({
-      host: HOST,
+      host,
       port,
       cf: false,
       log: new Log(LogLevel.ERROR),
@@ -159,6 +183,7 @@ export async function start({ port, persist, bindings, verbose = false }) {
       compatibilityDate: config.compatibility_date,
       compatibilityFlags: config.compatibility_flags,
       bindings,
+      ...(outboundService && { outboundService }),
       durableObjects: { HUB: { className: "Hub", useSQLite: true } },
       assets: {
         directory: join(DIST, "client"),
@@ -189,15 +214,20 @@ async function main() {
     console.log(`\nGitHub Triage, on made-up data: ${url}`);
   } else {
     const token = findToken();
-    const { id, login } = await whoAmI(token);
+    const proxy = BEHIND_PROXY ? await proxied() : undefined;
+    const { id, login } = await whoAmI(token, proxy?.fetch ?? fetch);
     const persist = dataDir(id);
     mkdirSync(persist, { recursive: true, mode: 0o700 });
     const bindings = { GITHUB_TOKEN: token, TRIAGE_OWNERS: options.orgs };
     if (process.env.GITHUB_API_URL) bindings.GITHUB_API_URL = process.env.GITHUB_API_URL;
-    server = await start({ ...options, persist, bindings });
+    server = await start({ ...options, persist, bindings, outboundService: proxy?.outboundService });
     console.log(`\nGitHub Triage, as ${login}: ${url}`);
   }
-  console.log("Only this computer can open it. Press Ctrl+C to stop.\n");
+  console.log(
+    options.host === HOST
+      ? "Only this computer can open it. Press Ctrl+C to stop.\n"
+      : `Listening on ${options.host}: anyone who can reach that port can use your GitHub sign-in. Press Ctrl+C to stop.\n`,
+  );
   if (options.open) openBrowser(url);
 
   const stop = () => void server.dispose().finally(() => process.exit(0));

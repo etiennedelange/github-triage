@@ -51,6 +51,7 @@
     "shadcn": "^4.24.1",
     "tailwindcss": "^4",
     "typescript": "^7",
+    "undici": "8.13.1",
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "wrangler": "4.177.0"

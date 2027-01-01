@@ -97,6 +97,8 @@ pnpm start                         # builds it, then opens http://localhost:4733
 - `--orgs acme,acme-labs` also covers the branches and alerts of organizations. `--help` lists the rest.
 - It uses `GH_TOKEN` or `GITHUB_TOKEN` if set, and otherwise the GitHub CLI's token. That one can usually write to your repos; the app only does so when you press a button for it. The token is kept in memory, sent to GitHub only, and never reaches the browser.
 - Only your own computer can open it: it listens on `127.0.0.1`, and refuses other addresses and other websites. Other programs on your computer could still open it.
+- In a container, add `--host 0.0.0.0` and publish the port to your own computer only, on the same number: `-p 127.0.0.1:4733:4733`. In a [Docker sandbox](https://docs.docker.com/sandboxes-cli/workflows/development/): `sbx ports <sandbox> --publish 4733:4733`. Anyone who can reach that port can use your GitHub sign-in.
+- It follows `HTTPS_PROXY` and `NO_PROXY`, and `NODE_EXTRA_CA_CERTS` for a proxy's certificate.
 - The lists and your history are kept in `~/.local/share/github-triage` (`~/Library/Application Support/github-triage` on macOS, `%LOCALAPPDATA%\github-triage` on Windows), in a folder per GitHub account. Delete it to start over.
 - It updates only while it runs and a tab is open, without webhooks: see [Realtime coverage](#realtime-coverage).
 - To update, `git pull && pnpm install`, then start it again.
