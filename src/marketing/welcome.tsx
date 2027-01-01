@@ -22,6 +22,7 @@ import inboxLight from "./shots/inbox-light.webp";
 import inboxPhoneDark from "./shots/inbox-phone-dark.webp";
 import inboxPhoneLight from "./shots/inbox-phone-light.webp";
 import { TryIt } from "./try-it";
+import { TOKEN_URL } from "../../local/token.mjs";
 
 const WIDTH = "mx-auto w-full max-w-312 px-5 sm:px-8";
 
@@ -124,7 +125,8 @@ const TRUST: [title: string, points: string[]][] = [
   [
     "What it changes",
     [
-      "Nothing on GitHub until you press a button",
+      "Nothing at all with a read-only token, which is what we recommend",
+      "With more access, nothing on GitHub until you press a button",
       "It asks before it approves, comments or dismisses an alert",
       "You approve the commit you were shown: if someone pushed since, GitHub refuses",
     ],
@@ -133,7 +135,7 @@ const TRUST: [title: string, points: string[]][] = [
     "Where it all stays",
     [
       "It runs on your computer, and only that computer can open it",
-      "It uses the GitHub CLI's sign-in, which goes to GitHub and nowhere else",
+      "Your token is kept in memory, and goes to GitHub and nowhere else",
       "There's no account with us, and nothing of yours reaches us",
       "The source is public, so you can check all of this",
     ],
@@ -144,8 +146,8 @@ const QUESTIONS: [question: string, answer: ReactNode][] = [
   [
     "Does it work with private repos and organizations?",
     <>
-      Yes, everything your GitHub sign-in can see. To cover an organization's branches and alerts as well, add it when you start:{" "}
-      <Code>pnpm start --orgs acme</Code>
+      Yes. A read-only token covers one owner: you, or one organization. To see both at once, use the GitHub CLI's sign-in and name the
+      organization: <Code>pnpm start --gh --orgs acme</Code>
     </>,
   ],
   [
@@ -161,8 +163,12 @@ const QUESTIONS: [question: string, answer: ReactNode][] = [
     "No. It shows what needs you and handles the quick decisions. For long reviews and everything else, each item opens on GitHub with one key.",
   ],
   [
-    "What can it do with my GitHub sign-in?",
-    "The GitHub CLI's sign-in can usually change your repos, as you can yourself. The app only writes when you press a button for it. For less, start it with a token of your own that can only read.",
+    "What can't it do with a read-only token?",
+    <>
+      It can't approve, comment, assign or re-run checks for you; each item still opens on GitHub with one key. GitHub also hides some check
+      results on private repos from these tokens, and the app says so where that happens. For all of it, start it with{" "}
+      <Code>pnpm start --gh</Code>. That uses the GitHub CLI's sign-in, which can usually change your repos, as you can yourself.
+    </>,
   ],
   ["What does it cost?", "Nothing. You can read, change and share the code; the license only rules out selling it as a competing product."],
   [
@@ -332,23 +338,19 @@ function Welcome() {
           <div>
             <H2 id="run-title">Run it on your computer</H2>
             <Lead>
-              There's nothing to sign up for. It opens in your browser and uses the sign-in the GitHub CLI already has, so your repos are
-              there from the start.
+              There's nothing to sign up for. You give it a token that can only read, so it can't change anything in your repos, and it
+              opens in your browser.
             </Lead>
             <p className="mt-6 text-[15px] text-fg-body">
               You need{" "}
               <a href="https://nodejs.org" className="text-blue underline underline-offset-4">
                 Node.js
               </a>{" "}
-              22.19 or newer,{" "}
+              22.19 or newer and{" "}
               <a href="https://pnpm.io/installation" className="text-blue underline underline-offset-4">
                 pnpm
-              </a>{" "}
-              and the{" "}
-              <a href="https://cli.github.com" className="text-blue underline underline-offset-4">
-                GitHub CLI
               </a>
-              , signed in with <Code>gh auth login</Code>.
+              .
             </p>
           </div>
           <ol className="min-w-0 space-y-7">
@@ -363,6 +365,13 @@ function Welcome() {
             <li>
               <h3 className="text-[17px] font-semibold">Start it</h3>
               <Command>pnpm start</Command>
+              <p className="mt-4 text-[15px] text-fg-body">
+                It asks for the token.{" "}
+                <a href={TOKEN_URL} className="text-blue underline underline-offset-4">
+                  Make one on GitHub
+                </a>{" "}
+                with the permissions already filled in, choose which repos it may read, and paste it.
+              </p>
               <p className="mt-4 text-[15px] text-fg-body">Or look around on made-up data first, without a GitHub account:</p>
               <Command>pnpm start --demo</Command>
             </li>

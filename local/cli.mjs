@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The app on your own computer: the same Worker and Hub as on Cloudflare, run by Cloudflare's open source runtime.
-// It answers on this machine only, and reads GitHub with the token `gh` already has. Plain JavaScript, as Node runs it
+// It answers on this machine only, and reads GitHub with a token you paste, or the one `gh` has. Plain JavaScript, as Node runs it
 // as it is from the published package (scripts/pack.ts).
 
 import { execFile, execFileSync } from "node:child_process";
@@ -8,8 +8,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
+import { TOKEN_URL } from "./token.mjs";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const WORKER = join(DIST, "github_triage");
@@ -24,6 +28,8 @@ const HELP = `GitHub Triage, on your own computer.
 Usage: github-triage [options]
 
   --demo          Look around on made-up data. Needs no GitHub account.
+  --gh            Use the GitHub CLI's sign-in, without asking. It can usually change your repos
+  --ask           Ask for a token, even if GH_TOKEN is set
   --orgs <list>   Organizations to cover besides your own account, such as acme,acme-labs
   --port <number> Another port than ${PORT}
   --host <ip>     Listen elsewhere than on this computer only. In a container: 0.0.0.0,
@@ -32,7 +38,8 @@ Usage: github-triage [options]
   --verbose       Show what the app logs
   --help          Show this
 
-It uses GH_TOKEN or GITHUB_TOKEN if set, and otherwise the GitHub CLI's token (gh auth login).
+It asks for a token that can only read, and keeps it in memory. To skip the question, set
+GH_TOKEN, or add --gh.
 `;
 
 /** Something the person can put right: said without a stack trace. */
@@ -60,6 +67,8 @@ export function readOptions(argv) {
       args: argv,
       options: {
         demo: { type: "boolean", default: false },
+        gh: { type: "boolean", default: false },
+        ask: { type: "boolean", default: false },
         orgs: { type: "string", default: process.env.TRIAGE_OWNERS ?? "" },
         port: { type: "string", default: String(PORT) },
         host: { type: "string", default: HOST },
@@ -74,31 +83,93 @@ export function readOptions(argv) {
   }
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Problem(`${values.port} isn't a port number.`);
+  if (values.gh && values.ask) throw new Problem("Use --gh or --ask, not both.");
   return { ...values, port };
 }
 
-function findToken() {
-  const set = process.env.GH_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim();
-  if (set) return set;
+/** The GitHub CLI's, or undefined if it's not installed or not signed in. */
+function ghToken() {
   try {
+    // Not the one in GH_TOKEN, which `gh` would otherwise repeat.
+    const { GH_TOKEN: _, GITHUB_TOKEN: __, ...env } = process.env;
     const token = execFileSync("gh", ["auth", "token", "--hostname", "github.com"], {
       encoding: "utf8",
+      env,
       stdio: ["ignore", "pipe", "ignore"],
     });
-    if (token.trim()) return token.trim();
+    return token.trim() || undefined;
   } catch {
-    // Not installed, or not signed in: the same steps put both right.
+    return undefined;
   }
-  throw new Problem(
-    "No GitHub sign-in found on this computer.\n\n" +
-      "  1. Install the GitHub CLI: https://cli.github.com\n" +
-      "  2. Sign in: gh auth login\n" +
-      "  3. Run this again\n\n" +
-      "To look around first, add --demo.",
-  );
 }
 
-/** Whose token it is, and that it works, before anything opens. */
+const CAN_ASK = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+/**
+ * What's typed isn't shown, and never reaches the shell's history.
+ * @returns {Promise<string>}
+ */
+function ask(question) {
+  return new Promise((resolve) => {
+    process.stdout.write(question);
+    const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
+    const input = createInterface({ input: process.stdin, output: silent, terminal: true });
+    let answered = false;
+    input.question("", (answer) => {
+      answered = true;
+      input.close();
+      console.log();
+      resolve(answer.trim());
+    });
+    // Ctrl+C or Ctrl+D.
+    input.once("close", () => {
+      if (answered) return;
+      console.log();
+      process.exit(130);
+    });
+  });
+}
+
+/** @returns {Promise<{ token: string, from: "env" | "gh" | "asked" }>} */
+async function findToken({ gh, ask: always }) {
+  const set = process.env.GH_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim();
+  if (gh) {
+    const token = ghToken();
+    if (token) return { token, from: "gh" };
+    throw new Problem("The GitHub CLI isn't installed, or not signed in. Run gh auth login, or leave out --gh to paste a token.");
+  }
+  if (set && !always) return { token: set, from: "env" };
+  if (!CAN_ASK) throw new Problem("There's no GitHub token. Set GH_TOKEN, or add --gh to use the GitHub CLI's sign-in.");
+  return askForToken();
+}
+
+/** @returns {Promise<{ token: string, from: "gh" | "asked" }>} */
+async function askForToken() {
+  const token = ghToken();
+  console.log(
+    "\nUse a token that can only read, so nothing here can change your repos.\n\n" +
+      `  1. Open this page. The permissions are filled in:\n\n     ${TOKEN_URL}\n\n` +
+      "  2. Under Repository access, choose All repositories, or the ones you want\n" +
+      "  3. Generate the token, and copy it\n",
+  );
+  const pasted = await ask(
+    token
+      ? "Paste it here, or press Enter to use the GitHub CLI's sign-in, which can usually change your repos: "
+      : "Paste it here (it won't show), then press Enter: ",
+  );
+  if (pasted) return { token: pasted, from: "asked" };
+  if (token) return { token, from: "gh" };
+  throw new Problem("No token. Run this again when you have one, or add --demo to look around first.");
+}
+
+/** What's known about what the token may do. Only GitHub knows the permissions of a fine-grained one. */
+export function describeToken(token, from) {
+  if (from === "gh") return "Using the GitHub CLI's sign-in, which can usually change your repos.";
+  if (token.startsWith("github_pat_")) return "Using a fine-grained token: it can do what you allowed when you made it.";
+  return `Using ${from === "env" ? "the token in GH_TOKEN or GITHUB_TOKEN" : "the token you pasted"}. It may be able to change your repos.`;
+}
+
+/** Whose token it is, or undefined if GitHub doesn't accept it. Asked before anything opens. */
 async function whoAmI(token, fetch) {
   const api = process.env.GITHUB_API_URL || "https://api.github.com";
   let res;
@@ -110,7 +181,7 @@ async function whoAmI(token, fetch) {
   } catch (err) {
     throw new Problem("Couldn't reach GitHub. Check your connection, then try again.", { cause: err });
   }
-  if (res.status === 401) throw new Problem("GitHub didn't accept the token. Run gh auth login, or replace GH_TOKEN, then try again.");
+  if (res.status === 401) return undefined;
   if (!res.ok) throw new Problem(`GitHub answered with an error (${res.status}). Try again in a moment.`);
   const { id, login } = await res.json();
   return { id, login };
@@ -213,20 +284,34 @@ async function main() {
     server = await start({ ...options, bindings: { MOCK_GITHUB: "1", TRIAGE_OWNERS: "acme,acme-international" } });
     console.log(`\nGitHub Triage, on made-up data: ${url}`);
   } else {
-    const token = findToken();
+    let { token, from } = await findToken(options);
     const proxy = BEHIND_PROXY ? await proxied() : undefined;
-    const { id, login } = await whoAmI(token, proxy?.fetch ?? fetch);
+    let owner = await whoAmI(token, proxy?.fetch ?? fetch);
+    if (!owner && from === "env" && CAN_ASK) {
+      console.log("\nGitHub didn't accept the token in GH_TOKEN or GITHUB_TOKEN. In a sandbox it can be a stand-in for one.");
+      ({ token, from } = await askForToken());
+      owner = await whoAmI(token, proxy?.fetch ?? fetch);
+    }
+    if (!owner) {
+      const fix = {
+        gh: "Run gh auth login, then try again.",
+        asked: "Check that you copied all of it and that it hasn't expired, then try again.",
+        env: "Replace GH_TOKEN or GITHUB_TOKEN, then try again.",
+      }[from];
+      throw new Problem(`GitHub didn't accept the token. ${fix}`);
+    }
+    const { id, login } = owner;
     const persist = dataDir(id);
     mkdirSync(persist, { recursive: true, mode: 0o700 });
     const bindings = { GITHUB_TOKEN: token, TRIAGE_OWNERS: options.orgs };
     if (process.env.GITHUB_API_URL) bindings.GITHUB_API_URL = process.env.GITHUB_API_URL;
     server = await start({ ...options, persist, bindings, outboundService: proxy?.outboundService });
-    console.log(`\nGitHub Triage, as ${login}: ${url}`);
+    console.log(`\nGitHub Triage, as ${login}: ${url}\n${describeToken(token, from)}`);
   }
   console.log(
     options.host === HOST
       ? "Only this computer can open it. Press Ctrl+C to stop.\n"
-      : `Listening on ${options.host}: anyone who can reach that port can use your GitHub sign-in. Press Ctrl+C to stop.\n`,
+      : `Listening on ${options.host}: anyone who can reach that port can use your GitHub token. Press Ctrl+C to stop.\n`,
   );
   if (options.open) openBrowser(url);
 

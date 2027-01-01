@@ -57,7 +57,8 @@ const prResponse = z.object({
           z.object({
             commit: z.object({
               statusCheckRollup: z
-                .object({ contexts: z.object({ totalCount: z.number(), nodes: z.array(contextNode.nullable()) }) })
+                // Left out when GitHub hid them.
+                .object({ contexts: z.object({ totalCount: z.number(), nodes: z.array(contextNode.nullable()) }).optional() })
                 .nullable(),
             }),
           }),

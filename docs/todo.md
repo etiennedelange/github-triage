@@ -24,7 +24,7 @@ tags: [todo, publishing, merging, permissions]
 
 ## Where it stands
 
-The code can merge a pull request (`m`), approve and merge, merge all safe updates, and delete or archive a branch. On the live site GitHub refuses all of these, because the GitHub App has read-only access to Contents ([D-011](decisions.md)). In the local version they do work, as the GitHub CLI's token can usually write. The buttons still show on the live site: whether **Merge** is offered depends on your own role in the repo, not on what the App may do. Safe updates does notice, and only lists the updates with links to GitHub.
+The code can merge a pull request (`m`), approve and merge, merge all safe updates, and delete or archive a branch. On the live site GitHub refuses all of these, because the GitHub App has read-only access to Contents ([D-011](decisions.md)). In the local version they only work with a token that can write, such as the GitHub CLI's (`--gh`), and not with the recommended read-only one. The buttons still show on the live site and with a read-only token: whether **Merge** is offered depends on your own role in the repo, not on what the App may do. Safe updates does notice, and only lists the updates with links to GitHub.
 
 The landing page and the tour don't mention merging, so they promise nothing that fails.
 

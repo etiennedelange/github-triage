@@ -34,9 +34,9 @@ export function securityNotice(security: Loaded<SecurityReport>, repo: string | 
         <p role="status" className={"flex items-start gap-1.5 text-amber"}>
           <TriangleAlert aria-hidden className="mt-px size-3 shrink-0" />
           <span className="min-w-0">
-            Some scanners returned 403, so their results are missing from this list. If you use a gh CLI token locally, run{" "}
-            <code className="font-mono">gh auth refresh -s security_events</code>. With a fine-grained token, grant read access to
-            Dependabot alerts, code scanning alerts and secret scanning alerts.
+            GitHub refused to show some alerts, so they're missing from this list. Give your token read access to Dependabot alerts, code
+            scanning alerts and secret scanning alerts. With the GitHub CLI's sign-in, run{" "}
+            <code className="font-mono">gh auth refresh -s security_events</code>.
           </span>
         </p>
       )}

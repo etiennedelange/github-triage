@@ -1,6 +1,6 @@
 # GitHub Triage
 
-One pane for everything on GitHub that's waiting on you: pull requests, issues and security alerts. It runs on your own computer with the GitHub CLI's sign-in, or [on your own Cloudflare account](#deploying-to-cloudflare), where changes on GitHub show within a couple of seconds.
+One pane for everything on GitHub that's waiting on you: pull requests, issues and security alerts. It runs on your own computer with a token that can only read, or [on your own Cloudflare account](#deploying-to-cloudflare), where changes on GitHub show within a couple of seconds.
 
 > **Shared as-is.** I built this for my own projects. There's no hosted version to sign up for: everyone runs their own copy, under the [license](#license). On a deployed copy, only the GitHub accounts you list can sign in (`ALLOWED_USER_IDS`), normally just your own. If you list more, each one's data is [kept apart](#who-sees-what).
 
@@ -85,7 +85,7 @@ Who can sign in is set by `ALLOWED_USER_IDS`. Anyone else is told that their acc
 
 ## Running it
 
-You need Node.js 22.19 or newer, pnpm and the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+You need Node.js 22.19 or newer and pnpm.
 
 ```sh
 git clone https://github.com/etiennedelange/github-triage.git
@@ -93,11 +93,21 @@ cd github-triage && pnpm install
 pnpm start                         # builds it, then opens http://localhost:4733
 ```
 
+It asks for a token and links to GitHub's form for a **read-only** one, with the permissions filled in. Choose which repos it may read, then paste it. Nothing in the app can change GitHub with it.
+
+What a read-only token leaves out:
+
+- **Buttons that write**, such as approving and commenting: GitHub refuses them. Open the item on GitHub instead.
+- **Some check results on private repos.** GitHub doesn't show checks to fine-grained tokens there. The app then reads the Actions runs, and whether GitHub would merge the pull request cleanly. If neither settles it, it says **CI: Not visible** and doesn't list the pull request as ready to merge.
+- **Other owners' private repos.** One token covers you or one organization.
+
+`pnpm start --gh` leaves nothing out. It uses the [GitHub CLI](https://cli.github.com)'s sign-in, which can usually write to all your repos; the app only does so when you press a button for it.
+
 - `pnpm start --demo` runs it on made-up data, with no GitHub account.
-- `--orgs acme,acme-labs` also covers the branches and alerts of organizations. `--help` lists the rest.
-- It uses `GH_TOKEN` or `GITHUB_TOKEN` if set, and otherwise the GitHub CLI's token. That one can usually write to your repos; the app only does so when you press a button for it. The token is kept in memory, sent to GitHub only, and never reaches the browser.
+- `--gh --orgs acme,acme-labs` also covers the branches and alerts of organizations. `--help` lists the rest.
+- The token is kept in memory, sent to GitHub only, and never reaches the browser. So it asks each time; to skip that, set `GH_TOKEN` or `GITHUB_TOKEN` (`--ask` asks anyway).
 - Only your own computer can open it: it listens on `127.0.0.1`, and refuses other addresses and other websites. Other programs on your computer could still open it.
-- In a container, add `--host 0.0.0.0` and publish the port to your own computer only, on the same number: `-p 127.0.0.1:4733:4733`. In a [Docker sandbox](https://docs.docker.com/sandboxes-cli/workflows/development/): `sbx ports <sandbox> --publish 4733:4733`. Anyone who can reach that port can use your GitHub sign-in.
+- In a container, add `--host 0.0.0.0` and publish the port to your own computer only, on the same number: `-p 127.0.0.1:4733:4733`. In a [Docker sandbox](https://docs.docker.com/sandboxes-cli/workflows/development/): `sbx ports <sandbox> --publish 4733:4733`. Anyone who can reach that port can use your GitHub token.
 - It follows `HTTPS_PROXY` and `NO_PROXY`, and `NODE_EXTRA_CA_CERTS` for a proxy's certificate.
 - The lists and your history are kept in `~/.local/share/github-triage` (`~/Library/Application Support/github-triage` on macOS, `%LOCALAPPDATA%\github-triage` on Windows), in a folder per GitHub account. Delete it to start over.
 - It updates only while it runs and a tab is open, without webhooks: see [Realtime coverage](#realtime-coverage).

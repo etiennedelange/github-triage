@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import { withHiddenChecks } from "@/lib/github/checks";
 import { ITEM_FRAGMENTS, PR_FRAGMENT } from "@/lib/github/fragments";
 import { graphql, rest, type GitHubAuth } from "@/lib/github/http";
 import {
@@ -55,7 +56,12 @@ export async function fetchSubjects(auth: GitHubAuth, keys: SubjectKey[]): Promi
       out.set(key, parsed.success ? parsed.data : null);
     });
   }
-  return out;
+  const items = await withHiddenChecks(
+    auth,
+    [...out.values()].filter((i) => i !== null),
+  );
+  const byUrl = new Map(items.map((i) => [i.url, i]));
+  return new Map([...out].map(([key, item]) => [key, item && (byUrl.get(item.url) ?? item)]));
 }
 
 /** Every open PR in a repo, after its default branch moved (mergeability may have flipped). */
@@ -77,7 +83,7 @@ export async function fetchOpenPrs(auth: GitHubAuth, repo: string): Promise<Pull
     `,
     { o: owner, r: name },
   );
-  return z.array(pullRequestNode).parse(data.repository?.pullRequests.nodes ?? []);
+  return withHiddenChecks(auth, z.array(pullRequestNode).parse(data.repository?.pullRequests.nodes ?? []));
 }
 
 /**
@@ -90,9 +96,10 @@ export async function fetchRecentlyUpdated(auth: GitHubAuth, since: string): Pro
   let data = await searchRecent(auth, window, 10);
   if (Object.values(data).some((s) => s.issueCount > s.nodes.length)) data = await searchRecent(auth, window, 50);
   const seen = new Set<string>();
-  return Object.values(data)
+  const items = Object.values(data)
     .flatMap((s) => z.array(itemNode).parse(s.nodes))
     .filter((i) => !seen.has(i.url) && seen.add(i.url));
+  return withHiddenChecks(auth, items);
 }
 
 const searchRecent = (auth: GitHubAuth, window: string, first: number) =>

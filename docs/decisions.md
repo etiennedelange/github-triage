@@ -103,6 +103,15 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Date:** 2027-01-01
 - **Status:** accepted
 - **Decided by:** owner chose the local version, free and with sponsorship; the way it runs was proposed by Claude
-- **Decision:** There is no hosted version to sign up for. `local/cli.mjs` runs the built Worker and Hub in workerd, through miniflare, on `127.0.0.1` with the GitHub CLI's token. Hosting a copy on Cloudflare stays possible.
+- **Decision:** There is no hosted version to sign up for. `local/cli.mjs` runs the built Worker and Hub in workerd, through miniflare, on `127.0.0.1`. Hosting a copy on Cloudflare stays possible.
 - **Why:** People won't give a stranger's server access to their private code, and the owner doesn't want to pay for others' use. Running the same build keeps one code base; the price is a runtime of about 150 MB. A shared GitHub App wouldn't help, as its owner can reach every repo it's installed on.
 - **Affects:** `local/`, `scripts/pack.ts`, `src/marketing/`, `src/worker/index.ts` (the live connection now always needs the app's own origin), README
+
+## D-016: A read-only token is the recommended way in
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner; how the app asks for it, and how it reads hidden checks, were proposed by Claude
+- **Decision:** The local version asks for a fine-grained token when it starts and links to GitHub's form with read access filled in. It isn't saved. The GitHub CLI's sign-in is only used when asked for: with `--gh`, or by pressing Enter at the question. Checks that GitHub hides from such a token are read from the Actions runs and from whether GitHub would merge the pull request cleanly; what neither settles is "Not visible", and never counts as ready to merge.
+- **Why:** The CLI's token can change every repo its owner can. The owner didn't want to give that to a sandbox, and others won't want to give it to an app they don't know. GitHub doesn't offer the Checks permission for these tokens, and one hidden result would otherwise fail a whole list.
+- **Affects:** `local/`, `src/lib/github/checks.ts`, `src/lib/github/http.ts`, `src/marketing/welcome.tsx`, README

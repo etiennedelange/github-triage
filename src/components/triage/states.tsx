@@ -59,7 +59,7 @@ export function ErrorCard({ error, compact, oauth, onRetry }: { error: Failure; 
   const explain = rejected
     ? oauth
       ? "The token was revoked or has expired. Sign in again."
-      : "The token was revoked or has expired. Run gh auth login, or replace the token you set, then start the app again."
+      : "The token was revoked or has expired. Start the app again with a new one."
     : backAt
       ? `GitHub's request limit is used up until ${backAt}. This loads by itself after that.`
       : error.kind === "github"
