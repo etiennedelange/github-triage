@@ -30,7 +30,7 @@ export const queryClient = new QueryClient({
 /** A 401 means the session ended: go sign in again rather than render an error. */
 export async function json<T>(res: ClientResponse<T>): Promise<T> {
   if (res.status === 401) {
-    window.location.assign("/auth/login");
+    window.location.assign("/signin?reason=ended");
     return new Promise<never>(() => {});
   }
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);

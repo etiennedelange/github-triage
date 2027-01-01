@@ -6,7 +6,7 @@ import { csrf } from "hono/csrf";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
-import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
+import { handleAuth, sessionLogin, unauthenticated, wantsPage } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
 import { hubFor, isMocked, splitList, type EdgeEnv } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
@@ -139,11 +139,30 @@ app.post("/api/github/webhook", async (c) => {
   return c.body(null, 202);
 });
 
-// The service worker has nothing private in it, and a sign-in redirect would fail its update check.
-app.get("/sw.js", (c) => c.env.ASSETS.fetch(c.req.raw));
+// Files with nothing private in them. The service worker's update check would fail on a sign-in redirect.
+for (const file of ["/sw.js", "/favicon.svg", "/favicon.ico", "/apple-touch-icon.png", "/og-image.png"]) {
+  app.get(file, (c) => c.env.ASSETS.fetch(c.req.raw));
+}
+// Scripts, styles, fonts and the landing page's pictures: the source is public, your data only comes from /api.
+app.get("/assets/*", async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  // A file from an older build: the SPA fallback would answer with a page.
+  return res.headers.get("Content-Type")?.includes("text/html") ? c.notFound() : res;
+});
+
+/** The landing page, for anyone. */
+const landing = (c: Context<AppEnv>) => c.env.ASSETS.fetch(new Request(new URL("/welcome", c.req.url), c.req.raw));
+app.get("/welcome", landing);
+
+app.get("/signin", async (c) => {
+  // Previews show the screen too, though there's nobody to sign in.
+  const signedIn = !isMocked(c.env) && c.env.GITHUB_CLIENT_ID && (await sessionLogin(c.req.raw, c.env));
+  return signedIn ? c.redirect("/") : c.env.ASSETS.fetch(c.req.raw);
+});
 
 app.all("/auth/*", async (c) => {
-  if (isMocked(c.env)) return c.redirect("/"); // nobody to sign in
+  // Nobody to sign in: made-up data, or your own token on this machine.
+  if (isMocked(c.env) || (!c.env.GITHUB_CLIENT_ID && isLocalhost(c.req.url))) return c.redirect("/");
   const res = await handleAuth(c.req.raw, c.env, {
     saveTokens: (t) => hubFor(c.env, t.login).saveTokens(t),
     signOut: async () => {
@@ -154,7 +173,7 @@ app.all("/auth/*", async (c) => {
   return res ?? c.notFound();
 });
 
-// Everything else, including the app's own files, needs a session.
+// Everything else, the app's page and its API, needs a session.
 app.use("*", async (c, next) => {
   // Made-up data only, so previews are open to anyone with the link.
   if (isMocked(c.env)) {
@@ -167,7 +186,11 @@ app.use("*", async (c, next) => {
     return next();
   }
   const login = await sessionLogin(c.req.raw, c.env);
-  if (!login) return unauthenticated(c.req.raw);
+  if (!login) {
+    const { pathname, search } = new URL(c.req.url);
+    // The bare address is what people pass on; a link into the app means you have an account.
+    return pathname === "/" && !search && wantsPage(c.req.raw) ? landing(c) : unauthenticated(c.req.raw);
+  }
   c.set("login", login);
   return next();
 });

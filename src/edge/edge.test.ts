@@ -40,7 +40,7 @@ describe("session cookie", () => {
   it("redirects page loads to sign-in and 401s everything else", () => {
     const page = unauthenticated(new Request("https://t.dev/?repo=a/b", { headers: { Accept: "text/html" } }));
     expect(page.status).toBe(302);
-    expect(page.headers.get("Location")).toBe("https://t.dev/auth/login");
+    expect(page.headers.get("Location")).toBe("https://t.dev/signin");
     expect(unauthenticated(new Request("https://t.dev/api/live")).status).toBe(401);
     expect(unauthenticated(new Request("https://t.dev/", { method: "POST", headers: { Accept: "text/html" } })).status).toBe(401);
   });
@@ -73,14 +73,24 @@ describe("OAuth callback", () => {
   it("rejects a state mismatch without talking to GitHub", async () => {
     const fetch = github("octocat");
     const res = (await handleAuth(callback("abc", "evil"), env, { saveTokens: vi.fn(), signOut: vi.fn(), fetch }))!;
-    expect(res.status).toBe(400);
+    expect(res.headers.get("Location")).toBe("/signin?reason=expired");
+    expect(res.headers.get("Set-Cookie")).not.toContain("__Host-session");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the sign-in screen if you cancel on GitHub", async () => {
+    const fetch = github("octocat");
+    const req = new Request("https://t.dev/auth/callback?error=access_denied&state=abc");
+    const res = (await handleAuth(req, env, { saveTokens: vi.fn(), signOut: vi.fn(), fetch }))!;
+    expect(res.headers.get("Location")).toBe("/signin?reason=cancelled");
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("refuses logins not on the allowlist and stores nothing", async () => {
     const saveTokens = vi.fn();
     const res = (await handleAuth(callback(), env, { saveTokens, signOut: vi.fn(), fetch: github("mallory") }))!;
-    expect(res.status).toBe(403);
+    expect(res.headers.get("Location")).toBe("/signin?reason=denied");
+    expect(res.headers.get("Set-Cookie")).not.toContain("__Host-session");
     expect(saveTokens).not.toHaveBeenCalled();
   });
 

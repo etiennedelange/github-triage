@@ -75,6 +75,14 @@ Approving, merging (one or all safe updates), requesting changes, commenting, ar
 - **Revoke key** opens the provider's key page (or GitHub's alert): GitHub has no API to revoke someone else's key.
 - All of these only need the permission if you use them. Without any, the app still works read-only.
 
+## First visit
+
+- **Landing page** (`/welcome`, and `/` while you're signed out): what the app does, with real screenshots and a small inbox to try. This is the link to give people.
+- **Sign-in screen** (`/signin`): where a link into the app leads while you're signed out, and where you land after signing out or when signing in fails, with the reason.
+- **Tour**: starts by itself the first time you open the inbox in a browser. It lights up five places on the real screen (four on small ones) and can be skipped at any step, also with `Esc`. Take it again from the menu under your picture, or with **Take the tour** in the command palette.
+
+Who can sign in is still set by `ALLOWED_LOGINS`. Anyone else is told that their account doesn't have access yet.
+
 ## Running it
 
 ```sh
@@ -158,12 +166,13 @@ The browser app is a static Vite + React SPA. The Worker (`src/worker/index.ts`,
 | Path                                                                                                                                                      | What it does                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `/auth/login`, `/auth/callback`, `/auth/logout`                                                                                                           | GitHub App OAuth. Only logins in `ALLOWED_LOGINS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser.  |
-| `/api/github/webhook`                                                                                                                                     | GitHub App webhooks, verified with `X-Hub-Signature-256`. The only path that doesn't need a session.                          |
+| `/api/github/webhook`                                                                                                                                     | GitHub App webhooks, verified with `X-Hub-Signature-256`. Needs no session.                                                   |
 | `/api/inbox`, `/api/security`, `/api/branches`, `/api/workflows`, `/api/workflows/jobs`, `/api/recap`, `/api/rate-limits`, `/api/refresh`, `/api/session` | JSON for the app, each a single call to the Hub. Typed end to end with Hono RPC (`src/client/api.ts`).                        |
 | `/api/pr`, `/api/issue`, `/api/alert`, `/api/assignees`                                                                                                   | What the inspector shows about one item, read when you select it.                                                             |
 | `/api/action`                                                                                                                                             | The only path that changes anything on GitHub. Same-origin POSTs only, each checked against the list in `src/lib/actions.ts`. |
 | `/api/live`                                                                                                                                               | The dashboard's WebSocket.                                                                                                    |
-| everything else                                                                                                                                           | The SPA's static files, behind the session check.                                                                             |
+| `/welcome`, `/signin`, `/assets/*`                                                                                                                        | The landing page, the sign-in screen and the built scripts, styles and pictures. Public: they hold no data.                   |
+| everything else                                                                                                                                           | The app's page, behind the session check. Signed out, `/` shows the landing page and anything else goes to `/signin`.         |
 
 The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds your OAuth tokens and refreshes them. Refresh tokens are single-use, so there's exactly one place that refreshes. It also holds the open tabs' WebSockets, which hibernate so idle tabs cost nothing, and it turns changes into small updates:
 
@@ -196,7 +205,7 @@ The browser overlays these updates on the snapshot it fetched. A change is shown
 
 To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second GitHub App whose callback is `http://localhost:5173/auth/callback`. After changing bindings in `wrangler.jsonc`, run `pnpm cf-typegen`.
 
-**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets an hour after your first change. Anyone with the link can open one. Production never sets `MOCK_GITHUB`.
+**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets an hour after your first change. Anyone with the link can open one: the app and its tour at `/`, the landing page at `/welcome`, the sign-in screen at `/signin`. Production never sets `MOCK_GITHUB`.
 
 ### Claude's review (optional)
 

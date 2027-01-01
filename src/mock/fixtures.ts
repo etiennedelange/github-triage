@@ -531,7 +531,7 @@ export const scores = (): Reading[] =>
       [6 * 24, 44.4, { id: "main", by: -1, repo: `${VIEWER}/dotfiles` }],
       [4 * 24, 38.4, { id: "main", by: 1, repo: "acme/mobile" }],
       [2 * 24 + 5, 44.5, { id: "critical", by: -1, repo: "acme/api" }, { id: "merge", by: -1, repo: "acme/api" }],
-      [8, 38.5, { id: "critical", by: 1, repo: "acme/api" }],
+      [8, 38.2, { id: "critical", by: 1, repo: "acme/api" }],
     ] satisfies [number, number, ...Why[]][]
   ).map(([hours, value, ...why], i) => ({ at: Date.parse(ago(hours)), value, why: i ? why : undefined }));
 

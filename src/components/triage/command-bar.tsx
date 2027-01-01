@@ -13,6 +13,7 @@ import { useWorkbench } from "./context";
 import { openDialog } from "./dialogs-store";
 import { snooze } from "./inspector";
 import { itemActions } from "./item-actions";
+import { startTour } from "./tour";
 
 type Command = Entry & { kind: string; run: () => void };
 
@@ -95,6 +96,7 @@ export function CommandBar({ filters, repos }: { filters: Filters; repos: string
       run: () => setFilters({ hideBots: !filters.hideBots }),
     },
     { id: "refresh", kind: "Run", title: "Sync with GitHub", detail: "reload refresh update", run: () => void sync() },
+    { id: "tour", kind: "Run", title: "Take the tour", detail: "help guide tutorial", run: startTour },
     ...repos.map((repo) => ({
       id: repo,
       kind: "Repo",

@@ -20,6 +20,7 @@ A React SPA, a Hono Worker that serves it and its JSON API, and one Hub Durable 
 | `src/lib/github/`          | GitHub calls: lists, details, scans and writes                                                            |
 | `src/lib/`                 | Rules and schemas shared by both sides, mostly pure and tested                                            |
 | `src/client/`              | Browser state: API hooks, URL, live news, sync                                                            |
+| `src/marketing/`           | The landing page and the sign-in screen, outside the session                                              |
 | `src/components/triage/`   | The interface                                                                                             |
 | `src/mock/`                | A fake GitHub that stands in for `fetch` inside the Hub when `MOCK_GITHUB` is `1`                         |
 | `agents/`, `environments/` | The reviewer's definition, synced to Anthropic with `ant apply`                                           |

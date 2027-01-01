@@ -91,3 +91,12 @@ Surfaces and lines are plain neutrals, before the mood (below): the page is the 
 - **The lines between panes move.** Drag one to share out the room, or use the arrow keys on it; a double click puts it back. It only shows itself under the pointer, and the open item always keeps enough to be read in.
 - **Motion** answers an action: a row that just changed, panels sliding over, the score's digits rolling and the mood fading as it changes. A state never snaps: its colour, mark and words fade in and out over about 0.4s. Only the large health tree moves all the time; add no others. Work you wait for may move until it is done, if what moves is what is being worked on: on What changed, data runs into a chip from the repos being read. That chip has no box round it. All off under reduced motion.
 - GitHub label colours in row details are GitHub's data, not categories.
+
+## Landing page, sign-in and tour
+
+They use the app's own type, colours and tree, so someone who signs in arrives somewhere they know.
+
+- **The product is the picture.** The hero is a working inbox: clear an item and the tree and the page's tint answer, with the app's own weights. Every other picture is a real screenshot on the demo data, in the reader's theme, and a phone's own on a phone. No invented customers, numbers or quotes.
+- **One filled button** in view, as in the app: signing in.
+- **Headlines** go up to 72px here, in Plex Sans at 600, and say what you get in a few words.
+- **The tour points at the real screen**, never at a picture of it. One pink ring, one card, five stops at most, and a way out at each. What isn't on screen has no stop. The page behind is inert, so nothing on it can be pressed by mistake. Advancing is always the same button.

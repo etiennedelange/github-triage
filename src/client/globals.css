@@ -414,3 +414,31 @@
     transform: translateY(var(--from, 0));
   }
 }
+
+/* The tour (components/triage/tour.tsx): the lit part is a hole in the shade, and both it and the card glide to the next place. */
+.tour-light {
+  box-shadow:
+    0 0 0 2px transparent,
+    0 0 0 200vmax rgb(0 0 0 / 0.6);
+  &[data-lit="true"] {
+    box-shadow:
+      0 0 0 2px var(--pink),
+      0 0 0 200vmax rgb(0 0 0 / 0.6);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-move {
+    transition:
+      transform 420ms cubic-bezier(0.3, 0, 0.1, 1),
+      width 420ms cubic-bezier(0.3, 0, 0.1, 1),
+      height 420ms cubic-bezier(0.3, 0, 0.1, 1),
+      box-shadow 420ms;
+  }
+  .tour-light,
+  .tour-card {
+    animation: appear 300ms ease-out backwards;
+  }
+  .tour-text {
+    animation: appear 300ms 120ms ease-out backwards;
+  }
+}

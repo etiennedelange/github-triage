@@ -27,4 +27,6 @@ function PopoverContent({ className, align = "end", sideOffset = 4, ...props }: 
   );
 }
 
-export { Popover, PopoverContent, PopoverTrigger };
+const PopoverClose = PopoverPrimitive.Close;
+
+export { Popover, PopoverClose, PopoverContent, PopoverTrigger };

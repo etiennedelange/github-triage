@@ -79,3 +79,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** "Safe updates" and auto-merge both hold an update that brings in a package with a known vulnerability. One the old version already had doesn't count, except for a GitHub Action in a private repository: only its new version is looked up, so it's held either way. An update that can't be checked is held too. GitHub's dependency comparison answers for public repositories. It refuses private ones without a paid plan, so there the app compares pnpm and npm lockfiles itself and asks GitHub's public advisories, malware included, about the new packages. Each lookup also asks about an old package that is certainly listed; if that one doesn't come back, the lookup counts as failed. Auto-merge checks again when Dependabot changes the pull request, and turns itself off if needed.
 - **Why:** An update with green checks brought two vulnerable packages into one of the owner's repositories. Holding known problems the old version shares would block updates that only make things better.
 - **Affects:** `src/lib/github/vulnerable.ts`, `src/lib/updates.ts`, `.github/workflows/auto-merge-updates.yml`
+
+## D-013: The landing page and sign-in screen are separate pages in the same Worker
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner asked for the landing page, sign-in screen and tour; the structure was proposed by Claude
+- **Decision:** `welcome.html` and `signin.html` are built beside the app's `index.html`, and the Worker serves them without a session. Built files under `/assets/` are public too. Signed out, `/` shows the landing page; any other page goes to `/signin`. That the tour was seen is kept in the browser.
+- **Why:** One deployment and one set of components, so the landing page can't drift from the app, and previews show all of it. The source is public already, and data only comes from `/api`, which still needs a session.
+- **Affects:** `src/worker/index.ts`, `src/edge/auth.ts`, `src/marketing/`, `src/components/triage/tour.tsx`, `vite.config.ts`
