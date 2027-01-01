@@ -2,7 +2,7 @@
 // tree and the page's tint answer as they would there.
 
 import { RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { HealthTree, useMood } from "@/components/triage/tree";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ const CLEAR_MS = 1_050;
 export function TryIt() {
   const [cleared, setCleared] = useState<string[]>([]);
   const [gone, setGone] = useState<string[]>([]);
+  const leaving = useRef<ReturnType<typeof setTimeout>[]>([]);
   const open = EXAMPLES.filter((e) => !cleared.includes(e.id));
   const health = healthOf(open.map((e) => e.cause));
   useMood(health);
@@ -74,9 +75,12 @@ export function TryIt() {
     // The button you pressed is going: on to the next one, for the keyboard.
     const next = open[(open.findIndex((e) => e.id === id) + 1) % open.length];
     requestAnimationFrame(() => document.getElementById(next.id === id ? "again" : `do-${next.id}`)?.focus({ preventScroll: true }));
-    setTimeout(() => setGone((now) => [...now, id]), CLEAR_MS);
+    leaving.current.push(setTimeout(() => setGone((now) => [...now, id]), CLEAR_MS));
   };
   const again = () => {
+    // One still on its way out would leave after all.
+    leaving.current.forEach(clearTimeout);
+    leaving.current = [];
     setCleared([]);
     setGone([]);
   };
