@@ -8,7 +8,7 @@ interface __BaseEnv_CloudflareEnv {
 	GITHUB_CLIENT_SECRET: string;
 	GITHUB_WEBHOOK_SECRET: string;
 	SESSION_SECRET: string;
-	ALLOWED_LOGINS: string;
+	ALLOWED_USER_IDS: string;
 	HUB: DurableObjectNamespace<import("./src/worker/index").Hub>;
 }
 declare namespace Cloudflare {
@@ -23,7 +23,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TRIAGE_OWNERS" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GITHUB_WEBHOOK_SECRET" | "SESSION_SECRET" | "ALLOWED_LOGINS">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TRIAGE_OWNERS" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GITHUB_WEBHOOK_SECRET" | "SESSION_SECRET" | "ALLOWED_USER_IDS">> {}
 }
 
 // Begin runtime types

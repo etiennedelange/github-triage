@@ -30,19 +30,19 @@ export function verifyWebhook(secret: string, body: string, header: string | nul
   return verifyHex(secret, body, header.slice("sha256=".length));
 }
 
-// ---------- Session cookie: "<login>.<expiresAtMs>.<hmac>" ----------
+// ---------- Session cookie: "<user ID>.<expiresAtMs>.<hmac>" ----------
 
-export async function signSession(secret: string, login: string, expiresAt: number): Promise<string> {
-  const payload = `${login}.${expiresAt}`;
+export async function signSession(secret: string, user: string, expiresAt: number): Promise<string> {
+  const payload = `${user}.${expiresAt}`;
   return `${payload}.${await hmacHex(secret, payload)}`;
 }
 
-/** The signed-in login, or null if the value is missing, tampered with or expired. */
+/** The signed-in user, or null if the value is missing, tampered with or expired. */
 export async function verifySession(secret: string, value: string | undefined, now = Date.now()): Promise<string | null> {
   if (!secret || !value) return null;
-  const [login, exp, sig] = value.split(".");
-  if (!login || !exp || !sig || !(Number(exp) > now)) return null;
-  return (await verifyHex(secret, `${login}.${exp}`, sig)) ? login : null;
+  const [user, exp, sig] = value.split(".");
+  if (!user || !exp || !sig || !(Number(exp) > now)) return null;
+  return (await verifyHex(secret, `${user}.${exp}`, sig)) ? user : null;
 }
 
 export function randomToken(bytes = 16): string {

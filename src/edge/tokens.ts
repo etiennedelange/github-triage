@@ -3,8 +3,10 @@
 
 import { z } from "zod";
 
-export type StoredTokens = {
-  login: string;
+/** Whose tokens these are. `id` decides; `login` is only for searches and for showing. */
+export type Account = { id: number; login: string };
+
+export type StoredTokens = Account & {
   access: string;
   /** Epoch ms; 0 when the App has token expiry turned off. */
   accessExpiresAt: number;
@@ -32,10 +34,11 @@ const tokenResponse = z.object({
 });
 
 /** GitHub answers 200 with `{ error }` on failure, so success is judged by shape, not status. */
-export function parseTokenResponse(body: unknown, login: string, now = Date.now()): StoredTokens | null {
+export function parseTokenResponse(body: unknown, { id, login }: Account, now = Date.now()): StoredTokens | null {
   const t = tokenResponse.safeParse(body);
   if (!t.success) return null;
   return {
+    id,
     login,
     access: t.data.access_token,
     accessExpiresAt: t.data.expires_in ? now + t.data.expires_in * 1000 : 0,
@@ -97,7 +100,7 @@ export class TokenKeeper {
     const res = await requestToken(this.app, { grant_type: "refresh_token", refresh_token: t.refresh }, this.fetchFn);
     // Network trouble: keep the tokens and retry on the next call.
     if (!res.ok) return t.accessExpiresAt > this.now() ? t.access : null;
-    const next = parseTokenResponse(res.body, t.login, this.now());
+    const next = parseTokenResponse(res.body, t, this.now());
     if (!next) {
       // GitHub rejected the refresh token (revoked, reused or expired): sign-in required.
       await this.store.delete();

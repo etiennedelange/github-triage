@@ -1,17 +1,19 @@
 // Sign in with the GitHub App's OAuth flow. Plain fetch handlers, so they run in the Worker
 // entry before the app and are testable without a runtime.
 
+import { z } from "zod";
+
 import type { SignInReason } from "@/lib/signin";
 
 import { randomToken, signSession, verifySession } from "./crypto";
-import { splitList } from "./env";
+import { allowedUsers, type UserId } from "./env";
 import { parseTokenResponse, requestToken, type StoredTokens } from "./tokens";
 
 export type AuthEnv = {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   SESSION_SECRET: string;
-  ALLOWED_LOGINS: string;
+  ALLOWED_USER_IDS: string;
   GITHUB_API_URL?: string;
 };
 
@@ -36,14 +38,16 @@ function readCookie(req: Request, name: string): string | undefined {
 const cookie = (name: string, value: string, maxAge: number) =>
   `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
-export function isAllowed(env: Pick<AuthEnv, "ALLOWED_LOGINS">, login: string): boolean {
-  return splitList(env.ALLOWED_LOGINS).some((l) => l.toLowerCase() === login.toLowerCase());
-}
+const account = z.object({ id: z.number().int().positive(), login: z.string().min(1) });
 
-/** The signed-in login, if the session cookie is valid and the login is still on the allowlist. */
-export async function sessionLogin(req: Request, env: Pick<AuthEnv, "SESSION_SECRET" | "ALLOWED_LOGINS">, now = Date.now()) {
-  const login = await verifySession(env.SESSION_SECRET, readCookie(req, SESSION_COOKIE), now);
-  return login && isAllowed(env, login) ? login : null;
+/** The signed-in user's ID, if the session cookie is valid and they're still on the allowlist. */
+export async function sessionUser(
+  req: Request,
+  env: Pick<AuthEnv, "SESSION_SECRET" | "ALLOWED_USER_IDS">,
+  now = Date.now(),
+): Promise<UserId | null> {
+  const user = await verifySession(env.SESSION_SECRET, readCookie(req, SESSION_COOKIE), now);
+  return user && allowedUsers(env).includes(user) ? user : null;
 }
 
 /** Page loads go to the sign-in screen; everything else (fetches, sockets, server actions) gets a 401. */
@@ -89,19 +93,20 @@ export async function handleAuth(req: Request, env: AuthEnv, deps: AuthDeps): Pr
         { code, redirect_uri: `${url.origin}/auth/callback` },
         fetchFn,
       );
-      const tokens = exchange.ok ? parseTokenResponse(exchange.body, "", now()) : null;
+      const tokens = exchange.ok ? parseTokenResponse(exchange.body, { id: 0, login: "" }, now()) : null;
       if (!tokens) return toSignIn("failed", STATE_COOKIE);
 
       const api = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
       const me = await fetchFn(`${api}/user`, {
         headers: { Authorization: `Bearer ${tokens.access}`, Accept: "application/vnd.github+json", "User-Agent": "github-triage" },
       });
-      const login = me.ok ? ((await me.json()) as { login?: string }).login : undefined;
-      if (!login) return toSignIn("failed", STATE_COOKIE);
-      if (!isAllowed(env, login)) return toSignIn("denied", STATE_COOKIE);
+      const who = account.safeParse(me.ok ? await me.json() : null);
+      if (!who.success) return toSignIn("failed", STATE_COOKIE);
+      const user = String(who.data.id);
+      if (!allowedUsers(env).includes(user)) return toSignIn("denied", STATE_COOKIE);
 
-      await deps.saveTokens({ ...tokens, login });
-      const session = await signSession(env.SESSION_SECRET, login, now() + SESSION_DAYS * 86_400_000);
+      await deps.saveTokens({ ...tokens, ...who.data });
+      const session = await signSession(env.SESSION_SECRET, user, now() + SESSION_DAYS * 86_400_000);
       const headers = new Headers({ Location: "/" });
       headers.append("Set-Cookie", cookie(SESSION_COOKIE, session, SESSION_DAYS * 86_400));
       headers.append("Set-Cookie", cookie(STATE_COOKIE, "", 0));

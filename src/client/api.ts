@@ -17,6 +17,7 @@ import { jobsKey, type WorkflowReport, type WorkflowRun } from "@/lib/workflows"
 import type { ApiType } from "@/worker";
 
 import { connected } from "./connection";
+import { sameUser } from "./user";
 
 export const api = hc<ApiType>("/api");
 
@@ -34,6 +35,7 @@ export async function json<T>(res: ClientResponse<T>): Promise<T> {
     return new Promise<never>(() => {});
   }
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!sameUser(res.headers.get("X-User"))) return new Promise<never>(() => {});
   return res.json() as Promise<T>;
 }
 

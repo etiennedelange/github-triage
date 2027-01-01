@@ -7,8 +7,8 @@ export type EdgeEnv = Omit<CloudflareEnv, "HUB"> & {
   GITHUB_CLIENT_SECRET: string;
   GITHUB_WEBHOOK_SECRET: string;
   SESSION_SECRET: string;
-  /** Comma-separated GitHub logins allowed to sign in. */
-  ALLOWED_LOGINS: string;
+  /** Comma-separated GitHub user IDs allowed to sign in. IDs, because a login can be given up and taken by someone else. */
+  ALLOWED_USER_IDS: string;
   TRIAGE_OWNERS?: string;
   TRIAGE_MAX_REPOS?: string;
   GITHUB_API_URL?: string;
@@ -27,17 +27,21 @@ export type EdgeEnv = Omit<CloudflareEnv, "HUB"> & {
   GITHUB_TOKEN?: string;
 };
 
-/** Each GitHub login gets its own Hub; local mode signs in as "local". */
-export function hubFor(env: Pick<EdgeEnv, "HUB">, login: string) {
-  return env.HUB.get(env.HUB.idFromName(`${HUB_PREFIX}${login.toLowerCase()}`));
-}
+/** A GitHub user ID, or "local" and "mock" where nobody signs in. */
+export type UserId = string;
+const isUserId = (user: string) => /^[1-9]\d*$/.test(user);
+
+/** The name of the one Hub that holds this person's data. Only a user ID can name a person's. */
+export const hubName = (user: UserId) => (isUserId(user) ? `user:${user}` : `login:${user}`);
+export const hubFor = (env: Pick<EdgeEnv, "HUB">, user: UserId) => env.HUB.get(env.HUB.idFromName(hubName(user)));
+/** Where a login's data was before Hubs went by user ID. See Hub.adoptByLogin. */
+export const hubByLogin = (env: Pick<EdgeEnv, "HUB">, login: string) => env.HUB.get(env.HUB.idFromName(`login:${login.toLowerCase()}`));
+
+/** Who may sign in. Anything that isn't an ID, such as a login left over from before, lets nobody in. */
+export const allowedUsers = (env: Pick<EdgeEnv, "ALLOWED_USER_IDS">): UserId[] => splitList(env.ALLOWED_USER_IDS).filter(isUserId);
 
 /** Wins over any credentials that are also set, so a mocked deployment never reaches GitHub. */
 export const isMocked = (env: Pick<EdgeEnv, "MOCK_GITHUB">) => env.MOCK_GITHUB === "1";
-
-export const HUB_PREFIX = "login:";
-/** The one Hub a deployment had before Hubs were per login. See Hub.adoptLegacy. */
-export const LEGACY_HUB = "hub";
 
 export const splitList = (s: string | undefined) =>
   (s ?? "")

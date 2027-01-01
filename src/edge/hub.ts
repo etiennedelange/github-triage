@@ -5,7 +5,7 @@ import { advanceRun, claudeKey, isActiveRun, pruneRuns, TRIGGER, type ClaudeRun,
 import { fetchAssignees, performAction } from "@/lib/github/actions";
 import { fetchAlertDetail, fetchIssueDetail, fetchPrDetail, type AlertDetail, type IssueDetail, type PrDetail } from "@/lib/github/detail";
 import { fetchRunProgress, hasClaudeWorkflow, postIssueComment } from "@/lib/github/claude";
-import { GitHubError, mapLimit, RateLimitError, write, type GitHubAuth } from "@/lib/github/http";
+import { GitHubError, mapLimit, RateLimitError, rest, write, type GitHubAuth } from "@/lib/github/http";
 import { diffSeen, fetchSnapshot, logStar, toActivity, watcherKey, type Activity, type Seen, type StarLog } from "@/lib/github/activity";
 import { changedRepos, fetchBranches, refetchBranches, type BranchReport } from "@/lib/github/branches";
 import { fetchDefaultBranches, fetchInbox, fetchRateLimits, fetchViewerLogin, type Inbox, type RateLimits } from "@/lib/github/inbox";
@@ -36,7 +36,8 @@ import type { UpdateVerdict } from "@/lib/updates";
 import { hasCurrentJobs, mergeRuns, runsWithJobs, type WorkflowJobsReport, type WorkflowReport } from "@/lib/workflows";
 import type { MockWrite } from "@/mock/github";
 
-import { HUB_PREFIX, isMocked, LEGACY_HUB, splitList, type EdgeEnv } from "./env";
+import { ACCESS_MS, fetchAccess, mayHear, movesAccess, type Access } from "./access";
+import { hubByLogin, hubName, isMocked, splitList, type EdgeEnv } from "./env";
 import { changesFor, subjectKey, type Change, type SubjectKey } from "./events";
 import { claudeNotice, noticesFor } from "./notices";
 import { clientHello, type ServerMessage } from "./protocol";
@@ -142,8 +143,19 @@ type RecapJob = {
 const recapKey = (days: Period) => `recap:${days}`;
 const recapPathsKey = (repo: string) => `recapPaths:${repo}`;
 
-/** What a per-login Hub takes over from the legacy Hub: tokens and history. Caches refill. */
-const LEGACY_KEPT = ["tokens", "localLogin", "starLog", "followers", "watchers", "claudeRuns", "securityReport"];
+/** What a Hub takes over from the one that went by login: history, and the browsers that get notifications. Caches refill. */
+const ADOPTED = [
+  "starLog",
+  "followers",
+  "watchers",
+  "claudeRuns",
+  "securityReport",
+  "scores",
+  "scores:counts",
+  "vapid",
+  "pushSubs",
+  ...PERIODS.map(recapKey),
+];
 
 /** What the tabs hold a copy of: reread here once, then they're told to fetch it from here. */
 type Reread = "inbox" | "activity" | "branches" | "workflows";
@@ -158,7 +170,7 @@ type Distribute<T> = T extends unknown ? Omit<T, "seq"> : never;
 type Outgoing = Distribute<ServerMessage>;
 
 /**
- * One per GitHub login (`hubFor`). Owns the OAuth tokens, the browsers' WebSockets
+ * One per GitHub user, by their ID (`hubFor`), and nothing in it is ever shared with another. Owns the OAuth tokens, the browsers' WebSockets
  * (hibernatable, so idle tabs cost nothing) and the change pipeline:
  * webhook/poll → debounced queue → one batched GraphQL read → per-item deltas.
  * With no tab connected it only notes that something changed.
@@ -177,7 +189,6 @@ export class Hub extends DurableObject<EdgeEnv> {
     const storage = ctx.storage;
     void ctx.blockConcurrencyWhile(async () => {
       this.seq = (await storage.get<number>("seq")) ?? 0;
-      await this.adoptLegacy();
     });
     this.tokens = new TokenKeeper(
       {
@@ -192,8 +203,11 @@ export class Hub extends DurableObject<EdgeEnv> {
   // ---------- RPC: tokens (the Worker's OAuth handlers store them; only the Hub reads them) ----------
 
   async saveTokens(tokens: StoredTokens): Promise<void> {
+    // The Worker picks the Hub by the same ID, so this can't happen. If it ever did, it would hand someone another's data.
+    if (this.ctx.id.name !== hubName(String(tokens.id))) throw new Error("These tokens belong to another user's Hub.");
     await this.ctx.storage.put("tokens", tokens);
-    await this.ctx.storage.delete(["teams", "graphqlPausedUntil"]);
+    await this.ctx.storage.delete(["teams", "graphqlPausedUntil", "access"]);
+    await this.adoptByLogin(tokens);
   }
 
   async signOut(): Promise<void> {
@@ -201,6 +215,10 @@ export class Hub extends DurableObject<EdgeEnv> {
     await this.ctx.storage.delete([
       "tokens",
       "teams",
+      "access",
+      "securityReport",
+      "securityJob",
+      "alertsDuringScan",
       "inbox",
       "activity",
       "branches",
@@ -214,29 +232,30 @@ export class Hub extends DurableObject<EdgeEnv> {
     for (const ws of this.ctx.getWebSockets()) ws.close(4001, "Signed out");
   }
 
-  // ---------- Migration from the single Hub (remove once every deployment has run it) ----------
+  // ---------- Migration from Hubs that went by login (remove once every deployment has run it) ----------
 
-  /** A per-login Hub's first start: take over the legacy Hub's tokens and history if they're this login's. */
-  private async adoptLegacy(): Promise<void> {
-    const name = this.ctx.id.name;
-    if (!name?.startsWith(HUB_PREFIX) || (await this.ctx.storage.get("adopted"))) return;
+  /** On sign-in: takes over your history from the Hub that had your login, if that one can show it's yours. */
+  private async adoptByLogin({ id, login }: StoredTokens): Promise<void> {
+    if (await this.ctx.storage.get("adopted")) return;
     try {
-      const legacy = this.env.HUB.get(this.env.HUB.idFromName(LEGACY_HUB));
-      const entries = (await legacy.handOver(name.slice(HUB_PREFIX.length))) as Record<string, unknown>;
-      await this.ctx.storage.put({ ...entries, adopted: true });
+      const entries = (await hubByLogin(this.env, login).handOver(id)) as Record<string, unknown> | null;
+      if (entries) await this.ctx.storage.put({ ...entries, adopted: true });
     } catch (err) {
-      // Not marked adopted, so the next start tries again.
-      console.error("Couldn't take over the legacy Hub", err);
+      // Not marked adopted, so the next sign-in tries again.
+      console.error("hub: couldn't take over what was kept by login", err);
     }
   }
 
-  /** On the legacy Hub: its tokens and history if they belong to `login`, then it forgets everything. */
-  async handOver(login: string): Promise<Record<string, unknown>> {
+  /**
+   * On a Hub that went by login: its history if its own token is `id`'s, and then it forgets everything. A matching login
+   * proves nothing, as someone else may have had it before. Null if it can't tell, or has nothing.
+   */
+  async handOver(id: number): Promise<Record<string, unknown> | null> {
     const storage = this.ctx.storage;
-    // Local mode stores no OAuth tokens and signs in as "local".
-    const owner = (await storage.get<StoredTokens>("tokens"))?.login.toLowerCase() ?? "local";
-    if (owner !== login) return {};
-    const kept = Object.fromEntries(await storage.get(LEGACY_KEPT));
+    if (!(await storage.get("tokens"))) return null;
+    const owner = await this.withAuth((auth) => rest<{ id: number }>(auth, "/user"));
+    if (owner.id !== id) return null;
+    const kept = Object.fromEntries(await storage.get(ADOPTED));
     await storage.deleteAlarm();
     await storage.deleteAll();
     for (const ws of this.ctx.getWebSockets()) ws.close(4000, "Moved");
@@ -246,11 +265,13 @@ export class Hub extends DurableObject<EdgeEnv> {
   // ---------- RPC: webhooks ----------
 
   async webhook(delivery: string, event: string, payload: unknown): Promise<void> {
+    // First, before anything of it is kept, logged or sent on.
+    if (!(await this.mayHear(event, payload))) return;
     const seen = (await this.ctx.storage.get<string[]>("deliveries")) ?? [];
     if (delivery && seen.includes(delivery)) return;
     await this.ctx.storage.put("deliveries", [...seen.slice(-(DELIVERIES_KEPT - 1)), delivery]);
 
-    const changes = changesFor(event, payload);
+    const changes = await this.confirmAlerts(changesFor(event, payload));
     if (!changes.length) return;
     const at = Date.now();
     // A tab that connects later compares this with what it shows.
@@ -293,6 +314,8 @@ export class Hub extends DurableObject<EdgeEnv> {
     const alertChanges = changes.flatMap((c): AlertChange[] =>
       c.kind === "alert" ? [{ url: c.alert.url, alert: c.alert }] : c.kind === "alert-gone" ? [{ url: c.url, alert: null }] : [],
     );
+    // An alert you were never shown goes without a word.
+    const known = new Set((await this.ctx.storage.get<SecurityReport>("securityReport"))?.alerts.map((a) => a.url));
     if (alertChanges.length) await this.keepAlerts(alertChanges);
     // Nobody watching: a tab that opens later sees lastEventAt and resyncs once.
     if (!this.ctx.getWebSockets().length) return;
@@ -309,19 +332,50 @@ export class Hub extends DurableObject<EdgeEnv> {
       else if (c.kind === "repos") keys.push("inbox");
       else if (c.kind === "star") keys.push("activity");
       else if (c.kind === "alert") this.broadcast({ type: "alert", at, alert: c.alert });
-      else if (c.kind === "alert-gone") this.broadcast({ type: "alert-gone", at, url: c.url });
-      else if (c.kind === "resync") this.broadcast({ type: "resync", build: __BUILD_ID__ });
-      else if (c.kind === "alert-refetch") {
-        const alert = await this.withAuth((auth) => fetchAlert(auth, c.repo, c.source, c.number)).catch(() => undefined);
-        if (alert) {
-          await this.keepAlerts([{ url: alert.url, alert }]);
-          this.broadcast({ type: "alert", at, alert });
-        }
-      }
+      else if (c.kind === "alert-gone") {
+        if (known.has(c.url)) this.broadcast({ type: "alert-gone", at, url: c.url });
+      } else if (c.kind === "resync") this.broadcast({ type: "resync", build: __BUILD_ID__ });
     }
     if (keys.length) await this.enqueue(keys, DEBOUNCE_MS);
     // Reread here first, then the tabs are told: each tab asking GitHub itself spent the hourly budget.
     if (pushed.length) await this.enqueue(["branches"], BRANCHES_DEBOUNCE_MS);
+  }
+
+  /** Whether this Hub's user can read what a webhook is about, by GitHub's answer to their own token. */
+  private async mayHear(event: string, payload: unknown): Promise<boolean> {
+    // Signed out: nobody to ask as, and nobody to tell.
+    if (!(await this.ctx.storage.get("tokens"))) return false;
+    const before = await this.ctx.storage.get<Access>("access");
+    const force = movesAccess(event);
+    const answer = await this.snapshot(
+      "access",
+      { force },
+      async (cached: Access) => isFresh(cached, ACCESS_MS),
+      () => this.withAuth(fetchAccess),
+    );
+    if (answer.ok && !answer.data.stale) return mayHear(event, payload, answer.data, before);
+    // GitHub didn't say, so this one is dropped unseen. The next load asks GitHub for the lists again, and gets what was missed.
+    console.error("hub: couldn't check access for a webhook");
+    const at = Date.now();
+    await this.ctx.storage.put({ lastEventAt: at, inboxChangedAt: at });
+    return false;
+  }
+
+  /**
+   * Who can read a repo can't always read its alerts, so none is taken from a webhook: each is read with your own token,
+   * and one GitHub won't show you is dropped.
+   */
+  private async confirmAlerts(changes: Change[]): Promise<Change[]> {
+    const confirmed = await mapLimit(changes, 3, async (c): Promise<Change[]> => {
+      if (c.kind !== "alert" && c.kind !== "alert-refetch") return [c];
+      const { repo, source, number } = c.kind === "alert" ? c.alert : c;
+      const alert = await this.withAuth((auth) => fetchAlert(auth, repo, source, number)).catch((err) => {
+        console.error("hub: couldn't read an alert", toFailure(err).status ?? "");
+        return null;
+      });
+      return alert ? [{ kind: "alert", alert }] : [];
+    });
+    return confirmed.flat();
   }
 
   // ---------- RPC: dashboard data (the Hub is the app's only cache) ----------

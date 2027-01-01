@@ -12,6 +12,6 @@
   "vars": {
     "MOCK_GITHUB": "1",
     "TRIAGE_OWNERS": "acme,acme-international",
-    "ALLOWED_LOGINS": "",
+    "ALLOWED_USER_IDS": "",
   },
 }

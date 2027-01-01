@@ -88,3 +88,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** `welcome.html` and `signin.html` are built beside the app's `index.html`, and the Worker serves them without a session. Built files under `/assets/` are public too. Signed out, `/` shows the landing page; any other page goes to `/signin`. That the tour was seen is kept in the browser.
 - **Why:** One deployment and one set of components, so the landing page can't drift from the app, and previews show all of it. The source is public already, and data only comes from `/api`, which still needs a session.
 - **Affects:** `src/worker/index.ts`, `src/edge/auth.ts`, `src/marketing/`, `src/components/triage/tour.tsx`, `vite.config.ts`
+
+## D-014: Each user sees only their own data, and GitHub decides what that is
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner asked that no user ever sees another's details; the rules were proposed by Claude
+- **Decision:** Sessions, the allowlist and Hubs go by GitHub user ID instead of login. A Hub keeps or shows nothing of a webhook until GitHub has said, for its own user's token, that they can read the repo; no answer means no. Security alerts are always read with that token, never taken from the webhook. A Hub that went by login hands its history over only if its own token belongs to the same ID.
+- **Why:** Webhooks went to every allowed user, whatever they could read. A login can be given up and taken by someone else, who would have got in. Keeping our own copy of GitHub's permissions would go out of date, so GitHub is asked, at most once a minute per user.
+- **Affects:** `src/edge/access.ts`, `src/edge/env.ts`, `src/edge/auth.ts`, `src/edge/hub.ts`, `src/worker/index.ts`, `src/client/user.ts`, `src/edge/isolation.test.ts`, `wrangler.jsonc`

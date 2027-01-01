@@ -8,7 +8,7 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 
 # Overview
 
-A React SPA, a Hono Worker that serves it and its JSON API, and one Hub Durable Object per signed-in login. The README explains [how it fits together](../README.md#how-it-fits-together), [caching](../README.md#caching) and [realtime coverage](../README.md#realtime-coverage). This page covers what you need inside the code.
+A React SPA, a Hono Worker that serves it and its JSON API, and one Hub Durable Object per signed-in user. The README explains [how it fits together](../README.md#how-it-fits-together), [caching](../README.md#caching) and [realtime coverage](../README.md#realtime-coverage). This page covers what you need inside the code.
 
 # Where code lives
 
@@ -29,8 +29,8 @@ Three rules live in one place each: which lists an item belongs in (`sectionsFor
 
 # From webhook to screen
 
-1. The Worker checks the signature, answers 202 and passes the event to the Hub of every login in `ALLOWED_LOGINS`.
-2. The Hub drops repeated deliveries, and `changesFor` reduces the event to what changed.
+1. The Worker checks the signature, answers 202 and passes the event to the Hub of every user in `ALLOWED_USER_IDS`.
+2. The Hub drops what its user can't read on GitHub (`access.ts`) and repeated deliveries, and `changesFor` reduces the event to what changed. Alerts are then read with the user's own token.
 3. It updates stored scans, stars, workflow runs and Claude runs, and sends notifications. This happens with no tab open too.
 4. With a tab open, it puts keys in a queue: a PR or issue, a repo's PRs, a default branch, or a whole list.
 5. The alarm takes the keys that are due, reads them from GitHub in batches and broadcasts the results.
@@ -45,7 +45,7 @@ Message types are in `src/edge/protocol.ts`. `seq` goes up by one per broadcast,
 
 | Keys                                                                                  | Hold                                                                                            |
 | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `tokens`, `teams`, `localLogin`                                                       | OAuth tokens, your teams (a day), the login in local mode                                       |
+| `tokens`, `access`, `teams`, `localLogin`                                             | OAuth tokens, which repos you can read (a minute), your teams (a day), the login in local mode  |
 | `inbox`, `activity`, `branches`, `workflows`, `workflowJobs`                          | Last good snapshots                                                                             |
 | `inboxChangedAt`, `branchesChanged`, `lastEventAt`                                    | What makes a snapshot out of date                                                               |
 | `securityReport`, `securityJob`, `alertsDuringScan`                                   | The last scan, a scan in progress, and alerts that changed while it ran                         |
@@ -55,9 +55,9 @@ Message types are in `src/edge/protocol.ts`. `seq` goes up by one per broadcast,
 | `claudeRuns`                                                                          | Progress of "Fix with Claude" runs                                                              |
 | `vapid`, `pushSubs`                                                                   | The notification key pair and the browsers subscribed                                           |
 | `queue`, `nextPollAt`, `pollSince`, `told`, `seq`, `deliveries`, `graphqlPausedUntil` | Bookkeeping for the alarm, the broadcasts, repeated webhooks and the quota                      |
-| `adopted`, `mockLog`                                                                  | Migration from the older single Hub, and changes made to the fake GitHub                        |
+| `adopted`, `mockLog`                                                                  | Migration from Hubs that went by login, and changes made to the fake GitHub                     |
 
-Signing out deletes the tokens, teams, snapshots and push subscriptions, and keeps the history. Snoozed and triaged items are not here: they are in the browser's `localStorage`.
+Signing out deletes the tokens, teams, snapshots, security scan and push subscriptions, and keeps the history. Snoozed and triaged items are not here: they are in the browser's `localStorage`.
 
 # How "What changed" is made
 
