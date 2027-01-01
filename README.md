@@ -1,8 +1,8 @@
 # GitHub Triage
 
-One pane for everything on GitHub that's waiting on you: pull requests, issues and security alerts. It updates in real time: when a PR is opened, reviewed or its checks finish, just that row changes on screen within a couple of seconds, with no reload.
+One pane for everything on GitHub that's waiting on you: pull requests, issues and security alerts. It runs on your own computer with the GitHub CLI's sign-in, or [on your own Cloudflare account](#deploying-to-cloudflare), where changes on GitHub show within a couple of seconds.
 
-> **A personal tool.** This is built for my own use and shared as-is. Only the GitHub accounts you list can sign in (`ALLOWED_USER_IDS`), normally just your own. If you list more, each one's data is [kept apart](#who-sees-what). Feel free to deploy your own copy under the [license](#license).
+> **Shared as-is.** I built this for my own projects. There's no hosted version to sign up for: everyone runs their own copy, under the [license](#license). On a deployed copy, only the GitHub accounts you list can sign in (`ALLOWED_USER_IDS`), normally just your own. If you list more, each one's data is [kept apart](#who-sees-what).
 
 ![The workbench in dark mode: the inbox grouped by urgency on the left, and the selected pull request as a page beside it, with its buttons, description, diff and facts](docs/screenshots/dashboard-dark.png)
 
@@ -84,6 +84,26 @@ Approving, merging (one or all safe updates), requesting changes, commenting, ar
 Who can sign in is set by `ALLOWED_USER_IDS`. Anyone else is told that their account doesn't have access yet.
 
 ## Running it
+
+You need Node.js 22.19 or newer, pnpm and the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+
+```sh
+git clone https://github.com/etiennedelange/github-triage.git
+cd github-triage && pnpm install
+pnpm start                         # builds it, then opens http://localhost:4733
+```
+
+- `pnpm start --demo` runs it on made-up data, with no GitHub account.
+- `--orgs acme,acme-labs` also covers the branches and alerts of organizations. `--help` lists the rest.
+- It uses `GH_TOKEN` or `GITHUB_TOKEN` if set, and otherwise the GitHub CLI's token. That one can usually write to your repos; the app only does so when you press a button for it. The token is kept in memory, sent to GitHub only, and never reaches the browser.
+- Only your own computer can open it: it listens on `127.0.0.1`, and refuses other addresses and other websites. Other programs on your computer could still open it.
+- The lists and your history are kept in `~/.local/share/github-triage` (`~/Library/Application Support/github-triage` on macOS, `%LOCALAPPDATA%\github-triage` on Windows), in a folder per GitHub account. Delete it to start over.
+- It updates only while it runs and a tab is open, without webhooks: see [Realtime coverage](#realtime-coverage).
+- To update, `git pull && pnpm install`, then start it again.
+
+It's the same Worker and Hub as on Cloudflare, run by Cloudflare's open source runtime (`local/cli.mjs`). `pnpm pack:local` makes an npm package of it, which isn't published yet.
+
+### For development
 
 ```sh
 cp .dev.vars.example .dev.vars     # then set GITHUB_TOKEN, e.g. from `gh auth token`

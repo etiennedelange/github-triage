@@ -31,3 +31,7 @@ jobs:
       - run: vp check
       - run: vp test run
       - run: vp build
+      # The local version starts, on made-up data.
+      - run: |
+          node local/cli.mjs --demo --no-open &
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-connrefused --output /dev/null http://127.0.0.1:4733/api/inbox

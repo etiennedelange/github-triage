@@ -2,8 +2,20 @@
 type: Todo
 title: To do
 description: Work that is wanted but still needs a decision, with what is known so far and when it counts as done.
-tags: [todo, merging, permissions]
+tags: [todo, publishing, merging, permissions]
 ---
+
+# Publish the local version, so one command starts it
+
+- **Status:** open; waits for a name
+- **Noted:** 2027-01-01
+
+`pnpm pack:local` already makes the package, and `npx` runs it. Before publishing:
+
+- Choose a name without "GitHub" in front, and check that it's free on npm.
+- Look at `npm audit` on the package. `miniflare` pins a `ws` with known denial-of-service problems (D-008), and our override doesn't reach people who install it. Wait for a release without it, if there is one by then.
+- Publish from a workflow with npm's trusted publishing, so no token is stored.
+- Replace the three commands on the landing page and in the README with the one.
 
 # Allow merging from the app, safely
 
@@ -12,7 +24,7 @@ tags: [todo, merging, permissions]
 
 ## Where it stands
 
-The code can merge a pull request (`m`), approve and merge, merge all safe updates, and delete or archive a branch. On the live site GitHub refuses all of these, because the GitHub App has read-only access to Contents ([D-011](decisions.md)). The buttons still show: whether **Merge** is offered depends on your own role in the repo, not on what the App may do. Safe updates does notice, and only lists the updates with links to GitHub.
+The code can merge a pull request (`m`), approve and merge, merge all safe updates, and delete or archive a branch. On the live site GitHub refuses all of these, because the GitHub App has read-only access to Contents ([D-011](decisions.md)). In the local version they do work, as the GitHub CLI's token can usually write. The buttons still show on the live site: whether **Merge** is offered depends on your own role in the repo, not on what the App may do. Safe updates does notice, and only lists the updates with links to GitHub.
 
 The landing page and the tour don't mention merging, so they promise nothing that fails.
 

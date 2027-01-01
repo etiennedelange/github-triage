@@ -97,3 +97,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** Sessions, the allowlist and Hubs go by GitHub user ID instead of login. A Hub keeps or shows nothing of a webhook until GitHub has said, for its own user's token, that they can read the repo; no answer means no. Security alerts are always read with that token, never taken from the webhook. A Hub that went by login hands its history over only if its own token belongs to the same ID.
 - **Why:** Webhooks went to every allowed user, whatever they could read. A login can be given up and taken by someone else, who would have got in. Keeping our own copy of GitHub's permissions would go out of date, so GitHub is asked, at most once a minute per user.
 - **Affects:** `src/edge/access.ts`, `src/edge/env.ts`, `src/edge/auth.ts`, `src/edge/hub.ts`, `src/worker/index.ts`, `src/client/user.ts`, `src/edge/isolation.test.ts`, `wrangler.jsonc`
+
+## D-015: People run their own copy, on their computer first
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner chose the local version, free and with sponsorship; the way it runs was proposed by Claude
+- **Decision:** There is no hosted version to sign up for. `local/cli.mjs` runs the built Worker and Hub in workerd, through miniflare, on `127.0.0.1` with the GitHub CLI's token. Hosting a copy on Cloudflare stays possible.
+- **Why:** People won't give a stranger's server access to their private code, and the owner doesn't want to pay for others' use. Running the same build keeps one code base; the price is a runtime of about 150 MB. A shared GitHub App wouldn't help, as its owner can reach every repo it's installed on.
+- **Affects:** `local/`, `scripts/pack.ts`, `src/marketing/`, `src/worker/index.ts` (the live connection now always needs the app's own origin), README

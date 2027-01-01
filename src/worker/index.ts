@@ -129,10 +129,8 @@ const api = new Hono<AppEnv>()
     return c.body(null, 204);
   })
   .get("/live", (c) => {
-    // Browsers let any page open a socket, and send the cookie along from other sites on the same domain.
-    const origin = c.req.header("Origin");
-    const signedIn = !isMocked(c.env) && Boolean(c.env.GITHUB_CLIENT_ID);
-    if (signedIn && origin !== new URL(c.req.url).origin) return c.text("Forbidden", 403);
+    // Browsers let any page open a socket: to an app on this machine, and with the cookie from sites on the same domain.
+    if (c.req.header("Origin") !== new URL(c.req.url).origin) return c.text("Forbidden", 403);
     return hub(c).fetch(c.req.raw);
   });
 

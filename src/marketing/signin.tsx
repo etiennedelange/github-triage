@@ -17,7 +17,7 @@ const NOTES: Record<SignInReason, { title: string; text: string; wrong?: boolean
   cancelled: { title: "Sign-in cancelled", text: "Nothing was shared. Sign in whenever you're ready." },
   denied: {
     title: "This account doesn't have access yet",
-    text: "You signed in to GitHub, but that account isn't on this site's list. To use another one, switch accounts on GitHub first.",
+    text: "You signed in to GitHub, but that account isn't on this site's list. Use one that is, or run your own copy.",
     wrong: true,
   },
   "signed-out": { title: "You're signed out", text: "Your GitHub tokens were deleted from the server." },
@@ -78,7 +78,13 @@ function SignIn() {
               {leaving ? "Opening GitHub…" : "Continue with GitHub"}
             </a>
           </Button>
-          <p className="mt-3 text-sm text-muted-foreground">New here? The same button sets you up.</p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Only for accounts on this site's list.{" "}
+            <a href="/welcome#run" className="rounded-sm underline underline-offset-4 hover:text-foreground">
+              Run your own copy
+            </a>{" "}
+            instead: it's free.
+          </p>
           <ul className="mt-10 space-y-3 border-t pt-6 text-sm text-muted-foreground">
             {FACTS.map(([what, rest]) => (
               <li key={what}>

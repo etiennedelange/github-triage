@@ -165,7 +165,7 @@ export default defineConfig({
         },
       },
       {
-        files: ["scripts/**/*.ts"],
+        files: ["scripts/**/*.ts", "local/**/*.mjs"],
         env: {
           node: true,
         },

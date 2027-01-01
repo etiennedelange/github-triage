@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Kbd } from "@/components/triage/chips";
 import { HealthTree } from "@/components/triage/tree";
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { Tone } from "@/lib/workbench";
 
 import { LiveChanges } from "./live";
-import { Brand, GitHubMark, mount, SOURCE } from "./page";
+import { Brand, mount, SOURCE } from "./page";
 import changesDark from "./shots/changes-dark.webp";
 import changesLight from "./shots/changes-light.webp";
 import changesPhoneDark from "./shots/changes-phone-dark.webp";
@@ -49,13 +49,42 @@ function Shot({ dark, light, size, phone, alt, className }: Themed & { phone?: T
   );
 }
 
-const SignIn = ({ className }: { className?: string }) => (
-  <Button asChild className={cn("h-12 gap-2.5 px-5 text-base", className)}>
-    <a href="/signin">
-      <GitHubMark /> Sign in with GitHub
-    </a>
+const RunIt = ({ className }: { className?: string }) => (
+  <Button asChild className={cn("h-12 px-5 text-base", className)}>
+    <a href="#run">Run it on your computer</a>
   </Button>
 );
+
+const Code = ({ children }: { children: ReactNode }) => <code className="font-mono text-[0.92em] text-foreground">{children}</code>;
+
+/** One command, to copy whole. */
+function Command({ children }: { children: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <div className="mt-2.5 flex items-center gap-2 rounded-lg border bg-card py-1.5 pr-1.5 pl-4">
+      <pre className="min-w-0 flex-1 overflow-x-auto py-1.5 font-mono text-sm" tabIndex={0}>
+        {children}
+      </pre>
+      <Button
+        variant="outline"
+        aria-label={`Copy: ${children}`}
+        onClick={() =>
+          void navigator.clipboard.writeText(children).then(
+            () => setCopied(true),
+            () => {},
+          )
+        }
+      >
+        <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+      </Button>
+    </div>
+  );
+}
 
 const H2 = ({ id, children }: { id?: string; children: ReactNode }) => (
   <h2 id={id} className="text-3xl leading-[1.12] font-semibold tracking-[-0.025em] sm:text-[2.75rem]">
@@ -101,11 +130,11 @@ const TRUST: [title: string, points: string[]][] = [
     ],
   ],
   [
-    "What happens to your access",
+    "Where it all stays",
     [
-      "Your GitHub token stays on the server and never reaches the browser",
-      "Signing out deletes it",
-      "What the app stores for you is kept apart from everyone else's",
+      "It runs on your computer, and only that computer can open it",
+      "It uses the GitHub CLI's sign-in, which goes to GitHub and nowhere else",
+      "There's no account with us, and nothing of yours reaches us",
       "The source is public, so you can check all of this",
     ],
   ],
@@ -114,11 +143,14 @@ const TRUST: [title: string, points: string[]][] = [
 const QUESTIONS: [question: string, answer: ReactNode][] = [
   [
     "Does it work with private repos and organizations?",
-    "Yes, once the GitHub App is installed on them. In an organization, an owner may have to approve that.",
+    <>
+      Yes, everything your GitHub sign-in can see. To cover an organization's branches and alerts as well, add it when you start:{" "}
+      <Code>pnpm start --orgs acme</Code>
+    </>,
   ],
   [
     "How fast does it update?",
-    "Repos with the GitHub App installed update within seconds. Others are checked every two minutes while you have it open.",
+    "While it's open, it looks for changes to pull requests and issues every two minutes, and reads everything again every 15. Sync does that at once. A copy you host yourself hears from GitHub within seconds.",
   ],
   [
     "Is my code sent to an AI?",
@@ -129,13 +161,18 @@ const QUESTIONS: [question: string, answer: ReactNode][] = [
     "No. It shows what needs you and handles the quick decisions. For long reviews and everything else, each item opens on GitHub with one key.",
   ],
   [
-    "Can I run my own copy?",
+    "What can it do with my GitHub sign-in?",
+    "The GitHub CLI's sign-in can usually change your repos, as you can yourself. The app only writes when you press a button for it. For less, start it with a token of your own that can only read.",
+  ],
+  ["What does it cost?", "Nothing. You can read, change and share the code; the license only rules out selling it as a competing product."],
+  [
+    "Can I host it, to use it on my phone?",
     <>
-      Yes. It deploys to your own Cloudflare account as one Worker. The{" "}
+      Yes, on your own Cloudflare account and with a GitHub App of your own. It's more work to set up. The{" "}
       <a href={`${SOURCE}#deploying-to-cloudflare`} className="text-blue underline underline-offset-4">
         steps are in the README
       </a>
-      , and the license explains what you may do with it.
+      .
     </>,
   ],
 ];
@@ -169,7 +206,7 @@ function Welcome() {
             <ThemeToggle />
           </span>
           <Button asChild variant="outline">
-            <a href="/signin">Sign in</a>
+            <a href="#run">Run it</a>
           </Button>
         </div>
       </header>
@@ -179,10 +216,11 @@ function Welcome() {
           <div>
             <h1 className="text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.035em] sm:text-7xl">Your GitHub, most urgent first</h1>
             <p className="mt-6 max-w-[46ch] text-xl leading-relaxed text-fg-body">
-              Reviews, failing pull requests, issues and security alerts from all your repos, in one list that updates as things happen.
+              Reviews, failing pull requests, issues and security alerts from all your repos, in one list that keeps itself up to date.
+              Free, and it runs on your own computer.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
-              <SignIn />
+              <RunIt />
               <a
                 href="#inbox"
                 className="rounded-sm text-base font-medium underline decoration-line-strong underline-offset-6 hover:decoration-current"
@@ -286,6 +324,51 @@ function Welcome() {
           </dl>
         </section>
 
+        <section
+          id="run"
+          aria-labelledby="run-title"
+          className={cn(WIDTH, "mt-28 grid scroll-mt-24 gap-x-16 gap-y-10 sm:mt-36 lg:grid-cols-[1fr_1.15fr]")}
+        >
+          <div>
+            <H2 id="run-title">Run it on your computer</H2>
+            <Lead>
+              There's nothing to sign up for. It opens in your browser and uses the sign-in the GitHub CLI already has, so your repos are
+              there from the start.
+            </Lead>
+            <p className="mt-6 text-[15px] text-fg-body">
+              You need{" "}
+              <a href="https://nodejs.org" className="text-blue underline underline-offset-4">
+                Node.js
+              </a>{" "}
+              22.19 or newer,{" "}
+              <a href="https://pnpm.io/installation" className="text-blue underline underline-offset-4">
+                pnpm
+              </a>{" "}
+              and the{" "}
+              <a href="https://cli.github.com" className="text-blue underline underline-offset-4">
+                GitHub CLI
+              </a>
+              , signed in with <Code>gh auth login</Code>.
+            </p>
+          </div>
+          <ol className="min-w-0 space-y-7">
+            <li>
+              <h3 className="text-[17px] font-semibold">Get the code</h3>
+              <Command>{`git clone ${SOURCE}.git`}</Command>
+            </li>
+            <li>
+              <h3 className="text-[17px] font-semibold">Install it</h3>
+              <Command>cd github-triage && pnpm install</Command>
+            </li>
+            <li>
+              <h3 className="text-[17px] font-semibold">Start it</h3>
+              <Command>pnpm start</Command>
+              <p className="mt-4 text-[15px] text-fg-body">Or look around on made-up data first, without a GitHub account:</p>
+              <Command>pnpm start --demo</Command>
+            </li>
+          </ol>
+        </section>
+
         <section id="access" aria-labelledby="access-title" className="mt-28 scroll-mt-16 border-y bg-card py-20 sm:mt-36">
           <div className={WIDTH}>
             <H2 id="access-title">You stay in charge of GitHub</H2>
@@ -329,7 +412,7 @@ function Welcome() {
           <div className="mt-8">
             <H2>See what's waiting on you</H2>
           </div>
-          <SignIn className="mt-8" />
+          <RunIt className="mt-8" />
         </section>
       </main>
 
