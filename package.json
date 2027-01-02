@@ -2,7 +2,7 @@
   "name": "github-triage",
   "version": "0.1.0",
   "private": true,
-  "license": "FSL-1.1-MIT",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
