@@ -23,9 +23,9 @@ const HOST = "127.0.0.1";
 /** The way out some networks and sandboxes ask for. They may also put the real token in place of a stand-in there. */
 const BEHIND_PROXY = Boolean(process.env.HTTPS_PROXY || process.env.https_proxy);
 
-const HELP = `GitHub Triage, on your own computer.
+const HELP = `Refinery, on your own computer.
 
-Usage: github-triage [options]
+Usage: repo-refinery [options]
 
   --demo          Look around on made-up data. Needs no GitHub account.
   --gh            Use the GitHub CLI's sign-in, without asking. It can usually change your repos
@@ -57,7 +57,7 @@ export function dataDir(account, { platform = process.platform, env = process.en
       : platform === "darwin"
         ? join(home, "Library", "Application Support")
         : env.XDG_DATA_HOME || join(home, ".local", "share");
-  return join(base, "github-triage", String(account));
+  return join(base, "repo-refinery", String(account));
 }
 
 export function readOptions(argv) {
@@ -175,7 +175,7 @@ async function whoAmI(token, fetch) {
   let res;
   try {
     res = await fetch(`${api}/user`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "github-triage" },
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "repo-refinery" },
       signal: AbortSignal.timeout(15_000),
     });
   } catch (err) {
@@ -282,7 +282,7 @@ async function main() {
   let server;
   if (options.demo) {
     server = await start({ ...options, bindings: { MOCK_GITHUB: "1", TRIAGE_OWNERS: "acme,acme-international" } });
-    console.log(`\nGitHub Triage, on made-up data: ${url}`);
+    console.log(`\nRefinery, on made-up data: ${url}`);
   } else {
     let { token, from } = await findToken(options);
     const proxy = BEHIND_PROXY ? await proxied() : undefined;
@@ -306,7 +306,7 @@ async function main() {
     const bindings = { GITHUB_TOKEN: token, TRIAGE_OWNERS: options.orgs };
     if (process.env.GITHUB_API_URL) bindings.GITHUB_API_URL = process.env.GITHUB_API_URL;
     server = await start({ ...options, persist, bindings, outboundService: proxy?.outboundService });
-    console.log(`\nGitHub Triage, as ${login}: ${url}\n${describeToken(token, from)}`);
+    console.log(`\nRefinery, as ${login}: ${url}\n${describeToken(token, from)}`);
   }
   console.log(
     options.host === HOST

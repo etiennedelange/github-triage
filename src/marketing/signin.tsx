@@ -95,7 +95,7 @@ function SignIn() {
         </main>
         <footer className="text-sm text-muted-foreground">
           <a href="/welcome" className="rounded-sm underline underline-offset-4 hover:text-foreground">
-            What GitHub Triage does
+            What Refinery does
           </a>
         </footer>
       </div>

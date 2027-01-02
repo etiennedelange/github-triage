@@ -1,4 +1,4 @@
-# GitHub Triage
+# Refinery
 
 A single-user GitHub dashboard: a Vite + React SPA served by a Hono Worker on Cloudflare,
 with a Durable Object (`src/edge/hub.ts`) as the only store and cache. See README for setup.

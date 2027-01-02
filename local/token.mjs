@@ -14,8 +14,8 @@ const READS = [
 ];
 
 export const TOKEN_URL = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams([
-  ["name", "GitHub Triage (read-only)"],
-  ["description", "Lets GitHub Triage on my computer read my repos, and change nothing."],
+  ["name", "Refinery (read-only)"],
+  ["description", "Lets Refinery on my computer read my repos, and change nothing."],
   ["expires_in", "90"],
   ...READS.map((name) => [name, "read"]),
 ])}`;

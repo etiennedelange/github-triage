@@ -1,4 +1,4 @@
-# GitHub Triage
+# Refinery
 
 Reviews, failing pull requests, issues and security alerts from all your GitHub repos, most urgent first.
 

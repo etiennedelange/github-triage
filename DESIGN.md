@@ -1,5 +1,5 @@
 ---
-name: github-triage
+name: refinery
 description: What needs you across your GitHub repos, most urgent first.
 colors:
   light:
@@ -21,7 +21,7 @@ typography:
 radius: "5px"
 ---
 
-# Design system: GitHub Triage
+# Design system: Refinery
 
 This app's own look. It doesn't follow the personal brand; `src/styles/theme.css` holds every colour and font.
 

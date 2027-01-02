@@ -1,5 +1,5 @@
 // `pnpm screenshots`: renders the workbench with fictional data and saves light and dark
-// screenshots to docs/screenshots/, and the landing page's to src/marketing/shots/. Nothing here touches your GitHub account or .dev.vars.
+// screenshots to docs/screenshots/, and the landing page's to src/marketing/shots/ and the link preview to public/. Nothing here touches your GitHub account or .dev.vars.
 
 import { mkdir, writeFile } from "node:fs/promises";
 
@@ -88,6 +88,13 @@ try {
     await page.setViewportSize(DESKTOP);
     await page.close();
   }
+
+  // What a shared link shows: the top of the landing page.
+  const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, colorScheme: "dark", reducedMotion: "reduce" });
+  await card.goto(`${app.url}/welcome`);
+  await card.evaluate(() => document.fonts.ready);
+  await card.screenshot({ path: "public/og-image.png" });
+  console.log("saved public/og-image.png");
 } finally {
   await browser?.close();
   app.stop();

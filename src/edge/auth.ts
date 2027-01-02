@@ -98,7 +98,7 @@ export async function handleAuth(req: Request, env: AuthEnv, deps: AuthDeps): Pr
 
       const api = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
       const me = await fetchFn(`${api}/user`, {
-        headers: { Authorization: `Bearer ${tokens.access}`, Accept: "application/vnd.github+json", "User-Agent": "github-triage" },
+        headers: { Authorization: `Bearer ${tokens.access}`, Accept: "application/vnd.github+json", "User-Agent": "repo-refinery" },
       });
       const who = account.safeParse(me.ok ? await me.json() : null);
       if (!who.success) return toSignIn("failed", STATE_COOKIE);

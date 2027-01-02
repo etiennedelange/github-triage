@@ -7,12 +7,12 @@ tags: [todo, publishing, merging, permissions]
 
 # Publish the local version, so one command starts it
 
-- **Status:** open; waits for a name
+- **Status:** open
 - **Noted:** 2027-01-01
 
 `pnpm pack:local` already makes the package, and `npx` runs it. Before publishing:
 
-- Choose a name without "GitHub" in front, and check that it's free on npm.
+- Recheck that `repo-refinery` is still free on npm (D-018).
 - Look at `npm audit` on the package. `miniflare` pins a `ws` with known denial-of-service problems (D-008), and our override doesn't reach people who install it. Wait for a release without it, if there is one by then.
 - Publish from a workflow with npm's trusted publishing, so no token is stored.
 - Replace the three commands on the landing page and in the README with the one.

@@ -124,3 +124,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** MIT replaces FSL-1.1-MIT, for all of the code. Sponsorship is through GitHub Sponsors.
 - **Why:** The owner wants the app to be fully open source. The AGPL was tried the same day and dropped: it also allows others to host the app for money, and breaches are hard to find. Under MIT anyone may host or sell it, as long as the copyright notice stays in.
 - **Affects:** `LICENSE.md`, `package.json`, `.github/FUNDING.yml`, `src/marketing/welcome.tsx`, README
+
+## D-018: The app is called Refinery
+
+- **Date:** 2027-01-02
+- **Status:** accepted
+- **Decided by:** owner
+- **Decision:** "GitHub Triage" becomes "Refinery", and the npm package and its command `repo-refinery`, as `refinery` is taken. The repository, the Worker (`github-triage`), its address and the GitHub App keep their names for now.
+- **Why:** GitHub doesn't want other products to start with its name. Raw activity goes in, prioritised work comes out. Other software is called Refinery too (a website builder, malware analysis, AI training data), but a web search found none that does this. Renaming the Worker would make a new one with an empty Durable Object, so the history would be lost.
+- **Affects:** the pages, `package.json`, `local/`, README, `docs/todo.md`

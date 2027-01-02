@@ -51,7 +51,7 @@ function headers(token: string, accept = "application/vnd.github+json"): Headers
     Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
     // Required by GitHub; runtimes like Workers don't add one.
-    "User-Agent": "github-triage",
+    "User-Agent": "repo-refinery",
   };
 }
 

@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
-title: GitHub Triage docs
-description: How the GitHub Triage dashboard is built inside. Use it before changing the Worker, the Hub Durable Object or the browser app.
+title: Refinery docs
+description: How the Refinery dashboard is built inside. Use it before changing the Worker, the Hub Durable Object or the browser app.
 ---
 
 # Concepts

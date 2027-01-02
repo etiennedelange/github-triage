@@ -37,7 +37,7 @@ export function Header({ query, health, warnings = [] }: { query?: string; healt
         <HealthLogo value={health} />
         <div className="min-w-0 leading-tight">
           <AppLink href="/" className="block truncate text-[15px] font-semibold hover:underline max-sm:hidden">
-            GitHub Triage
+            Refinery
           </AppLink>
           <LiveStatus />
         </div>

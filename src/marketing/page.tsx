@@ -24,7 +24,7 @@ export function Brand({ health = 92 }: { health?: number }) {
   return (
     <a href="/welcome" className="flex items-center gap-2.5 rounded-md text-base font-semibold whitespace-nowrap">
       <Logo value={health} className="size-8.5" />
-      GitHub Triage
+      Refinery
     </a>
   );
 }

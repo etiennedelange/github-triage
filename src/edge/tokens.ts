@@ -56,7 +56,7 @@ export async function requestToken(
   try {
     const res = await fetchFn(TOKEN_URL, {
       method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "github-triage" },
+      headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "repo-refinery" },
       body: JSON.stringify({ client_id: app.clientId, client_secret: app.clientSecret, ...params }),
     });
     if (res.status >= 500) return { ok: false };

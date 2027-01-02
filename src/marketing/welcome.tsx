@@ -437,7 +437,7 @@ function Welcome() {
 
       <footer className="border-t">
         <div className={cn(WIDTH, "flex flex-wrap items-center gap-x-7 gap-y-3 py-8 text-sm text-muted-foreground")}>
-          <p className="mr-auto">GitHub Triage is an independent project, not made or endorsed by GitHub.</p>
+          <p className="mr-auto">Refinery is an independent project, not made or endorsed by GitHub.</p>
           <a href={SOURCE} className="hover:text-foreground">
             Source
           </a>

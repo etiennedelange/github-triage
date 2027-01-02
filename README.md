@@ -1,6 +1,6 @@
-# GitHub Triage
+# Refinery
 
-One pane for everything on GitHub that's waiting on you: pull requests, issues and security alerts. It runs on your own computer with a token that can only read, or [on your own Cloudflare account](#deploying-to-cloudflare), where changes on GitHub show within a couple of seconds.
+Your GitHub, most urgent first. Refinery is one pane for everything that's waiting on you: pull requests, issues and security alerts. It runs on your own computer with a token that can only read, or [on your own Cloudflare account](#deploying-to-cloudflare), where changes on GitHub show within a couple of seconds.
 
 > **Shared as-is.** I built this for my own projects. There's no hosted version to sign up for: everyone runs their own copy, under the [license](#license). On a deployed copy, only the GitHub accounts you list can sign in (`ALLOWED_USER_IDS`), normally just your own. If you list more, each one's data is [kept apart](#who-sees-what).
 
@@ -109,7 +109,7 @@ What a read-only token leaves out:
 - Only your own computer can open it: it listens on `127.0.0.1`, and refuses other addresses and other websites. Other programs on your computer could still open it.
 - In a container, add `--host 0.0.0.0` and publish the port to your own computer only, on the same number: `-p 127.0.0.1:4733:4733`. In a [Docker sandbox](https://docs.docker.com/sandboxes-cli/workflows/development/): `sbx ports <sandbox> --publish 4733:4733`. Anyone who can reach that port can use your GitHub token.
 - It follows `HTTPS_PROXY` and `NO_PROXY`, and `NODE_EXTRA_CA_CERTS` for a proxy's certificate.
-- The lists and your history are kept in `~/.local/share/github-triage` (`~/Library/Application Support/github-triage` on macOS, `%LOCALAPPDATA%\github-triage` on Windows), in a folder per GitHub account. Delete it to start over.
+- The lists and your history are kept in `~/.local/share/repo-refinery` (`~/Library/Application Support/repo-refinery` on macOS, `%LOCALAPPDATA%\repo-refinery` on Windows), in a folder per GitHub account. Delete it to start over.
 - It updates only while it runs and a tab is open, without webhooks: see [Realtime coverage](#realtime-coverage).
 - To update, `git pull && pnpm install`, then start it again.
 
