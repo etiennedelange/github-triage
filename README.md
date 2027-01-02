@@ -334,6 +334,10 @@ Stack: Vite + React 19 SPA, Hono on Cloudflare Workers, a Durable Object as the 
 
 Layout: `src/client/` is the browser entry (API client, URL state). `src/worker/index.ts` is the Worker. `src/edge/` is the Cloudflare side: auth, webhooks, the Hub Durable Object and the live protocol. `src/lib/github/` does the GitHub calls (inbox, security, the inspector's details, and the writes in `actions.ts`). `src/lib/triage.ts` holds the pure rules and schemas, and `src/lib/workbench.ts` what goes in which queue and every count. `src/components/triage/` is the UI.
 
+## Sponsor
+
+It's free. If it helps you, you can [sponsor me on GitHub](https://github.com/sponsors/etiennedelange).
+
 ## License
 
-[FSL-1.1-MIT](LICENSE.md): use, change and self-host it for anything except offering it as a competing commercial product or service. Each version becomes MIT two years after it's released.
+[MIT](LICENSE.md): use, change, share and sell it, as long as the copyright notice stays in.

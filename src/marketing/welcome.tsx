@@ -24,6 +24,7 @@ import inboxPhoneLight from "./shots/inbox-phone-light.webp";
 import { TryIt } from "./try-it";
 import { TOKEN_URL } from "../../local/token.mjs";
 
+const SPONSOR = "https://github.com/sponsors/etiennedelange";
 const WIDTH = "mx-auto w-full max-w-312 px-5 sm:px-8";
 
 type Size = [width: number, height: number];
@@ -170,7 +171,16 @@ const QUESTIONS: [question: string, answer: ReactNode][] = [
       <Code>pnpm start --gh</Code>. That uses the GitHub CLI's sign-in, which can usually change your repos, as you can yourself.
     </>,
   ],
-  ["What does it cost?", "Nothing. You can read, change and share the code; the license only rules out selling it as a competing product."],
+  [
+    "What does it cost?",
+    <>
+      Nothing. It's open source under the MIT license, so you can use, change and share it. If it helps you, you can{" "}
+      <a href={SPONSOR} className="text-blue underline underline-offset-4">
+        sponsor it on GitHub
+      </a>
+      .
+    </>,
+  ],
   [
     "Can I host it, to use it on my phone?",
     <>
@@ -223,7 +233,7 @@ function Welcome() {
             <h1 className="text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.035em] sm:text-7xl">Your GitHub, most urgent first</h1>
             <p className="mt-6 max-w-[46ch] text-xl leading-relaxed text-fg-body">
               Reviews, failing pull requests, issues and security alerts from all your repos, in one list that keeps itself up to date.
-              Free, and it runs on your own computer.
+              Free, open source, and it runs on your own computer.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
               <RunIt />
@@ -433,6 +443,9 @@ function Welcome() {
           </a>
           <a href={`${SOURCE}/blob/main/SECURITY.md`} className="hover:text-foreground">
             Security
+          </a>
+          <a href={SPONSOR} className="hover:text-foreground">
+            Sponsor
           </a>
           <a href={`${SOURCE}/blob/main/LICENSE.md`} className="hover:text-foreground">
             License

@@ -34,6 +34,7 @@ writeFileSync(
       version: root.version,
       description: "Your GitHub, most urgent first. Runs on your own computer.",
       license: root.license,
+      funding: "https://github.com/sponsors/etiennedelange",
       repository: "github:etiennedelange/github-triage",
       type: "module",
       bin: { [root.name]: "local/cli.mjs" },

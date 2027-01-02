@@ -115,3 +115,12 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** The local version asks for a fine-grained token when it starts and links to GitHub's form with read access filled in. It isn't saved. The GitHub CLI's sign-in is only used when asked for: with `--gh`, or by pressing Enter at the question. Checks that GitHub hides from such a token are read from the Actions runs and from whether GitHub would merge the pull request cleanly; what neither settles is "Not visible", and never counts as ready to merge.
 - **Why:** The CLI's token can change every repo its owner can. The owner didn't want to give that to a sandbox, and others won't want to give it to an app they don't know. GitHub doesn't offer the Checks permission for these tokens, and one hidden result would otherwise fail a whole list.
 - **Affects:** `local/`, `src/lib/github/checks.ts`, `src/lib/github/http.ts`, `src/marketing/welcome.tsx`, README
+
+## D-017: The license is MIT
+
+- **Date:** 2027-01-02
+- **Status:** accepted
+- **Decided by:** owner chose to make it fully open source; MIT was proposed by Claude
+- **Decision:** MIT replaces FSL-1.1-MIT, for all of the code. Sponsorship is through GitHub Sponsors.
+- **Why:** The FSL isn't an open source license, as it rules out competing products. It would have become MIT after two years anyway. Anyone may now host or sell it too.
+- **Affects:** `LICENSE.md`, `package.json`, `.github/FUNDING.yml`, `src/marketing/welcome.tsx`, README
