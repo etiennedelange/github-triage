@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { RateLimits } from "@/lib/github/inbox";
 import { rating } from "@/lib/score";
-import { SOURCE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 import { Kbd } from "./chips";
@@ -124,12 +123,6 @@ function Account() {
             </Button>
           </form>
         )}
-        <p className="text-xs text-muted-foreground">
-          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
-            Source code
-          </a>{" "}
-          under the AGPL license
-        </p>
       </PopoverContent>
     </Popover>
   );

@@ -7,9 +7,8 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Logo } from "@/components/triage/tree";
-import { SOURCE_URL } from "@/lib/site";
 
-export const SOURCE = SOURCE_URL;
+export const SOURCE = "https://github.com/etiennedelange/github-triage";
 
 export function mount(page: ReactNode) {
   createRoot(document.getElementById("root")!).render(

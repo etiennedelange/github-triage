@@ -116,11 +116,11 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Why:** The CLI's token can change every repo its owner can. The owner didn't want to give that to a sandbox, and others won't want to give it to an app they don't know. GitHub doesn't offer the Checks permission for these tokens, and one hidden result would otherwise fail a whole list.
 - **Affects:** `local/`, `src/lib/github/checks.ts`, `src/lib/github/http.ts`, `src/marketing/welcome.tsx`, README
 
-## D-017: The license is the AGPL
+## D-017: The license is MIT
 
 - **Date:** 2027-01-02
 - **Status:** accepted
 - **Decided by:** owner
-- **Decision:** AGPL-3.0-only replaces FSL-1.1-MIT. The app's account menu links to its source.
-- **Why:** The owner wants the app to be open source, and hosting it for money unattractive to others. MIT was turned down because it asks nothing of them. The AGPL allows it, but they have to share their changes. Octobox uses it too. The owner can still offer it under other terms as the only author, which takes an agreement once others contribute code.
-- **Affects:** `LICENSE`, `package.json`, `src/lib/site.ts`, `src/components/triage/header.tsx`, `src/marketing/welcome.tsx`, README
+- **Decision:** MIT replaces FSL-1.1-MIT, for all of the code. Sponsorship is through GitHub Sponsors.
+- **Why:** The owner wants the app to be fully open source. The AGPL was tried the same day and dropped: it also allows others to host the app for money, and breaches are hard to find. Under MIT anyone may host or sell it, as long as the copyright notice stays in.
+- **Affects:** `LICENSE.md`, `package.json`, `.github/FUNDING.yml`, `src/marketing/welcome.tsx`, README

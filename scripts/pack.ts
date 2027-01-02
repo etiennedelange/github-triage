@@ -14,7 +14,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "dist/github_triage"), { recursive: true });
 
 for (const file of ["cli.mjs", "token.mjs"]) cpSync(join("local", file), join(OUT, "local", file));
-cpSync("LICENSE", join(OUT, "LICENSE"));
+cpSync("LICENSE.md", join(OUT, "LICENSE.md"));
 cpSync("local/README.md", join(OUT, "README.md"));
 cpSync("dist/client", join(OUT, "dist/client"), { recursive: true });
 cpSync("dist/github_triage/index.js", join(OUT, "dist/github_triage/index.js"));

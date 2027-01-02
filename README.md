@@ -340,6 +340,4 @@ It's free. If it helps you, you can [sponsor me on GitHub](https://github.com/sp
 
 ## License
 
-Copyright © 2026 Etienne de Lange. Licensed under the [GNU AGPL, version 3](LICENSE).
-
-You can use, change, share and host it, also for money. If you share it, or let others use a changed copy over a network, you have to offer them that copy's full source code under the same license, and keep the copyright notices. Put the address of your code in `src/lib/site.ts`: the app links to it. The license doesn't cover using this project's name or logo as your own.
+[MIT](LICENSE.md): use, change, share and sell it, as long as the copyright notice stays in.

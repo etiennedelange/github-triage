@@ -174,8 +174,7 @@ const QUESTIONS: [question: string, answer: ReactNode][] = [
   [
     "What does it cost?",
     <>
-      Nothing. It's open source under the AGPL license: you can use, change and share it, and whoever offers a changed version to others has
-      to share that code too. If it helps you, you can{" "}
+      Nothing. It's open source under the MIT license, so you can use, change and share it. If it helps you, you can{" "}
       <a href={SPONSOR} className="text-blue underline underline-offset-4">
         sponsor it on GitHub
       </a>
@@ -448,7 +447,7 @@ function Welcome() {
           <a href={SPONSOR} className="hover:text-foreground">
             Sponsor
           </a>
-          <a href={`${SOURCE}/blob/main/LICENSE`} className="hover:text-foreground">
+          <a href={`${SOURCE}/blob/main/LICENSE.md`} className="hover:text-foreground">
             License
           </a>
         </div>
