@@ -340,4 +340,4 @@ It's free. If it helps you, you can [sponsor me on GitHub](https://github.com/sp
 
 ## License
 
-[MIT](LICENSE.md): use, change, share and sell it, as long as the copyright notice stays in.
+[FSL-1.1-MIT](LICENSE.md): use, change and self-host it for anything except offering it as a competing commercial product or service. Each version becomes MIT two years after it's released.
