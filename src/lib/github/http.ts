@@ -1,3 +1,5 @@
+import { HIDDEN_CHECKS } from "@/lib/triage";
+
 // GitHub HTTP with no env reads: callers (the Hub Durable Object) pass the token.
 
 export const DEFAULT_API = "https://api.github.com";
@@ -49,7 +51,7 @@ function headers(token: string, accept = "application/vnd.github+json"): Headers
     Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
     // Required by GitHub; runtimes like Workers don't add one.
-    "User-Agent": "github-triage",
+    "User-Agent": "repo-refinery",
   };
 }
 
@@ -133,11 +135,25 @@ export async function graphql<T>(
     message?: string;
   };
   if (!res.ok) throw failed(body.message ?? res.statusText, res.status);
+  if (body.data && body.errors) body.errors = body.errors.filter((e) => !markHiddenChecks(body.data, e));
   if (body.errors?.length && !(partial && body.data)) throw failed(describeErrors(body.errors), 200);
   const left = res.headers.get("x-ratelimit-remaining");
   console.log(`github: ${name} took ${Date.now() - started}ms${left ? `, quota left ${left}` : ""}`);
   if (body.errors?.length) onErrors?.(body.errors);
   return body.data as T;
+}
+
+/**
+ * A fine-grained token can't read checks, and one private pull request that has some would fail its whole list.
+ * The result is marked instead, so nobody takes it for "no checks". True if `e` was about that.
+ */
+function markHiddenChecks(data: unknown, e: GraphQLErrorEntry): boolean {
+  const at = e.path?.indexOf("statusCheckRollup") ?? -1;
+  if (at < 0 || !/not accessible/i.test(e.message)) return false;
+  let node = data as Record<string | number, unknown> | null | undefined;
+  for (const key of e.path!.slice(0, at)) node = node?.[key] as typeof node;
+  if (node) node.statusCheckRollup = { state: HIDDEN_CHECKS };
+  return true;
 }
 
 export type GraphQLErrorEntry = { message: string; path?: (string | number)[] };

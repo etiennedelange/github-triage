@@ -172,6 +172,7 @@ function PrBody({ item, settled }: { item: ItemOf<"pr">; settled: boolean }) {
             <Edit news={edited.checks ? news : undefined} was={edited.checks ? checksWere(was) : undefined}>
               <CiChip state={pr.checks} />
             </Edit>
+            {pr.checks === "unknown" && <span className="text-muted-foreground">See them on GitHub</span>}
             {/* A ratio only when every check was counted. */}
             {checks && <span className="text-muted-foreground">{checks.partial ? checks.total : `${checks.passed}/${checks.total}`}</span>}
           </a>

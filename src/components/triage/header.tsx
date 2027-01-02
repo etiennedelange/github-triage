@@ -1,10 +1,10 @@
-import { Keyboard, LogOut, PanelLeft, Search } from "lucide-react";
+import { Compass, Keyboard, LogOut, PanelLeft, Search } from "lucide-react";
 
 import { useInbox, useRateLimits, useSession } from "@/client/api";
 import { AppLink, HEALTH } from "@/client/url";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { RateLimits } from "@/lib/github/inbox";
 import { rating } from "@/lib/score";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { openCommandBar } from "./command-bar";
 import { toggleRail } from "./context";
 import { LiveStatus, NewVersion, SyncButton } from "./live";
 import { openShortcuts } from "./shortcuts";
+import { startTour } from "./tour";
 import { Logo, useMood, useTabIcon } from "./tree";
 import { WorkflowsButton } from "./workflows";
 import { Warnings, type Warning } from "./warnings";
@@ -22,14 +23,21 @@ import { Warnings, type Warning } from "./warnings";
 export function Header({ query, health, warnings = [] }: { query?: string; health?: number; warnings?: Warning[] }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 lg:gap-3">
-      <Button variant="ghost" size="icon-sm" aria-label="Queues and repos" title="Queues and repos" onClick={toggleRail}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Queues and repos"
+        title="Queues and repos"
+        onClick={toggleRail}
+        data-tour="rail-button"
+      >
         <PanelLeft />
       </Button>
       <div className="flex min-w-0 items-center gap-2.5">
         <HealthLogo value={health} />
         <div className="min-w-0 leading-tight">
           <AppLink href="/" className="block truncate text-[15px] font-semibold hover:underline max-sm:hidden">
-            GitHub Triage
+            Refinery
           </AppLink>
           <LiveStatus />
         </div>
@@ -37,6 +45,7 @@ export function Header({ query, health, warnings = [] }: { query?: string; healt
       <button
         type="button"
         onClick={openCommandBar}
+        data-tour="search"
         aria-label="Search, filter, or run a triage command"
         className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted max-lg:ml-auto lg:bg-muted/60 lg:px-3 lg:mx-auto lg:max-w-md lg:flex-1"
       >
@@ -62,7 +71,7 @@ function HealthLogo({ value }: { value?: number }) {
   useMood(value);
   const label = value === undefined ? "Health: checking" : `Health: ${rating(value).word}, ${value} out of 100`;
   return (
-    <AppLink href={HEALTH} aria-label={label} title={label} className="shrink-0 rounded-[25%]">
+    <AppLink href={HEALTH} aria-label={label} title={label} data-tour="health" className="shrink-0 rounded-[25%]">
       <Logo value={value} className="size-8.5" />
     </AppLink>
   );
@@ -92,9 +101,16 @@ function Account() {
           <div className="text-xs text-muted-foreground">Signed in as</div>
           <div className="font-medium break-words">@{login}</div>
         </div>
-        <Button variant="outline" size="sm" className="w-full max-sm:hidden" onClick={openShortcuts}>
-          <Keyboard data-icon="inline-start" /> Keyboard shortcuts
-        </Button>
+        <div className="space-y-2">
+          <Button variant="outline" size="sm" className="w-full max-sm:hidden" onClick={openShortcuts}>
+            <Keyboard data-icon="inline-start" /> Keyboard shortcuts
+          </Button>
+          <PopoverClose asChild>
+            <Button variant="outline" size="sm" className="w-full" onClick={startTour}>
+              <Compass data-icon="inline-start" /> Take the tour
+            </Button>
+          </PopoverClose>
+        </div>
         <div className="border-t pt-3">
           <p className="mb-1.5 text-xs text-muted-foreground">GitHub requests left this hour</p>
           <ApiBudgets />

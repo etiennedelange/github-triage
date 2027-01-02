@@ -6,9 +6,9 @@ import { csrf } from "hono/csrf";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
-import { handleAuth, sessionLogin, unauthenticated } from "@/edge/auth";
+import { handleAuth, sessionUser, unauthenticated, wantsPage } from "@/edge/auth";
 import { verifyWebhook } from "@/edge/crypto";
-import { hubFor, isMocked, splitList, type EdgeEnv } from "@/edge/env";
+import { allowedUsers, hubFor, isMocked, type EdgeEnv, type UserId } from "@/edge/env";
 import { pushSubscription } from "@/edge/push";
 import { actionRequest, repoName } from "@/lib/actions";
 import { PERIODS } from "@/lib/recap";
@@ -16,10 +16,10 @@ import { CAUSE_IDS } from "@/lib/score";
 
 export { Hub } from "@/edge/hub";
 
-type AppEnv = { Bindings: EdgeEnv; Variables: { login: string } };
+type AppEnv = { Bindings: EdgeEnv; Variables: { user: UserId } };
 
-/** The signed-in user's Hub. */
-const hub = (c: Context<AppEnv>) => hubFor(c.env, c.get("login"));
+/** The signed-in user's Hub. The user comes from the session alone: nothing in a request can name another's. */
+const hub = (c: Context<AppEnv>) => hubFor(c.env, c.get("user"));
 
 /** Local development runs without a GitHub App: allowed only on this machine, never deployed. */
 const isLocalhost = (url: string) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
@@ -60,7 +60,14 @@ const api = new Hono<AppEnv>()
   // Only /api/action and /api/claude write to GitHub. SameSite=Lax covers signed-in mode; local mode has no
   // session, so without this any page open in your browser could post a form here.
   .use(csrf())
-  .get("/session", (c) => c.json({ login: c.get("login"), oauth: !isMocked(c.env) && Boolean(c.env.GITHUB_CLIENT_ID) }))
+  // One person's data: no cache may keep it, and a tab that was opened as someone else finds out (src/client/api.ts).
+  .use(async (c, next) => {
+    await next();
+    if (c.res.status === 101) return;
+    c.header("Cache-Control", "private, no-store");
+    c.header("X-User", c.get("user"));
+  })
+  .get("/session", (c) => c.json({ oauth: !isMocked(c.env) && Boolean(c.env.GITHUB_CLIENT_ID) }))
   .get("/version", (c) => c.json({ build: __BUILD_ID__ }))
   .get("/inbox", validator("query", storedQuery), async (c) =>
     c.json(await hub(c).getInbox({ stored: c.req.valid("query").stored === "1" })),
@@ -121,7 +128,11 @@ const api = new Hono<AppEnv>()
     await hub(c).unsubscribePush(c.req.valid("json").endpoint);
     return c.body(null, 204);
   })
-  .get("/live", (c) => hub(c).fetch(c.req.raw));
+  .get("/live", (c) => {
+    // Browsers let any page open a socket: to an app on this machine, and with the cookie from sites on the same domain.
+    if (c.req.header("Origin") !== new URL(c.req.url).origin) return c.text("Forbidden", 403);
+    return hub(c).fetch(c.req.raw);
+  });
 
 export type ApiType = typeof api;
 
@@ -133,42 +144,66 @@ app.post("/api/github/webhook", async (c) => {
   if (!(await verifyWebhook(c.env.GITHUB_WEBHOOK_SECRET, body, c.req.header("X-Hub-Signature-256") ?? null))) {
     return c.text("Bad signature", 401);
   }
-  // Ack immediately; GitHub times out deliveries after 10s. Every allowed login's Hub gets it.
+  // Ack immediately; GitHub times out deliveries after 10s. Every allowed user's Hub is asked, and keeps only what that
+  // user can read on GitHub (src/edge/access.ts).
   const [delivery, event, payload] = [c.req.header("X-GitHub-Delivery") ?? "", c.req.header("X-GitHub-Event") ?? "", JSON.parse(body)];
-  for (const login of splitList(c.env.ALLOWED_LOGINS)) c.executionCtx.waitUntil(hubFor(c.env, login).webhook(delivery, event, payload));
+  for (const user of allowedUsers(c.env)) c.executionCtx.waitUntil(hubFor(c.env, user).webhook(delivery, event, payload));
   return c.body(null, 202);
 });
 
-// The service worker has nothing private in it, and a sign-in redirect would fail its update check.
-app.get("/sw.js", (c) => c.env.ASSETS.fetch(c.req.raw));
+// Files with nothing private in them. The service worker's update check would fail on a sign-in redirect.
+for (const file of ["/sw.js", "/favicon.svg", "/favicon.ico", "/apple-touch-icon.png", "/og-image.png"]) {
+  app.get(file, (c) => c.env.ASSETS.fetch(c.req.raw));
+}
+// Scripts, styles, fonts and the landing page's pictures: the source is public, your data only comes from /api.
+app.get("/assets/*", async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  // A file from an older build: the SPA fallback would answer with a page.
+  return res.headers.get("Content-Type")?.includes("text/html") ? c.notFound() : res;
+});
+
+/** The landing page, for anyone. */
+const landing = (c: Context<AppEnv>) => c.env.ASSETS.fetch(new Request(new URL("/welcome", c.req.url), c.req.raw));
+app.get("/welcome", landing);
+
+app.get("/signin", async (c) => {
+  // Previews show the screen too, though there's nobody to sign in.
+  const signedIn = !isMocked(c.env) && c.env.GITHUB_CLIENT_ID && (await sessionUser(c.req.raw, c.env));
+  return signedIn ? c.redirect("/") : c.env.ASSETS.fetch(c.req.raw);
+});
 
 app.all("/auth/*", async (c) => {
-  if (isMocked(c.env)) return c.redirect("/"); // nobody to sign in
+  // Nobody to sign in: made-up data, or your own token on this machine.
+  if (isMocked(c.env) || (!c.env.GITHUB_CLIENT_ID && isLocalhost(c.req.url))) return c.redirect("/");
   const res = await handleAuth(c.req.raw, c.env, {
-    saveTokens: (t) => hubFor(c.env, t.login).saveTokens(t),
+    saveTokens: (t) => hubFor(c.env, String(t.id)).saveTokens(t),
     signOut: async () => {
-      const login = await sessionLogin(c.req.raw, c.env);
-      if (login) await hubFor(c.env, login).signOut();
+      const user = await sessionUser(c.req.raw, c.env);
+      if (user) await hubFor(c.env, user).signOut();
     },
   });
   return res ?? c.notFound();
 });
 
-// Everything else, including the app's own files, needs a session.
+// Everything else, the app's page and its API, needs a session.
 app.use("*", async (c, next) => {
   // Made-up data only, so previews are open to anyone with the link.
   if (isMocked(c.env)) {
-    c.set("login", "mock");
+    c.set("user", "mock");
     return next();
   }
   if (!c.env.GITHUB_CLIENT_ID) {
     if (!isLocalhost(c.req.url)) return c.text("GitHub sign-in isn't configured (GITHUB_CLIENT_ID).", 500);
-    c.set("login", "local");
+    c.set("user", "local");
     return next();
   }
-  const login = await sessionLogin(c.req.raw, c.env);
-  if (!login) return unauthenticated(c.req.raw);
-  c.set("login", login);
+  const user = await sessionUser(c.req.raw, c.env);
+  if (!user) {
+    const { pathname, search } = new URL(c.req.url);
+    // The bare address is what people pass on; a link into the app means you have an account.
+    return pathname === "/" && !search && wantsPage(c.req.raw) ? landing(c) : unauthenticated(c.req.raw);
+  }
+  c.set("user", user);
   return next();
 });
 

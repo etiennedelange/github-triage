@@ -6,8 +6,9 @@ import { z } from "zod";
 import type { Snapshot } from "@/lib/snapshot";
 import { checkState, issueNode, pullRequestNode, type ChecksState, type InboxSection } from "@/lib/triage";
 
+import { checksOn, withHiddenChecks } from "./checks";
 import { ISSUE_FRAGMENT, PR_FRAGMENT } from "./fragments";
-import { graphql, rest, type GitHubAuth } from "./http";
+import { graphql, mapLimit, rest, type GitHubAuth } from "./http";
 import { fetchOwnRepos } from "./repos";
 
 /**
@@ -44,10 +45,20 @@ export type Inbox = z.output<typeof inboxResponse> &
   };
 
 const defaultBranch = z
-  .object({ name: z.string(), target: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish() })
+  .object({
+    name: z.string(),
+    target: z.object({ oid: z.string().optional(), statusCheckRollup: z.object({ state: z.string() }).nullish() }).nullish(),
+  })
   .nullish()
-  .transform((b) => (b ? { name: b.name, checks: checkState(b.target?.statusCheckRollup?.state) } : undefined));
-const DEFAULT_BRANCH = "defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }";
+  .transform((b) => (b ? { name: b.name, sha: b.target?.oid, checks: checkState(b.target?.statusCheckRollup?.state) } : undefined));
+type DefaultBranch = z.output<typeof defaultBranch>;
+/** With the checks GitHub hid read another way. */
+async function branchOf(auth: GitHubAuth, repo: string, branch: DefaultBranch): Promise<RepoOpen["branch"]> {
+  if (!branch) return undefined;
+  const { name, sha, checks } = branch;
+  return { name, checks: checks === "unknown" && sha ? await checksOn(auth, repo, sha) : checks };
+}
+const DEFAULT_BRANCH = "defaultBranchRef { name target { oid ... on Commit { statusCheckRollup { state } } } }";
 const count = z.object({ totalCount: z.number() });
 const repoCounts = z.object({
   nameWithOwner: z.string(),
@@ -67,7 +78,11 @@ export type RepoOpen = {
  * The lists stop at 50 (25 for Dependabot) and leave out issues assigned to others. Counted
  * against what was fetched, not what's on screen, so live updates to the lists don't shift it.
  */
-export function unlistedByRepo(repos: z.output<typeof repoCounts>[], prs: Listed[], issues: Listed[]): RepoOpen[] {
+export function unlistedByRepo(
+  repos: (Omit<z.output<typeof repoCounts>, "defaultBranchRef"> & { defaultBranchRef?: RepoOpen["branch"] })[],
+  prs: Listed[],
+  issues: Listed[],
+): RepoOpen[] {
   const listed = (items: Listed[], repo: string) => new Set(items.filter((i) => i.repo === repo).map((i) => i.url)).size;
   return repos.map((r) => ({
     repo: r.nameWithOwner,
@@ -100,7 +115,7 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
     untriaged: `${open} is:issue no:assignee ${users}`,
   };
   const ask = (query: string, q: string) => graphql<Record<string, unknown>>(auth, query, { q });
-  const [dependabot, lists, repos] = await Promise.all([
+  const [dependabot, lists, ownRepos] = await Promise.all([
     ask(listQuery("incoming", "dependabot", DEPENDABOT_PRS), `${queries.incoming} ${DEPENDABOT}`),
     Promise.all(
       Object.entries(queries).map(([section, q]) =>
@@ -120,6 +135,20 @@ export async function fetchInbox(auth: GitHubAuth, owners: string[]): Promise<In
   ]);
   const data = inboxResponse.parse(Object.assign({}, ...lists));
   const bots = inboxResponse.shape.incoming.parse(dependabot.incoming);
+  const prLists = [data.review, data.mine, data.incoming, bots];
+  const readable = new Map(
+    (
+      await withHiddenChecks(
+        auth,
+        prLists.flatMap((l) => l.items),
+      )
+    ).map((pr) => [pr.url, pr]),
+  );
+  for (const list of prLists) list.items = list.items.map((pr) => readable.get(pr.url) ?? pr);
+  const repos = await mapLimit(ownRepos, 5, async (r) => ({
+    ...r,
+    defaultBranchRef: await branchOf(auth, r.nameWithOwner, r.defaultBranchRef),
+  }));
 
   // A PR where your review is requested belongs in "review", not also in "incoming".
   const reviewUrls = new Set(data.review.items.map((pr) => pr.url));
@@ -138,12 +167,11 @@ export async function fetchDefaultBranches(auth: GitHubAuth, repos: string[]): P
     ${repos.map((_, i) => `b${i}: repository(owner: $o${i}, name: $r${i}) { ${DEFAULT_BRANCH} }`).join("\n")}
   }`;
   const data = await graphql<Record<string, { defaultBranchRef: unknown } | null>>(auth, query, vars, { partial: true });
-  return new Map(
-    repos.flatMap((repo, i) => {
-      const parsed = defaultBranch.safeParse(data?.[`b${i}`]?.defaultBranchRef);
-      return data?.[`b${i}`] && parsed.success ? [[repo, parsed.data] as const] : [];
-    }),
-  );
+  const read = repos.flatMap((repo, i) => {
+    const parsed = defaultBranch.safeParse(data?.[`b${i}`]?.defaultBranchRef);
+    return data?.[`b${i}`] && parsed.success ? [[repo, parsed.data] as const] : [];
+  });
+  return new Map(await mapLimit(read, 5, async ([repo, branch]) => [repo, await branchOf(auth, repo, branch)] as const));
 }
 
 export async function fetchViewerLogin(auth: GitHubAuth): Promise<string> {

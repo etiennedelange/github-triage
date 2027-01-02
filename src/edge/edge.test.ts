@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { handleAuth, sessionLogin, unauthenticated } from "./auth";
+import { handleAuth, sessionUser, unauthenticated } from "./auth";
 import { hmacHex, signSession, verifySession, verifyWebhook } from "./crypto";
 import { changesFor } from "./events";
 import { subjectUrls } from "./refetch";
@@ -30,34 +30,41 @@ describe("session cookie", () => {
     expect(await verifySession("k", undefined, 1_000)).toBeNull();
   });
 
-  it("drops sessions for logins removed from the allowlist", async () => {
-    const v = await signSession("k", "octocat", Date.now() + 60_000);
+  it("drops sessions for users removed from the allowlist", async () => {
+    const v = await signSession("k", "583231", Date.now() + 60_000);
     const req = new Request("https://t.dev/", { headers: { Cookie: `x=1; __Host-session=${v}` } });
-    expect(await sessionLogin(req, { SESSION_SECRET: "k", ALLOWED_LOGINS: "OctoCat, hubot" })).toBe("octocat");
-    expect(await sessionLogin(req, { SESSION_SECRET: "k", ALLOWED_LOGINS: "hubot" })).toBeNull();
+    expect(await sessionUser(req, { SESSION_SECRET: "k", ALLOWED_USER_IDS: "583231, 42" })).toBe("583231");
+    expect(await sessionUser(req, { SESSION_SECRET: "k", ALLOWED_USER_IDS: "42" })).toBeNull();
+    expect(await sessionUser(req, { SESSION_SECRET: "k", ALLOWED_USER_IDS: "" })).toBeNull();
+  });
+
+  it("refuses a session from before, when they went by login, even if that login is still listed", async () => {
+    const v = await signSession("k", "octocat", Date.now() + 60_000);
+    const req = new Request("https://t.dev/", { headers: { Cookie: `__Host-session=${v}` } });
+    expect(await sessionUser(req, { SESSION_SECRET: "k", ALLOWED_USER_IDS: "octocat" })).toBeNull();
   });
 
   it("redirects page loads to sign-in and 401s everything else", () => {
     const page = unauthenticated(new Request("https://t.dev/?repo=a/b", { headers: { Accept: "text/html" } }));
     expect(page.status).toBe(302);
-    expect(page.headers.get("Location")).toBe("https://t.dev/auth/login");
+    expect(page.headers.get("Location")).toBe("https://t.dev/signin");
     expect(unauthenticated(new Request("https://t.dev/api/live")).status).toBe(401);
     expect(unauthenticated(new Request("https://t.dev/", { method: "POST", headers: { Accept: "text/html" } })).status).toBe(401);
   });
 });
 
 describe("OAuth callback", () => {
-  const env = { GITHUB_CLIENT_ID: "cid", GITHUB_CLIENT_SECRET: "csec", SESSION_SECRET: "k", ALLOWED_LOGINS: "octocat" };
+  const env = { GITHUB_CLIENT_ID: "cid", GITHUB_CLIENT_SECRET: "csec", SESSION_SECRET: "k", ALLOWED_USER_IDS: "583231" };
   const callback = (state = "abc", cookieState = "abc") =>
     new Request(`https://t.dev/auth/callback?code=c0de&state=${state}`, { headers: { Cookie: `__Host-oauth-state=${cookieState}` } });
 
-  function github(login: string) {
+  function github(login: string, id = 583231) {
     return vi.fn(async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.endsWith("/login/oauth/access_token")) {
         return Response.json({ access_token: "ghu_x", expires_in: 28800, refresh_token: "ghr_y", refresh_token_expires_in: 15811200 });
       }
-      if (url.endsWith("/user")) return Response.json({ login });
+      if (url.endsWith("/user")) return Response.json({ id, login });
       return new Response(null, { status: 404 });
     }) as unknown as typeof fetch;
   }
@@ -73,22 +80,33 @@ describe("OAuth callback", () => {
   it("rejects a state mismatch without talking to GitHub", async () => {
     const fetch = github("octocat");
     const res = (await handleAuth(callback("abc", "evil"), env, { saveTokens: vi.fn(), signOut: vi.fn(), fetch }))!;
-    expect(res.status).toBe(400);
+    expect(res.headers.get("Location")).toBe("/signin?reason=expired");
+    expect(res.headers.get("Set-Cookie")).not.toContain("__Host-session");
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("refuses logins not on the allowlist and stores nothing", async () => {
+  it("goes back to the sign-in screen if you cancel on GitHub", async () => {
+    const fetch = github("octocat");
+    const req = new Request("https://t.dev/auth/callback?error=access_denied&state=abc");
+    const res = (await handleAuth(req, env, { saveTokens: vi.fn(), signOut: vi.fn(), fetch }))!;
+    expect(res.headers.get("Location")).toBe("/signin?reason=cancelled");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses users not on the allowlist and stores nothing, whatever their login", async () => {
     const saveTokens = vi.fn();
-    const res = (await handleAuth(callback(), env, { saveTokens, signOut: vi.fn(), fetch: github("mallory") }))!;
-    expect(res.status).toBe(403);
+    const res = (await handleAuth(callback(), env, { saveTokens, signOut: vi.fn(), fetch: github("octocat", 666) }))!;
+    expect(res.headers.get("Location")).toBe("/signin?reason=denied");
+    expect(res.headers.get("Set-Cookie")).not.toContain("__Host-session");
     expect(saveTokens).not.toHaveBeenCalled();
   });
 
-  it("stores tokens in the Hub and sets a session for allowed logins", async () => {
+  it("stores tokens in the Hub and sets a session for allowed users", async () => {
     const saveTokens = vi.fn();
     const res = (await handleAuth(callback(), env, { saveTokens, signOut: vi.fn(), fetch: github("octocat"), now: () => 1_000 }))!;
     expect(res.status).toBe(302);
     expect(saveTokens).toHaveBeenCalledWith({
+      id: 583231,
       login: "octocat",
       access: "ghu_x",
       accessExpiresAt: 1_000 + 28_800_000,
@@ -122,6 +140,7 @@ describe("token refresh", () => {
     return { keeper, fetch, stored: () => stored };
   }
   const expiring: StoredTokens = {
+    id: 583231,
     login: "octocat",
     access: "old",
     accessExpiresAt: 1_000_000 + 60_000,
@@ -246,7 +265,7 @@ describe("webhook → changes", () => {
     ]);
   });
 
-  it("carries security alerts in the payload, so no API call is needed", () => {
+  it("names the alert a payload is about", () => {
     const alert = {
       number: 4,
       html_url: "https://github.com/acme/api/security/dependabot/4",

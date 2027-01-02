@@ -1,13 +1,14 @@
 ---
 okf_version: "0.3"
-title: GitHub Triage docs
-description: How the GitHub Triage dashboard is built inside. Use it before changing the Worker, the Hub Durable Object or the browser app.
+title: Refinery docs
+description: How the Refinery dashboard is built inside. Use it before changing the Worker, the Hub Durable Object or the browser app.
 ---
 
 # Concepts
 
 - [Architecture](architecture.md) - Where code lives, how the Hub's queue and alarm work, what the Hub stores, and the live message rules.
 - [Decision log](decisions.md) - Numbered decisions about this repository, with who decided, why and what each affects.
+- [To do](todo.md) - Work that still needs a decision, such as how to allow merging safely.
 
 # Outside this bundle
 

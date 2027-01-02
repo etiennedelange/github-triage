@@ -79,3 +79,57 @@ generated: { by: "claude-code/2.1.358", at: "2026-12-30T07:28:23Z" }
 - **Decision:** "Safe updates" and auto-merge both hold an update that brings in a package with a known vulnerability. One the old version already had doesn't count, except for a GitHub Action in a private repository: only its new version is looked up, so it's held either way. An update that can't be checked is held too. GitHub's dependency comparison answers for public repositories. It refuses private ones without a paid plan, so there the app compares pnpm and npm lockfiles itself and asks GitHub's public advisories, malware included, about the new packages. Each lookup also asks about an old package that is certainly listed; if that one doesn't come back, the lookup counts as failed. Auto-merge checks again when Dependabot changes the pull request, and turns itself off if needed.
 - **Why:** An update with green checks brought two vulnerable packages into one of the owner's repositories. Holding known problems the old version shares would block updates that only make things better.
 - **Affects:** `src/lib/github/vulnerable.ts`, `src/lib/updates.ts`, `.github/workflows/auto-merge-updates.yml`
+
+## D-013: The landing page and sign-in screen are separate pages in the same Worker
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner asked for the landing page, sign-in screen and tour; the structure was proposed by Claude
+- **Decision:** `welcome.html` and `signin.html` are built beside the app's `index.html`, and the Worker serves them without a session. Built files under `/assets/` are public too. Signed out, `/` shows the landing page; any other page goes to `/signin`. That the tour was seen is kept in the browser.
+- **Why:** One deployment and one set of components, so the landing page can't drift from the app, and previews show all of it. The source is public already, and data only comes from `/api`, which still needs a session.
+- **Affects:** `src/worker/index.ts`, `src/edge/auth.ts`, `src/marketing/`, `src/components/triage/tour.tsx`, `vite.config.ts`
+
+## D-014: Each user sees only their own data, and GitHub decides what that is
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner asked that no user ever sees another's details; the rules were proposed by Claude
+- **Decision:** Sessions, the allowlist and Hubs go by GitHub user ID instead of login. A Hub keeps or shows nothing of a webhook until GitHub has said, for its own user's token, that they can read the repo; no answer means no. Security alerts are always read with that token, never taken from the webhook. A Hub that went by login hands its history over only if its own token belongs to the same ID.
+- **Why:** Webhooks went to every allowed user, whatever they could read. A login can be given up and taken by someone else, who would have got in. Keeping our own copy of GitHub's permissions would go out of date, so GitHub is asked, at most once a minute per user.
+- **Affects:** `src/edge/access.ts`, `src/edge/env.ts`, `src/edge/auth.ts`, `src/edge/hub.ts`, `src/worker/index.ts`, `src/client/user.ts`, `src/edge/isolation.test.ts`, `wrangler.jsonc`
+
+## D-015: People run their own copy, on their computer first
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner chose the local version, free and with sponsorship; the way it runs was proposed by Claude
+- **Decision:** There is no hosted version to sign up for. `local/cli.mjs` runs the built Worker and Hub in workerd, through miniflare, on `127.0.0.1`. Hosting a copy on Cloudflare stays possible.
+- **Why:** People won't give a stranger's server access to their private code, and the owner doesn't want to pay for others' use. Running the same build keeps one code base; the price is a runtime of about 150 MB. A shared GitHub App wouldn't help, as its owner can reach every repo it's installed on.
+- **Affects:** `local/`, `scripts/pack.ts`, `src/marketing/`, `src/worker/index.ts` (the live connection now always needs the app's own origin), README
+
+## D-016: A read-only token is the recommended way in
+
+- **Date:** 2027-01-01
+- **Status:** accepted
+- **Decided by:** owner; how the app asks for it, and how it reads hidden checks, were proposed by Claude
+- **Decision:** The local version asks for a fine-grained token when it starts and links to GitHub's form with read access filled in. It isn't saved. The GitHub CLI's sign-in is only used when asked for: with `--gh`, or by pressing Enter at the question. Checks that GitHub hides from such a token are read from the Actions runs and from whether GitHub would merge the pull request cleanly; what neither settles is "Not visible", and never counts as ready to merge.
+- **Why:** The CLI's token can change every repo its owner can. The owner didn't want to give that to a sandbox, and others won't want to give it to an app they don't know. GitHub doesn't offer the Checks permission for these tokens, and one hidden result would otherwise fail a whole list.
+- **Affects:** `local/`, `src/lib/github/checks.ts`, `src/lib/github/http.ts`, `src/marketing/welcome.tsx`, README
+
+## D-017: The license is MIT
+
+- **Date:** 2027-01-02
+- **Status:** accepted
+- **Decided by:** owner
+- **Decision:** MIT replaces FSL-1.1-MIT, for all of the code. Sponsorship is through GitHub Sponsors.
+- **Why:** The owner wants the app to be fully open source. The AGPL was tried the same day and dropped: it also allows others to host the app for money, and breaches are hard to find. Under MIT anyone may host or sell it, as long as the copyright notice stays in.
+- **Affects:** `LICENSE.md`, `package.json`, `.github/FUNDING.yml`, `src/marketing/welcome.tsx`, README
+
+## D-018: The app is called Refinery
+
+- **Date:** 2027-01-02
+- **Status:** accepted
+- **Decided by:** owner
+- **Decision:** "GitHub Triage" becomes "Refinery", and the npm package and its command `repo-refinery`, as `refinery` is taken. The repository, the Worker (`github-triage`), its address and the GitHub App keep their names for now.
+- **Why:** GitHub doesn't want other products to start with its name. Raw activity goes in, prioritised work comes out. Other software is called Refinery too (a website builder, malware analysis, AI training data), but a web search found none that does this. Renaming the Worker would make a new one with an empty Durable Object, so the history would be lost.
+- **Affects:** the pages, `package.json`, `local/`, README, `docs/todo.md`

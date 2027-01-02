@@ -165,7 +165,7 @@ export default defineConfig({
         },
       },
       {
-        files: ["scripts/**/*.ts"],
+        files: ["scripts/**/*.ts", "local/**/*.mjs"],
         env: {
           node: true,
         },
@@ -190,6 +190,10 @@ export default defineConfig({
   // React Compiler through Oxc (experimental). Components it can't compile are left as written;
   // `compiler: { logDiagnostics: true }` lists them and why.
   plugins: lazyPlugins(() => [react({ compiler: true }), tailwindcss(), cloudflare()]),
+  // Three pages: the app, and the landing page and sign-in screen that need no session (src/marketing).
+  environments: {
+    client: { build: { rolldownOptions: { input: ["index.html", "welcome.html", "signin.html"] } } },
+  },
   // One ID per build, baked into both halves: a tab whose ID differs from the Worker's is out of date.
   // Kept in the environment because this config is evaluated once per build (client, then Worker).
   define: { __BUILD_ID__: JSON.stringify((process.env.BUILD_ID ??= Date.now().toString(36))) },

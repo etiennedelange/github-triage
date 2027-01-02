@@ -24,6 +24,7 @@ import { CommandBar } from "./command-bar";
 import {
   botsOpen,
   overlay,
+  railPeek,
   ROOM_FOR_RAIL,
   ROOM_TO_SPARE,
   useRailChoice,
@@ -46,6 +47,7 @@ import { SecurityCoverage, securityNotice } from "./security-notes";
 import { Shortcuts } from "./shortcuts";
 import { ErrorCard, quotaBackAt, StaleNotice } from "./states";
 import { OnGitHub, Stream, StreamSkeleton } from "./stream";
+import { Tour } from "./tour";
 import type { Warning } from "./warnings";
 
 /** The inbox comes first; alerts, branches and stars are queries of their own that fill in as they land. */
@@ -108,7 +110,8 @@ function Shell({
   const wide = useWide();
   const roomForRail = useMedia(ROOM_FOR_RAIL);
   const roomToSpare = useMedia(ROOM_TO_SPARE);
-  const docked = (useRailChoice() ?? roomToSpare) && roomForRail;
+  const chosenRail = useRailChoice() ?? roomToSpare;
+  const docked = (railPeek.useValue() || chosenRail) && roomForRail;
   const over = overlay.useValue();
   const reading = wide && inspector !== undefined;
   const full = reading && wanted;
@@ -135,6 +138,7 @@ function Shell({
           <aside
             ref={aside}
             aria-label="Queues and repos"
+            data-tour="rail"
             inert={!docked}
             style={{ width: railSize.width }}
             className="shrink-0 border-r bg-card"
@@ -618,6 +622,7 @@ function Loaded({ inbox, oauth }: { inbox: Inbox; oauth: boolean }) {
       <Shortcuts step={page ? undefined : step} />
       <ActionDialog />
       <Toasts />
+      <Tour health={line.at(-1)?.value} />
     </WorkbenchContext>
   );
 }

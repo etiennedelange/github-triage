@@ -30,10 +30,13 @@ export type Lists = {
 const reviewOf = (pr: PullRequest) =>
   pr.isDraft ? "draft" : pr.conflicting ? "conflicts" : pr.review === "APPROVED" || pr.review === "CHANGES_REQUESTED" ? pr.review : "open";
 
+/** That we can or can't see them says nothing about the pull request. */
+const knownChecks = (...prs: PullRequest[]) => prs.every((pr) => pr.checks !== "unknown");
+
 /** Which of the two states a row can show say something else now. */
 export function edits(was: WorkItem, now: WorkItem): { state: boolean; checks: boolean } {
   if (was.kind === "pr" && now.kind === "pr")
-    return { state: reviewOf(was.pr) !== reviewOf(now.pr), checks: was.pr.checks !== now.pr.checks };
+    return { state: reviewOf(was.pr) !== reviewOf(now.pr), checks: knownChecks(was.pr, now.pr) && was.pr.checks !== now.pr.checks };
   if (was.kind === "alert" && now.kind === "alert") return { state: was.alert.severity !== now.alert.severity, checks: false };
   if (was.kind === "branch" && now.kind === "branch") return { state: was.branch.reason !== now.branch.reason, checks: false };
   return { state: false, checks: false };

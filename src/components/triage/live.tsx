@@ -395,7 +395,7 @@ export function NewVersion() {
     <Button
       variant="ghost"
       size="sm"
-      title="A new version of GitHub Triage was deployed. Reload to use it."
+      title="A new version of Refinery was deployed. Reload to use it."
       onClick={() => location.reload()}
       className="bg-pink-wash hover:bg-primary/20 motion-safe:animate-[appear_0.4s_ease-out] dark:hover:bg-primary/25"
     >

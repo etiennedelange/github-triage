@@ -4,6 +4,7 @@ import {
   AlarmClock,
   Check,
   CircleDashed,
+  CircleHelp,
   CircleDot,
   Code,
   Eye,
@@ -75,6 +76,7 @@ const CI: Record<Exclude<ChecksState, "none">, { icon: LucideIcon; tone: Tone; w
   passing: { icon: Check, tone: "slate", word: "Passing" },
   failing: { icon: X, tone: "crimson", word: "Failing" },
   pending: { icon: CircleDashed, tone: "slate", word: "Pending" },
+  unknown: { icon: CircleHelp, tone: "slate", word: "Not visible" },
 };
 
 export const ciWords = (state: Exclude<ChecksState, "none">) => `CI: ${CI[state].word}`;

@@ -134,6 +134,9 @@ const loadOf = (counts: Counts) => sum(CAUSE_IDS.map((id) => loadFor(id, countOf
 /** Each thing takes less off the further down it is, so there's no floor where fixing one stops helping. 100 means nothing at all. */
 const valueOf = (load: number) => (load ? Math.min(99.9, tenth(10_000 / (100 + load))) : 100);
 
+/** The score for what's open, without the items: for the landing page's example. */
+export const healthOf = (open: CauseId[]) => valueOf(sum(open.map((id) => spec(id).weight)));
+
 /** Something to clear, and the points that would add. `repo`: its default branch, which no queue holds. */
 export type Gain = { by: number } & ({ item: WorkItem; repo?: never } | { repo: RepoOpen; item?: never });
 

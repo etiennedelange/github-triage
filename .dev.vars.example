@@ -13,7 +13,8 @@ GITHUB_TOKEN=
 # GITHUB_CLIENT_SECRET=
 # GITHUB_WEBHOOK_SECRET=
 # SESSION_SECRET=
-# ALLOWED_LOGINS=
+# Your GitHub user ID: `gh api user --jq .id`.
+# ALLOWED_USER_IDS=
 
 # --- Either mode (these are also `vars` in wrangler.jsonc) ---
 # Comma-separated orgs whose repos also count as "yours" for incoming PRs, untriaged issues and scans.

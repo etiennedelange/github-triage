@@ -1,6 +1,6 @@
 # Security
 
-GitHub Triage holds a GitHub token for the account it serves and receives its webhooks, so a hole in it can matter.
+Refinery holds a GitHub token for the account it serves and receives its webhooks, so a hole in it can matter.
 
 ## Reporting a vulnerability
 

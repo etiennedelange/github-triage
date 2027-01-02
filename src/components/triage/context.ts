@@ -44,5 +44,7 @@ const railChoice = createStore<boolean | undefined>(undefined, {
 export const ROOM_FOR_RAIL = "(min-width: 80rem)";
 export const ROOM_TO_SPARE = "(min-width: 110rem)";
 export const useRailChoice = railChoice.useValue;
+/** The tour shows them for as long as it talks about them, without changing your choice. */
+export const railPeek = createStore(false);
 export const toggleRail = () =>
   matchMedia(ROOM_FOR_RAIL).matches ? railChoice.set((on) => !(on ?? matchMedia(ROOM_TO_SPARE).matches)) : overlay.set("rail");

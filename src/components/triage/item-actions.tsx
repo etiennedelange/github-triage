@@ -22,7 +22,7 @@ import { mark, unmark } from "@/client/marks";
 import { toast } from "@/client/toasts";
 import { Button } from "@/components/ui/button";
 import type { PrDetail } from "@/lib/github/detail";
-import { prNextStep, type SecurityAlert } from "@/lib/triage";
+import { checksAllowMerge, prNextStep, type SecurityAlert } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 import type { ItemOf, WorkItem } from "@/lib/workbench";
 
@@ -129,7 +129,7 @@ function prActions(item: ItemOf<"pr">, detail?: PrDetail): ItemAction[] {
   }
   if (pr.isDraft) return [diff, { ...comment, inspectorOnly: true }];
   // Offered once it's known that you can, and that nothing but your review is in the way.
-  const mergeable = detail?.canMerge && detail.methods.length > 0 && !pr.conflicting && (pr.checks === "passing" || pr.checks === "none");
+  const mergeable = detail?.canMerge && detail.methods.length > 0 && !pr.conflicting && checksAllowMerge(pr.checks);
   const review = home === "review";
   return [
     ...(mergeable

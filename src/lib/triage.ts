@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { claudeStatus, type ItemComment } from "@/lib/claude";
 
+/** What `graphql` puts in place of a result GitHub hid. */
+export const HIDDEN_CHECKS = "HIDDEN";
+
 // ---------- Pull requests & issues (GraphQL search nodes) ----------
 
 const label = z.object({ name: z.string(), color: z.string() });
@@ -83,7 +86,9 @@ export const pullRequestNode = z
       nodes: z.array(
         z.object({
           commit: z.object({
-            statusCheckRollup: z.object({ state: z.enum(["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"]) }).nullable(),
+            statusCheckRollup: z
+              .object({ state: z.enum(["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED", HIDDEN_CHECKS]) })
+              .nullable(),
           }),
         }),
       ),
@@ -139,7 +144,10 @@ export const issueNode = z
 
 export type PullRequest = z.output<typeof pullRequestNode>;
 export type Issue = z.output<typeof issueNode>;
-export type ChecksState = "passing" | "failing" | "pending" | "none";
+/** `unknown`: there are some, but GitHub won't show them to this token. */
+export type ChecksState = "passing" | "failing" | "pending" | "none" | "unknown";
+/** Nothing in them holds a merge back, as far as we can see. */
+export const checksAllowMerge = (checks: ChecksState) => checks === "passing" || checks === "none";
 
 export function checkState(state: string | undefined): ChecksState {
   switch (state) {
@@ -151,6 +159,8 @@ export function checkState(state: string | undefined): ChecksState {
     case "PENDING":
     case "EXPECTED":
       return "pending";
+    case HIDDEN_CHECKS:
+      return "unknown";
     default:
       return "none";
   }
@@ -164,7 +174,7 @@ export function prNextStep(pr: PullRequest): PrNextStep {
   if (pr.checks === "failing") return "fix-checks";
   if (pr.conflicting) return "resolve-conflicts";
   if (pr.review === "CHANGES_REQUESTED") return "address-review";
-  if (pr.review === "APPROVED" && pr.checks !== "pending") return "merge";
+  if (pr.review === "APPROVED" && checksAllowMerge(pr.checks)) return "merge";
   return "wait";
 }
 

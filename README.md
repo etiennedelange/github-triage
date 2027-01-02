@@ -1,8 +1,8 @@
-# GitHub Triage
+# Refinery
 
-One pane for everything on GitHub that's waiting on you: pull requests, issues and security alerts. It updates in real time: when a PR is opened, reviewed or its checks finish, just that row changes on screen within a couple of seconds, with no reload.
+Your GitHub, most urgent first. Refinery is one pane for everything that's waiting on you: pull requests, issues and security alerts. It runs on your own computer with a token that can only read, or [on your own Cloudflare account](#deploying-to-cloudflare), where changes on GitHub show within a couple of seconds.
 
-> **A personal tool.** This is built for my own use and shared as-is. It's meant for **one GitHub account** per deployment (`ALLOWED_LOGINS`). Each login gets its own Hub Durable Object for its tokens, cache and live updates, but every webhook goes to every allowed login's Hub, so it isn't built for people who shouldn't see each other's repos. Feel free to deploy your own copy under the [license](#license).
+> **Shared as-is.** I built this for my own projects. There's no hosted version to sign up for: everyone runs their own copy, under the [license](#license). On a deployed copy, only the GitHub accounts you list can sign in (`ALLOWED_USER_IDS`), normally just your own. If you list more, each one's data is [kept apart](#who-sees-what).
 
 ![The workbench in dark mode: the inbox grouped by urgency on the left, and the selected pull request as a page beside it, with its buttons, description, diff and facts](docs/screenshots/dashboard-dark.png)
 
@@ -75,7 +75,47 @@ Approving, merging (one or all safe updates), requesting changes, commenting, ar
 - **Revoke key** opens the provider's key page (or GitHub's alert): GitHub has no API to revoke someone else's key.
 - All of these only need the permission if you use them. Without any, the app still works read-only.
 
+## First visit
+
+- **Landing page** (`/welcome`, and `/` while you're signed out): what the app does, with real screenshots and a small inbox to try. This is the link to give people.
+- **Sign-in screen** (`/signin`): where a link into the app leads while you're signed out, and where you land after signing out or when signing in fails, with the reason.
+- **Tour**: starts by itself the first time you open the inbox in a browser. It lights up five places on the real screen (four on small ones) and can be skipped at any step, also with `Esc`. Take it again from the menu under your picture, or with **Take the tour** in the command palette.
+
+Who can sign in is set by `ALLOWED_USER_IDS`. Anyone else is told that their account doesn't have access yet.
+
 ## Running it
+
+You need Node.js 22.19 or newer and pnpm.
+
+```sh
+git clone https://github.com/etiennedelange/github-triage.git
+cd github-triage && pnpm install
+pnpm start                         # builds it, then opens http://localhost:4733
+```
+
+It asks for a token and links to GitHub's form for a **read-only** one, with the permissions filled in. Choose which repos it may read, then paste it. Nothing in the app can change GitHub with it.
+
+What a read-only token leaves out:
+
+- **Buttons that write**, such as approving and commenting: GitHub refuses them. Open the item on GitHub instead.
+- **Some check results on private repos.** GitHub doesn't show checks to fine-grained tokens there. The app then reads the Actions runs, and whether GitHub would merge the pull request cleanly. If neither settles it, it says **CI: Not visible** and doesn't list the pull request as ready to merge.
+- **Other owners' private repos.** One token covers you or one organization.
+
+`pnpm start --gh` leaves nothing out. It uses the [GitHub CLI](https://cli.github.com)'s sign-in, which can usually write to all your repos; the app only does so when you press a button for it.
+
+- `pnpm start --demo` runs it on made-up data, with no GitHub account.
+- `--gh --orgs acme,acme-labs` also covers the branches and alerts of organizations. `--help` lists the rest.
+- The token is kept in memory, sent to GitHub only, and never reaches the browser. So it asks each time; to skip that, set `GH_TOKEN` or `GITHUB_TOKEN` (`--ask` asks anyway).
+- Only your own computer can open it: it listens on `127.0.0.1`, and refuses other addresses and other websites. Other programs on your computer could still open it.
+- In a container, add `--host 0.0.0.0` and publish the port to your own computer only, on the same number: `-p 127.0.0.1:4733:4733`. In a [Docker sandbox](https://docs.docker.com/sandboxes-cli/workflows/development/): `sbx ports <sandbox> --publish 4733:4733`. Anyone who can reach that port can use your GitHub token.
+- It follows `HTTPS_PROXY` and `NO_PROXY`, and `NODE_EXTRA_CA_CERTS` for a proxy's certificate.
+- The lists and your history are kept in `~/.local/share/repo-refinery` (`~/Library/Application Support/repo-refinery` on macOS, `%LOCALAPPDATA%\repo-refinery` on Windows), in a folder per GitHub account. Delete it to start over.
+- It updates only while it runs and a tab is open, without webhooks: see [Realtime coverage](#realtime-coverage).
+- To update, `git pull && pnpm install`, then start it again.
+
+It's the same Worker and Hub as on Cloudflare, run by Cloudflare's open source runtime (`local/cli.mjs`). `pnpm pack:local` makes an npm package of it, which isn't published yet.
+
+### For development
 
 ```sh
 cp .dev.vars.example .dev.vars     # then set GITHUB_TOKEN, e.g. from `gh auth token`
@@ -157,24 +197,39 @@ The browser app is a static Vite + React SPA. The Worker (`src/worker/index.ts`,
 
 | Path                                                                                                                                                      | What it does                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `/auth/login`, `/auth/callback`, `/auth/logout`                                                                                                           | GitHub App OAuth. Only logins in `ALLOWED_LOGINS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser.  |
-| `/api/github/webhook`                                                                                                                                     | GitHub App webhooks, verified with `X-Hub-Signature-256`. The only path that doesn't need a session.                          |
+| `/auth/login`, `/auth/callback`, `/auth/logout`                                                                                                           | GitHub App OAuth. Only users in `ALLOWED_USER_IDS` get a session (a signed, HttpOnly cookie). Tokens never reach the browser. |
+| `/api/github/webhook`                                                                                                                                     | GitHub App webhooks, verified with `X-Hub-Signature-256`. Needs no session.                                                   |
 | `/api/inbox`, `/api/security`, `/api/branches`, `/api/workflows`, `/api/workflows/jobs`, `/api/recap`, `/api/rate-limits`, `/api/refresh`, `/api/session` | JSON for the app, each a single call to the Hub. Typed end to end with Hono RPC (`src/client/api.ts`).                        |
 | `/api/pr`, `/api/issue`, `/api/alert`, `/api/assignees`                                                                                                   | What the inspector shows about one item, read when you select it.                                                             |
 | `/api/action`                                                                                                                                             | The only path that changes anything on GitHub. Same-origin POSTs only, each checked against the list in `src/lib/actions.ts`. |
 | `/api/live`                                                                                                                                               | The dashboard's WebSocket.                                                                                                    |
-| everything else                                                                                                                                           | The SPA's static files, behind the session check.                                                                             |
+| `/welcome`, `/signin`, `/assets/*`                                                                                                                        | The landing page, the sign-in screen and the built scripts, styles and pictures. Public: they hold no data.                   |
+| everything else                                                                                                                                           | The app's page, behind the session check. Signed out, `/` shows the landing page and anything else goes to `/signin`.         |
 
-The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in login, holds your OAuth tokens and refreshes them. Refresh tokens are single-use, so there's exactly one place that refreshes. It also holds the open tabs' WebSockets, which hibernate so idle tabs cost nothing, and it turns changes into small updates:
+The **Hub** Durable Object (`src/edge/hub.ts`), one per signed-in user, holds your OAuth tokens and refreshes them. Refresh tokens are single-use, so there's exactly one place that refreshes. It also holds the open tabs' WebSockets, which hibernate so idle tabs cost nothing, and it turns changes into small updates:
 
 - A webhook is reduced to the one PR or issue it's about (`src/edge/events.ts`). A 1.5s debounce collapses bursts, such as 20 check suites finishing, into **one** GraphQL request for just those items. Each item is then filed into lists with the same rules as the inbox searches (`sectionsFor` in `src/lib/triage.ts`), and only that item is pushed.
-- Security alert webhooks carry the alert itself, so they're pushed with no API call.
+- A security alert webhook only says which alert changed. The Hub reads it with your own token, as not everyone who can read a repo may see its alerts.
 - What's too much to send, such as the stale branches, the Hub rereads itself, once, and then tells the tabs to fetch it from the Hub.
-- With no tab open, the Hub does no work. It only notes that something changed, and the next tab to open resyncs once.
+- With no tab open, the Hub only checks that the repo is one you can read (at most once a minute) and notes that something changed; the next tab to open resyncs once.
 
 Each tab has one WebSocket, which every page and panel shares. While it's up nothing in the browser polls, except for the steps of a workflow run you're looking at: request budgets, new builds and score changes come over it as well. If it drops, the timers take over until it's back.
 
 The browser overlays these updates on the snapshot it fetched. A change is shown as an edit: the old word is struck out beside the new one, with a `~` in the margin; something new gets a dot, and what is done is struck out and folds away. The marks stay until you open the item, or for a few seconds if you already have it open. If you were in another tab, what you missed plays when you come back; if it is further down the list, a round button takes you there. Comments and labels just update, and what you did yourself is never marked. If a tab could have missed something (it was offline, or it was rendered from an older cached snapshot), it runs **Sync** once. While the connection is up there is no Sync button, as there is nothing to fetch: `r` and the command palette still do it, and the button comes back when the connection is down.
+
+### Who sees what
+
+Nobody sees anything of another user's, and only sees what GitHub shows them:
+
+- **Who gets in:** only the user IDs in `ALLOWED_USER_IDS`. An ID never changes hands; a login can be given up and then taken by someone else. An empty list, or a login in it, lets nobody in. Taking someone off it ends their session at the next request.
+- **Storage:** each user has a Hub of their own, named by their ID. The Worker picks it from the signed session cookie alone, so nothing in a request can name another's. A Hub refuses tokens that aren't its user's.
+- **Reading:** every list, detail and alert is asked of GitHub with your own token.
+- **Webhooks:** GitHub sends them for every repo the App is installed on, whoever installed it. Each Hub asks GitHub, as its own user, which repos they can read, and drops the rest before keeping or showing anything. If GitHub can't say, it's dropped too. That answer is used for a minute, so someone who loses access to a repo can hear of it for up to a minute more.
+- **Browser:** answers from `/api` are never cached. If someone else signs in on the same browser, what you snoozed or triaged is removed, and a tab that was open reloads as them.
+
+Two people with access to the same repo both see that repo, as on GitHub. Whoever runs the deployment controls its storage and secrets, so they could read all of it. If [Claude's review](#claudes-review-optional) is set up, everyone's summaries use the same Anthropic workspace.
+
+`src/edge/isolation.test.ts` runs two users against the real Worker and Hub code and checks all of this except the browser part.
 
 ### Setup
 
@@ -184,7 +239,7 @@ The browser overlays these updates on the snapshot it fetched. A change is shown
    - Repository permissions: read access to Metadata, Pull requests, Issues, Checks, Commit statuses, Contents, Actions, Dependabot alerts, Code scanning alerts and Secret scanning alerts. Make it **Read and write** for the [actions you want to use](#what-it-can-change-on-github), Actions included if you want to re-run checks. If you change this on an existing App, GitHub asks you to accept the new permissions on each installation. Organization permission: Members (read), so team review requests count.
    - Subscribe to events: Pull request, Pull request review, Issues, Issue comment, Check suite, Workflow run, Push, Repository, Star, Dependabot alert, Code scanning alert, Secret scanning alert. Add Status if your CI uses commit statuses. Installation events are sent to every App anyway.
    - Generate a client secret, then **install** the App on your account and on any orgs in `TRIAGE_OWNERS`.
-2. **Set the configuration.** In `wrangler.jsonc`, remove `routes`, or replace its `pattern` with a domain on your own Cloudflare account: it holds mine, so the deploy would fail. Without it your host is `github-triage.<your-subdomain>.workers.dev`. Put `ALLOWED_LOGINS` (your login) and optionally `TRIAGE_OWNERS` in `vars`. Then add the secrets:
+2. **Set the configuration.** In `wrangler.jsonc`, remove `routes`, or replace its `pattern` with a domain on your own Cloudflare account: it holds mine, so the deploy would fail. Without it your host is `github-triage.<your-subdomain>.workers.dev`. Put `ALLOWED_USER_IDS` (your numeric user ID, from `gh api user --jq .id`) and optionally `TRIAGE_OWNERS` in `vars`. Then add the secrets:
    ```sh
    pnpm wrangler secret put GITHUB_CLIENT_ID
    pnpm wrangler secret put GITHUB_CLIENT_SECRET
@@ -196,7 +251,7 @@ The browser overlays these updates on the snapshot it fetched. A change is shown
 
 To try sign-in locally, fill in the OAuth section of `.dev.vars` with a second GitHub App whose callback is `http://localhost:5173/auth/callback`. After changing bindings in `wrangler.jsonc`, run `pnpm cf-typegen`.
 
-**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets an hour after your first change. Anyone with the link can open one. Production never sets `MOCK_GITHUB`.
+**Previews.** Every branch's Cloudflare preview runs on the same made-up data as `pnpm demo`: `previews.vars` in `wrangler.jsonc` sets `MOCK_GITHUB`, so a preview needs no GitHub App or secrets, skips sign-in and never calls GitHub. Buttons work, and what you did resets an hour after your first change. Anyone with the link can open one: the app and its tour at `/`, the landing page at `/welcome`, the sign-in screen at `/signin`. Production never sets `MOCK_GITHUB`.
 
 ### Claude's review (optional)
 
@@ -279,6 +334,10 @@ Stack: Vite + React 19 SPA, Hono on Cloudflare Workers, a Durable Object as the 
 
 Layout: `src/client/` is the browser entry (API client, URL state). `src/worker/index.ts` is the Worker. `src/edge/` is the Cloudflare side: auth, webhooks, the Hub Durable Object and the live protocol. `src/lib/github/` does the GitHub calls (inbox, security, the inspector's details, and the writes in `actions.ts`). `src/lib/triage.ts` holds the pure rules and schemas, and `src/lib/workbench.ts` what goes in which queue and every count. `src/components/triage/` is the UI.
 
+## Sponsor
+
+It's free. If it helps you, you can [sponsor me on GitHub](https://github.com/sponsors/etiennedelange).
+
 ## License
 
-[FSL-1.1-MIT](LICENSE.md): use, change and self-host it for anything except offering it as a competing commercial product or service. Each version becomes MIT two years after it's released.
+[MIT](LICENSE.md): use, change, share and sell it, as long as the copyright notice stays in.

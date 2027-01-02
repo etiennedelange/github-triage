@@ -21,8 +21,9 @@
   "preview_urls": true,
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "vars": {
-    // Comma-separated GitHub logins allowed to sign in.
-    "ALLOWED_LOGINS": "etiennedelange",
+    // Comma-separated GitHub user IDs allowed to sign in (`gh api user --jq .id`). This one is etiennedelange.
+    // Not logins: one that's given up can be taken by someone else. Empty lets nobody in.
+    "ALLOWED_USER_IDS": "9528629",
     "TRIAGE_OWNERS": "",
   },
   // Branch previews run on made-up data (src/mock): no sign-in, no secrets, nothing from GitHub. They inherit
@@ -30,7 +31,7 @@
   "previews": {
     "vars": {
       "MOCK_GITHUB": "1",
-      "ALLOWED_LOGINS": "",
+      "ALLOWED_USER_IDS": "",
       "TRIAGE_OWNERS": "acme,acme-international",
     },
     "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
